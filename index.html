@@ -442,7 +442,7 @@ svg#cv.panning{cursor:grabbing}
       <div id="fileBar" hidden role="region" aria-labelledby="fbTitle">
         <div class="fb-main"><span id="fbTitle"></span><code id="fbPath"></code><span class="fb-help" id="fbHelp"></span></div>
         <button type="button" id="fbPick" class="on"></button><button type="button" id="fbClose"></button>
-        <input type="file" id="fbFile" accept=".json,application/json" hidden>
+        <input type="file" id="fbFile" accept=".json,.pjpd.json,.pjpdjson,application/json" hidden>
       </div>
       <div id="notice" hidden><span id="noticeText"></span><button id="nRestart"></button><button id="nKeep"></button></div>
     </div>
@@ -467,7 +467,7 @@ svg#cv.panning{cursor:grabbing}
   <div id="mLoadBar" hidden>
     <div class="ml-row">
       <button type="button" id="mFileBtn"></button>
-      <input type="file" id="mFile" accept=".json,application/json" hidden>
+      <input type="file" id="mFile" accept=".json,.pjpd.json,.pjpdjson,application/json" hidden>
       <span id="mFileName"></span>
     </div>
     <div class="ml-row ml-gh">
@@ -682,7 +682,7 @@ const I18N={
       +'・上の「レイヤー」から複数の観点 (権限・データの流れなど) を重ね表示・単独表示・薄く表示/隠すに切り替えられる<br>'
       +'・レイヤーを 1 つだけ選ぶと、そのレイヤーの配置で描く。そこで動かした箱・グループ・線の関節は、そのレイヤーだけに残る<br>'
       +'・手順 (steps) のある図は、上の手順のバー (◀ ▶・つまみ・← → キー) で 1 つずつ辿れる。手順の本文は図の右に出る<br>'
-      +'・「JSON を読む」または .json ファイルのドラッグ＆ドロップで手元の図を読み込める (ブラウザ内で完結し、図のデータを外へ送ることはありません)<br>'
+      +'・「JSON を読む」または図のファイル (.json・.pjpd.json・.pjpdjson) のドラッグ＆ドロップで手元の図を読み込める (ブラウザ内で完結し、図のデータを外へ送ることはありません)<br>'
       +'・「JSON を読む」の「GitHub から開く」では、public な GitHub の repo の .json を URL で開ける (そのときだけ、ページが GitHub からそのファイルを取ってくる)<br>'
       +'・Delete で消す、Ctrl+Z で戻す<br>・手を入れたら「変更点を出す」でコピーして会話に貼ってください<br>・状態はこのブラウザに自動で残ります',
     multiTitle:n=>`${n} 個のノードを選択中`,
@@ -732,9 +732,9 @@ const I18N={
       :`URL の #step= の「${v}」は使えません。この図には手順 (steps) がありません。`,
     legendStep:'今の手順の箱・線',
     legendCtx:'端点 (線の接続先として自動表示)',
-    modalCopy:'コピー', modalCopied:'コピーしました', modalLoad:'読み込む', modalClose:'閉じる', modalDownload:'.json を保存',
-    modalDiffTitle:'変更点 (会話に貼ってください)', modalJsonTitle:'今の図の JSON', modalLoadTitle:'JSON を読み込む (.json ファイル選択 / 貼付け / GitHub)',
-    mFileBtn:'ファイルを選択 (.json)', mFileNone:'未選択 (下の欄に貼り付けもできます)',
+    modalCopy:'コピー', modalCopied:'コピーしました', modalLoad:'読み込む', modalClose:'閉じる', modalDownload:'.pjpd.json を保存',
+    modalDiffTitle:'変更点 (会話に貼ってください)', modalJsonTitle:'今の図の JSON', modalLoadTitle:'JSON を読み込む (ファイル選択 / 貼付け / GitHub)',
+    mFileBtn:'ファイルを選択 (.json / .pjpdjson)', mFileNone:'未選択 (下の欄に貼り付けもできます)',
     mModeNew:'新しい図として開く (既定: メタ情報・差分基準も切替)', mModeReplace:'現在の図を上書き (元の図を維持・Ctrl+Z 可)',
     mPrivacy:'※ ファイル選択と貼り付けはブラウザ内だけで処理し、JSON をサーバーへ送ることはありません。「GitHub から開く」を押したときだけ、このページが GitHub からそのファイルを取ってきます (図のデータは送りません)。',
     mGhLabel:'GitHub の URL:', mGhPh:'https://github.com/<owner>/<repo>/blob/<branch>/<path>.json', mGhBtn:'GitHub から開く', mGhBusy:'読み込み中…',
@@ -750,7 +750,7 @@ const I18N={
     ghNetwork:u=>'GitHub に届きませんでした: '+u+'\nネットワークにつながっているか、ブラウザの拡張や設定が GitHub への接続を止めていないかを確かめてください',
     edlgTitle:'エラー', edlgCopy:'コピー', edlgCopied:'コピーしました', edlgClose:'閉じる',
     edlgCopyFail:'クリップボードに書けませんでした。文を選んであるので、Ctrl+C (Mac は ⌘C) で写してください。',
-    dropTitle:'.json 図または .zip / .svg アイコンパックをドロップ', dropSub:'ブラウザ内で直接読み込みます (外部への送信は一切ありません)',
+    dropTitle:'.json / .pjpdjson 図または .zip / .svg アイコンパックをドロップ', dropSub:'ブラウザ内で直接読み込みます (外部への送信は一切ありません)',
     imgTitle:'画像を出す', imgPreviewAlt:'書き出す画像', imgScaleLabel:'PNG の倍率', imgScaleOpt:n=>`${n} 倍`,
     imgSvg:'SVG を保存', imgPng:'PNG を保存', imgClose:'閉じる', imgSvgErr:'SVG を画像にできませんでした',
     imgInfoFrame:f=>`枠: 図の JSON の frame (${f})。同じ frame の図は、同じ座標の箱が同じ画素に重なる。`,
@@ -863,7 +863,7 @@ const I18N={
     bDiff:'Export Diff', bDiffTip:'Generate Markdown summary of changes from initial diagram',
     bImg:'Export Image', bImgTip:'Save diagram as SVG or PNG (white background, clean output)',
     bJson:'Export JSON', bJsonTip:'Copy or download current diagram as JSON',
-    bLoad:'Load JSON', bLoadTip:'Load a local .json file, paste JSON, or open a file of a public GitHub repository (drag & drop also supported)',
+    bLoad:'Load JSON', bLoadTip:'Load a local JSON file, paste JSON, or open a file of a public GitHub repository (drag & drop also supported)',
     bOpen:'Open', bOpenTip:'Open a local diagram file (Ctrl+O)',
     bSave:'Save', bSaveTip:'Save to the current file (Ctrl+S / Ctrl+Shift+S for Save As)',
     bSaveAs:'Save As', bSaveAsTip:'Save diagram to a new file (Ctrl+Shift+S)',
@@ -916,7 +916,7 @@ const I18N={
       'matrix-gcp':'Matrix on Google Cloud (With Cost Breakdown)',
       'k8s-platform':'Kubernetes App Platform (RBAC & NetworkPolicy)'
     },
-    hintIdle:'Drag empty space to select (Shift to add) / Right-drag, middle-drag or Space+drag to pan / Wheel to zoom / Drop .json file to open',
+    hintIdle:'Drag empty space to select (Shift to add) / Right-drag, middle-drag or Space+drag to pan / Wheel to zoom / Drop JSON file to open',
     hintConnectSrc:'Click source node (Esc to cancel)',
     hintConnectDst:'Click target node (Esc to cancel)',
     nRestart:'Restart from new diagram', nKeep:'Keep my edits',
@@ -959,7 +959,7 @@ const I18N={
       +'• Fold the description panel and this edit panel with the half-round grips (▶ ◀) on their edges. With the lock under a grip, clicking or selecting no longer brings that panel out (its grip does).<br>'
       +'• Click an edge to choose its kind (the diagram\'s edgeKinds, such as allow or deny) and write its description in this panel. An edge with a description shows 📄 on its label and opens it right of the diagram.<br>'
       +'• "Legend" shows or hides the legend (kinds of boxes, lines and more) in the bottom-right corner.<br>'
-      +'• Use "Load JSON" or drag & drop a .json file to open your own diagram (processed in your browser — nothing is uploaded).<br>'
+      +'• Use "Load JSON" or drag & drop a diagram file (.json, .pjpd.json or .pjpdjson) to open your own diagram (processed in your browser — nothing is uploaded).<br>'
       +'• "Open from GitHub" in "Load JSON" opens a .json file of a public GitHub repository by its URL (only then does the page download that file from GitHub).<br>'
       +'• Delete removes selection; Ctrl+Z undoes.<br>• Edits are auto-saved in browser localStorage.',
     multiTitle:n=>`${n} nodes selected`,
@@ -1009,9 +1009,9 @@ const I18N={
       :`The #step= value "${v}" in the URL cannot be used: this diagram has no steps.`,
     legendStep:'Current step',
     legendCtx:'Endpoint (auto-shown for active edges)',
-    modalCopy:'Copy', modalCopied:'Copied', modalLoad:'Load', modalClose:'Close', modalDownload:'Download .json',
-    modalDiffTitle:'Changes (Markdown)', modalJsonTitle:'Current Diagram JSON', modalLoadTitle:'Load JSON (Choose .json file, paste, or GitHub)',
-    mFileBtn:'Choose .json file', mFileNone:'No file chosen (or paste JSON below)',
+    modalCopy:'Copy', modalCopied:'Copied', modalLoad:'Load', modalClose:'Close', modalDownload:'Download .pjpd.json',
+    modalDiffTitle:'Changes (Markdown)', modalJsonTitle:'Current Diagram JSON', modalLoadTitle:'Load JSON (Choose a file, paste, or GitHub)',
+    mFileBtn:'Choose file (.json / .pjpdjson)', mFileNone:'No file chosen (or paste JSON below)',
     mModeNew:'Open as new diagram (default: update metadata & diff base)', mModeReplace:'Replace current state (keep diff base, undoable)',
     mPrivacy:'A chosen file or pasted JSON is processed only in your browser and never uploaded to any server. Only "Open from GitHub" makes the page download that file from GitHub (it sends none of your diagram data).',
     mGhLabel:'GitHub URL:', mGhPh:'https://github.com/<owner>/<repo>/blob/<branch>/<path>.json', mGhBtn:'Open from GitHub', mGhBusy:'Loading…',
@@ -1027,7 +1027,7 @@ const I18N={
     ghNetwork:u=>'Could not reach GitHub: '+u+'\nCheck the network connection, and that no browser extension or setting blocks GitHub',
     edlgTitle:'Error', edlgCopy:'Copy', edlgCopied:'Copied', edlgClose:'Close',
     edlgCopyFail:'Could not write to the clipboard. The text is selected: press Ctrl+C (⌘C on a Mac) to copy it.',
-    dropTitle:'Drop .json diagram or .zip / .svg icon pack', dropSub:'Loaded locally in your browser — never uploaded',
+    dropTitle:'Drop .json / .pjpdjson diagram or .zip / .svg icon pack', dropSub:'Loaded locally in your browser — never uploaded',
     imgTitle:'Export Image', imgPreviewAlt:'Export preview', imgScaleLabel:'PNG scale', imgScaleOpt:n=>`${n}x`,
     imgSvg:'Save SVG', imgPng:'Save PNG', imgClose:'Close', imgSvgErr:'Failed to rasterize SVG',
     imgInfoFrame:f=>`Frame: diagram JSON frame (${f}). Diagrams sharing the same frame align pixel-for-pixel.`,
@@ -4409,7 +4409,7 @@ mFile.addEventListener('change',async()=>{
 });
 mDownload.onclick=()=>{
   const text=mText.value||(JSON.stringify(exportData({embedPackIcons:mEmbedIcons.checked}),null,2)+'\n');
-  download(fileBase()+'.json',new Blob([text.endsWith('\n')?text:text+'\n'],{type:'application/json'}));
+  download(fileBase()+'.pjpd.json',new Blob([text.endsWith('\n')?text:text+'\n'],{type:'application/json'}));
 };
 mOk.onclick=async()=>{
   if(mMode==='load'){
@@ -4426,7 +4426,7 @@ mOk.onclick=async()=>{
 document.getElementById('mClose').onclick=closeModal;
 modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
 
-// ---- Drag & Drop (.json diagram or .zip / .svg icon pack anywhere on window) ----
+// ---- Drag & Drop (diagram JSON of any file name, or .zip / .svg icon pack, anywhere on window) ----
 const dropOverlay=document.getElementById('dropOverlay');
 let dragDepth=0;
 const hasFiles=ev=>!!(ev.dataTransfer&&ev.dataTransfer.types&&Array.from(ev.dataTransfer.types).includes('Files'));

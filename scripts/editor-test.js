@@ -1333,9 +1333,9 @@
 
     // 5. Export JSON modal download button visibility
     document.getElementById('bJson').click();
-    eq('Export JSON modal shows Download .json button',
-      [document.getElementById('modal').style.display, document.getElementById('mDownload').hidden, document.getElementById('mLoadBar').hidden],
-      ['flex', false, true]);
+    eq('Export JSON modal shows Download .pjpd.json button',
+      [document.getElementById('modal').style.display, document.getElementById('mDownload').hidden, document.getElementById('mLoadBar').hidden, textOf(document.getElementById('mDownload'))],
+      ['flex', false, true, 'Download .pjpd.json']);
     const parsedExport = JSON.parse(document.getElementById('mText').value);
     eq('Export JSON modal contains valid current diagram JSON', [parsedExport.id, parsedExport.nodes.length], ['custom-loaded', 2]);
     // Shown, copied and downloaded, the JSON starts with this editor's "editor" (the diagram read had another's, last)
@@ -1355,13 +1355,46 @@
     document.getElementById('mDownload').click();
     window.download = realDownload;
     const dlTexts = await Promise.all(dl.map(d => d.blob.text())), dlAgain = JSON.parse(dlTexts[1] || '{}');
-    eq('Download .json saves that JSON, and with the text emptied the JSON made afresh: "editor" first both times',
-      [dl.map(d => d.name), dlTexts[0] === shownJson + '\n', Object.keys(dlAgain)[0], dlAgain.editor], [['custom-loaded.json', 'custom-loaded.json'], true, 'editor', EDITOR]);
+    eq('Download saves that JSON as <id>.pjpd.json, and with the text emptied the JSON made afresh: "editor" first both times',
+      [dl.map(d => d.name), dlTexts[0] === shownJson + '\n', Object.keys(dlAgain)[0], dlAgain.editor], [['custom-loaded.pjpd.json', 'custom-loaded.pjpd.json'], true, 'editor', EDITOR]);
     document.getElementById('mClose').click();
 
     document.getElementById('bDiff').click();
-    eq('Export Diff modal hides Download .json button', document.getElementById('mDownload').hidden, true);
+    eq('Export Diff modal hides Download .pjpd.json button', document.getElementById('mDownload').hidden, true);
     document.getElementById('mClose').click();
+
+    // 5b. Diagram files with any of the three extensions. A file picker matches the end of a name, so .json in accept also
+    //     covers .pjpd.json. On Windows the desktop app gives .pjpdjson a MIME type of its own; elsewhere it has none.
+    const offers = (id, name) => document.getElementById(id).accept.split(',').some(t => t.startsWith('.') && name.endsWith(t));
+    eq('The file pickers of Load JSON and of the #file= bar offer .json, .pjpd.json and .pjpdjson, and no icon packs',
+      ['mFile', 'fbFile'].map(id => ['a.json', 'a.pjpd.json', 'a.pjpdjson', 'a.zip', 'a.svg'].map(n => offers(id, n))),
+      [[true, true, true, false, false], [true, true, true, false, false]]);
+    eq('The file button and the drop target name .pjpdjson too, in both languages',
+      ['en', 'ja'].map(l => [I18N[l].mFileBtn, I18N[l].dropTitle].map(t => t.includes('.json / .pjpdjson'))), [[true, true], [true, true]]);
+    const FILES = [['one.json', 'application/json'], ['two.pjpd.json', 'application/json'], ['three.pjpdjson', 'application/vnd.pjpd+json'], ['four.pjpdjson', '']];
+    const transferOf = ([name, type]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([JSON.stringify({ ...customDoc, id: name })], name, { type }));
+      return dt;
+    };
+    const until = async (cond, ms = 4000) => { for (let t = 0; t < ms && !cond(); t += 10) await sleep(10); };
+    const mFileEl = document.getElementById('mFile'), mTextEl = document.getElementById('mText'), chosen = [], dropped = [];
+    for (const file of FILES) {
+      document.getElementById('bLoad').click();
+      mFileEl.files = transferOf(file).files;
+      mFileEl.dispatchEvent(new Event('change'));
+      await until(() => mTextEl.value !== '');
+      document.getElementById('mOk').click();
+      chosen.push(META.id);
+    }
+    eq('Load JSON opens a chosen file with any of them', chosen, FILES.map(f => f[0]));
+    for (const file of FILES) {
+      loadDocument(clone(customDoc), { mode: 'new', restoreSaved: false });
+      window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transferOf(file) }));
+      await until(() => META.id !== customDoc.id);
+      dropped.push(META.id);
+    }
+    eq('So does dropping it on the page', dropped, FILES.map(f => f[0]));
 
     // 6. One-line toolbar: tools that do not fit wait behind the expand button
     const tb = document.getElementById('toolbar'), tbo = document.getElementById('toolbarOverflow'), bEx = document.getElementById('bExpand');
@@ -2127,6 +2160,12 @@
     eq('#file= via hashchange shows the new path', [bar.hidden, document.getElementById('fbPath').textContent, bar.classList.contains('warn')], [false, '/home/me/my diagram#1.json', false]);
     await choose('my diagram#1.json');
     eq('Matching file name loads and closes the bar', [META.id, bar.hidden], [INCOMING_ID, true]);
+    for (const name of ['my diagram.pjpd.json', 'my diagram.pjpdjson']) {
+      loadSample(SAMPLES[0].id);
+      await navHash('#file=' + encodeURIComponent('/home/me/' + name));
+      await choose(name);
+      eq(`The bar opens ${name} the same way`, [META.id, bar.hidden], [INCOMING_ID, true]);
+    }
     eq('No error is shown', alerts(), []);
   }
 
