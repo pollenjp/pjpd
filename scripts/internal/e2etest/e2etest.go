@@ -32,6 +32,9 @@ const (
 	fakeRealBinEnv = "PJPD_TEST_REAL_BROWSER"
 )
 
+// charsetMeta declares the encoding of index.html and assets/compare.html.
+const charsetMeta = `<meta charset="utf-8">`
+
 var (
 	testResultRe   = regexp.MustCompile(`(?s)<pre id="test-result">(.*?)</pre>`)
 	probeHostRe    = regexp.MustCompile(`[a-z0-9-]+\.probe\.invalid`)
@@ -205,6 +208,9 @@ func (r *runner) mustBuild(srcJSON, outHTML string) {
 	}
 }
 
+// inject adds the tests of suite to the end of the page and, unless it is empty, the script pre before the scripts of the
+// page. pre goes behind charsetMeta, because a page has to declare its encoding within its first 1024 bytes: when those
+// reach the browser before the rest and do not tell the encoding, a character cut at their end turns into U+FFFD.
 func (r *runner) inject(pagePath, suite, pre string) {
 	raw, err := os.ReadFile(pagePath)
 	if err != nil {
@@ -214,13 +220,13 @@ func (r *runner) inject(pagePath, suite, pre string) {
 	}
 	htmlStr := strings.TrimRight(string(raw), "\r\n")
 	if pre != "" {
-		beforeHead, afterHead, ok := strings.Cut(htmlStr, "<head>")
+		before, after, ok := strings.Cut(htmlStr, charsetMeta)
 		if !ok {
-			_, _ = fmt.Fprintf(r.stdout, "not ok - inject %s: missing <head>\n", suite)
+			_, _ = fmt.Fprintf(r.stdout, "not ok - inject %s: missing %s\n", suite, charsetMeta)
 			r.failed++
 			return
 		}
-		htmlStr = beforeHead + "<head><script>" + pre + "</script>" + afterHead
+		htmlStr = before + charsetMeta + "<script>" + pre + "</script>" + after
 	}
 	idx := strings.LastIndex(htmlStr, "</body>")
 	if idx < 0 {
