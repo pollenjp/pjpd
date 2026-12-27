@@ -17,6 +17,10 @@ use serde::{Deserialize, Serialize};
 
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+/// Larger files are not read: the page could not show them, and one that appears in the place of the open file must not
+/// take the window with its unsaved edits down.
+const MAX_SIZE: u64 = 100 * 1024 * 1024;
+
 /// Which content a file had when it was read or written. The page keeps stamps and hands them back; they mean nothing to
 /// another process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,8 +77,9 @@ pub enum FileState {
     Changed { diagram: LoadedDiagram },
     /// No such file: deleted, renamed, or about to be put in place.
     Missing,
-    /// There, but not readable as text now: locked, or half written.
-    Unreadable { error: String },
+    /// There, but not readable as text now: locked, half written, or in another encoding. It has a stamp when at least its
+    /// bytes could be read, so that the user can choose to overwrite it.
+    Unreadable { error: String, stamp: Option<Stamp> },
 }
 
 /// What became of a save.
@@ -93,6 +98,9 @@ pub enum SaveOutcome {
 fn read_bytes(path: &Path) -> std::io::Result<(Vec<u8>, fs::Metadata)> {
     let mut file = fs::File::open(path)?;
     let meta = file.metadata()?;
+    if meta.len() > MAX_SIZE {
+        return Err(std::io::Error::other("the file is larger than 100 MB"));
+    }
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok((bytes, meta))
@@ -129,9 +137,9 @@ pub fn read(path: &Path, examples_dir: Option<&Path>) -> Result<LoadedDiagram, S
 
 /// Looks whether the file still holds the content of `seen` (`None`: the page knows none, so whatever is there is new).
 ///
-/// With `trust_meta`, an unchanged modification time and size are enough. The page leaves it off for a few seconds after
-/// each change: where modification times are coarse, a second write of the same size right after the first shows in
-/// neither.
+/// With `trust_meta`, an unchanged modification time and size are enough. The page leaves it off now and then after a
+/// change: where modification times are coarse, a second write of the same size right after the first shows in neither. It
+/// does so sparingly, because on Windows another program cannot put a new file in the place of one that is being read.
 pub fn check(
     path: &Path,
     seen: Option<&Stamp>,
@@ -151,14 +159,18 @@ pub fn check(
             if seen.is_some_and(|seen| seen.hash == stamp.hash) {
                 return FileState::Same { stamp };
             }
-            match to_diagram(path, bytes, stamp, examples_dir) {
+            match to_diagram(path, bytes, stamp.clone(), examples_dir) {
                 Ok(diagram) => FileState::Changed { diagram },
-                Err(error) => FileState::Unreadable { error },
+                Err(error) => FileState::Unreadable {
+                    error,
+                    stamp: Some(stamp),
+                },
             }
         }
         Err(e) if e.kind() == ErrorKind::NotFound => FileState::Missing,
         Err(e) => FileState::Unreadable {
             error: format!("failed to read {}: {e}", path.display()),
+            stamp: None,
         },
     }
 }
@@ -166,7 +178,7 @@ pub fn check(
 /// Saves `content`, unless the file holds other content than `known` (the hash of a [`Stamp`]).
 ///
 /// A file that is gone is written again. Without `known` the file is replaced whatever it holds: that is what choosing it
-/// in the Save As dialog means.
+/// in the Save As dialog means. A link stays one: the file that it points to is saved.
 pub fn save(path: &Path, content: &str, known: Option<&str>) -> Result<SaveOutcome, String> {
     if let Some(known) = known {
         match read_bytes(path) {
@@ -180,11 +192,14 @@ pub fn save(path: &Path, content: &str, known: Option<&str>) -> Result<SaveOutco
             _ => {}
         }
     }
-    atomic_write(path, content).map(|stamp| SaveOutcome::Saved { stamp })
+    let linked = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
+    let target = linked.then(|| fs::canonicalize(path).ok()).flatten();
+    let stamp = atomic_write(target.as_deref().unwrap_or(path), content)?;
+    Ok(SaveOutcome::Saved { stamp })
 }
 
 /// Writes `content` into a temporary file next to `path` and puts it in the place of `path`.
-pub fn atomic_write(path: &Path, content: &str) -> Result<Stamp, String> {
+fn atomic_write(path: &Path, content: &str) -> Result<Stamp, String> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
@@ -399,10 +414,63 @@ mod tests {
         // Cut in the middle of a character.
         let text = "{\"title\":\"図\"}".as_bytes();
         fs::write(&file, &text[..text.len() - 3]).unwrap();
-        match check(&file, None, true, None) {
-            FileState::Unreadable { error } => assert!(error.contains("not UTF-8"), "{error}"),
+        let stamp = match check(&file, None, true, None) {
+            FileState::Unreadable {
+                error,
+                stamp: Some(stamp),
+            } => {
+                assert!(error.contains("not UTF-8"), "{error}");
+                stamp
+            }
             other => panic!("expected an unreadable file, got {other:?}"),
+        };
+        assert_eq!(same(check(&file, Some(&stamp), true, None)), stamp);
+        // The user can decide to overwrite it.
+        saved(save(&file, "{}", Some(&stamp.hash)).unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
+        // A folder can be opened by nobody, so there is nothing to stamp.
+        assert!(matches!(
+            check(dir.path(), None, true, None),
+            FileState::Unreadable { stamp: None, .. }
+        ));
+    }
+
+    #[test]
+    fn a_huge_file_is_not_read() {
+        let dir = TempDir::new("huge");
+        let file = dir.path().join("d.json");
+        fs::File::create(&file)
+            .unwrap()
+            .set_len(MAX_SIZE + 1)
+            .unwrap();
+        match check(&file, None, true, None) {
+            FileState::Unreadable { error, stamp: None } => {
+                assert!(error.contains("larger than 100 MB"), "{error}");
+            }
+            other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn saving_through_a_link_keeps_the_link() {
+        let dir = TempDir::new("link");
+        let real = dir.path().join("real.json");
+        let link = dir.path().join("link.json");
+        fs::write(&real, "{\"id\":\"v1\"}").unwrap();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&real, &link);
+        #[cfg(not(windows))]
+        let linked = std::os::unix::fs::symlink(&real, &link);
+        if let Err(e) = linked {
+            // Windows lets only administrators and machines in developer mode make them.
+            eprintln!("skipped: cannot make a link ({e})");
+            return;
+        }
+        let known = read(&link, None).unwrap().stamp.unwrap();
+        let mine = saved(save(&link, "{\"id\":\"mine\"}", Some(&known.hash)).unwrap());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "{\"id\":\"mine\"}");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(same(check(&link, Some(&mine), false, None)).hash, mine.hash);
     }
 
     /// The shapes that the desktop bridge of `index.html` reads. `scripts/fake-tauri.js` answers in the same shapes, so
@@ -435,8 +503,11 @@ mod tests {
         );
         assert_eq!(json_of(&FileState::Missing), json!({"state": "missing"}));
         assert_eq!(
-            json_of(&FileState::Unreadable { error: "e".into() }),
-            json!({"state": "unreadable", "error": "e"})
+            json_of(&FileState::Unreadable {
+                error: "e".into(),
+                stamp: None
+            }),
+            json!({"state": "unreadable", "error": "e", "stamp": null})
         );
         assert_eq!(
             json_of(&SaveOutcome::Saved { stamp }),

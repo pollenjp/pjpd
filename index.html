@@ -1538,6 +1538,7 @@ function normSteps(raw,nIds,eIds,errs){
 }
 // kinds: the node kinds (makeKinds); opt.edgeKinds: the edge kinds (makeEdgeKinds; default EDGE_KINDS, those of the diagram
 // on screen); opt.errs: errors found before (in the definitions of the kinds), listed first.
+const keyList=o=>{const k=Object.keys(o);return k.slice(0,40).map(x=>x.slice(0,60)).join(', ')+(k.length>40?', …':'')};
 function normalize(d,kinds,opt={}){
   const ek=opt.edgeKinds||EDGE_KINDS, gk=opt.groupKinds||GROUP_KINDS, errs=opt.errs?[...opt.errs]:[];
   if(!d||typeof d!=='object'||Array.isArray(d))throw [T('errObj')];
@@ -1558,7 +1559,7 @@ function normalize(d,kinds,opt={}){
   const groups=(d.groups||[]).map(g=>{const r={id:String(g.id??''),label:String(g.label??''),x:g.x,y:g.y,w:isNum(g.w)?g.w:400,h:isNum(g.h)?g.h:160,note:String(g.note??'')};
     // "parent" (the outer group) only guides the automatic layouts, as "group" does for a node; it is dropped below.
     if(g.parent!=null&&g.parent!=='')r.parent=String(g.parent);
-    if(g.kind!=null&&g.kind!==''){const k=String(g.kind);if(Object.prototype.hasOwnProperty.call(gk,k))r.kind=k;else errs.push(T('errGroupKindUnknown',r.id,k,Object.keys(gk).join(', ')))}
+    if(g.kind!=null&&g.kind!==''){const k=String(g.kind);if(Object.prototype.hasOwnProperty.call(gk,k))r.kind=k;else errs.push(T('errGroupKindUnknown',r.id,k,keyList(gk)))}
     const lp=normLayerPos(g.layerPos,T('whatGroup'),r.id,lIds,errs,'g');if(lp)r.layerPos=lp;return r});
   const nodes=d.nodes.map(n=>{const id=String(n.id??'');const r={id,label:String(n.label??n.id??''),sub:String(n.sub??''),kind:String(n.kind??Object.keys(kinds)[0]),
     x:n.x,y:n.y,w:isNum(n.w)?n.w:W,h:isNum(n.h)?n.h:H,group:n.group==null?null:String(n.group),
@@ -1570,13 +1571,13 @@ function normalize(d,kinds,opt={}){
     const bs=normBadges(n.badges,id,errs);if(bs)r.badges=bs;return r});
   const edges=(d.edges||[]).map((e,i)=>{const o=Array.isArray(e)?{from:e[0],to:e[1],label:e[2],dashed:e[3]}:(e||{});
     const r={id:String(o.id??'e'+i),from:String(o.from??''),to:String(o.to??''),label:String(o.label??''),dashed:!!o.dashed,status:isStatus(o.status)?o.status:'keep',note:String(o.note??'')};
-    if(o.kind!=null&&o.kind!==''){const k=String(o.kind);if(Object.prototype.hasOwnProperty.call(ek,k))r.kind=k;else errs.push(T('errEdgeKindUnknown',r.id,k,Object.keys(ek).join(', ')))}
+    if(o.kind!=null&&o.kind!==''){const k=String(o.kind);if(Object.prototype.hasOwnProperty.call(ek,k))r.kind=k;else errs.push(T('errEdgeKindUnknown',r.id,k,keyList(ek)))}
     if(Array.isArray(o.pts)&&o.pts.every(p=>p&&isNum(p.x)&&isNum(p.y)))r.pts=o.pts.map(p=>({x:p.x,y:p.y}));
     const ls=normItemLayers(o.layers,T('whatEdge'),r.id,lIds,errs);if(ls)r.layers=ls;
     const lp=normLayerPos(o.layerPos,T('whatEdge'),r.id,lIds,errs,'e');if(lp)r.layerPos=lp;normDetail(o,r,r.id,errs,T('whatEdge'));return r});
   dup(groups,T('whatGroups'));dup(nodes,T('whatNodes'));dup(edges,T('whatEdges'));
   const gIds=new Set(groups.map(g=>g.id)),nIds=new Set(nodes.map(n=>n.id));
-  nodes.forEach(n=>{if(!kinds[n.kind])errs.push(T('errKindUnknown',n.id,n.kind,Object.keys(kinds).join(', ')));
+  nodes.forEach(n=>{if(!kinds[n.kind])errs.push(T('errKindUnknown',n.id,n.kind,keyList(kinds)));
     if(n.group&&!gIds.has(n.group))errs.push(T('errGroupUnknown',n.id,n.group))});
   const gById=new Map(groups.map(g=>[g.id,g]));
   groups.forEach(g=>{if(g.parent==null)return;
@@ -2019,7 +2020,8 @@ function restoreDocStep(h){
   S=JSON.parse(h.state);kindsStyleEl.textContent=kindsCss(KINDS);
   updateTitle();updateSampleSelect();updateIconPackUi();
 }
-function undo(){if(!hist.length)return; const h=hist.pop(); if(typeof h==='string')S=JSON.parse(h);else restoreDocStep(h); if(!Array.isArray(S.layers))S.layers=[];
+// Not while something is pressed: a release without a move takes back the step of its press, and would take another one.
+function undo(){if(!hist.length||drag)return; const h=hist.pop(); if(typeof h==='string')S=JSON.parse(h);else restoreDocStep(h); if(!Array.isArray(S.layers))S.layers=[];
   syncLayerView();
   if(sel&&sel.t==='m')setNodes(new Set([...multi].filter(nodeById))); else if(sel&&!find(sel))sel=null; renderAll()}
 let multi=new Set();
@@ -4012,7 +4014,11 @@ function loadDocument(rawData,opt={}){
     renderAll();fit();
     return;
   }
-  const reload=!!opt.reload, seenBefore=reload&&someInView(), step=reload?docStep():null, field=reload?panelField():null;
+  const reload=!!opt.reload, field=reload?panelField():null;
+  // The field goes with the old panel. A browser reports what was typed into it only then ("change"), and by then the text would
+  // land in the new diagram: let it go into the old one, where it belongs, first.
+  if(field)document.activeElement.blur();
+  const seenBefore=reload&&someInView(), step=reload?docStep():null;
   const prevView=opt.preserveView||reload?{
     lv:{all:layerView.all,active:new Set(layerView.active),showBase:layerView.showBase,hiddenMode:layerView.hiddenMode,barOpen:layerView.barOpen},
     sv:{...stepView},
@@ -4941,7 +4947,8 @@ document.getElementById('bAutoRoute').onclick=()=>{autoRoute=!autoRoute;render()
 document.getElementById('bDiff').onclick=()=>openModal(T('modalDiffTitle'),diffText(),'diff');
 document.getElementById('bJson').onclick=()=>openModal(T('modalJsonTitle'),JSON.stringify(exportData(),null,1),'json');
 document.getElementById('bLoad').onclick=()=>openModal(T('modalLoadTitle'),'','load');
-document.getElementById('bReset').onclick=()=>{if(!confirm(T('resetConfirm')))return;push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncLayerView();sel=null;renderAll();fit()};
+// confirm() is the browser's; in the desktop app Tauri puts one in its place that answers with a promise.
+document.getElementById('bReset').onclick=async()=>{if(!await confirm(T('resetConfirm')))return;push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncLayerView();sel=null;renderAll();fit()};
 document.getElementById('sSample').addEventListener('change',e=>{
   const id=e.target.value,item=SAMPLES.find(x=>x.id===id);if(!item||sampleBusy)return;
   sampleLoad=(async()=>{
@@ -6267,6 +6274,7 @@ let hashLoad=openFromHash();
 const DESKTOP=(typeof window!=='undefined'&&window.__TAURI__&&window.__TAURI__.core)?window.__TAURI__:null;
 if(DESKTOP){
   const autoRouteIds=new Set(SAMPLES.filter(x=>x.autoRoute).map(x=>x.id));
+  let opened=0; // how many diagrams were opened so far (a reload goes on with the same one)
   // savedSnap: what the file holds, as snapNow() gives it (null: not known yet; '': nothing that the diagram could match).
   const desktopDoc={path:null,readOnly:true,dirty:false,exampleId:'webapp',savedSnap:null};
   const snapOf=st=>docRev+'\n'+JSON.stringify(st), snapNow=()=>snapOf(canonical());
@@ -6313,30 +6321,35 @@ if(DESKTOP){
   // what it finds is loaded at once while there are no unsaved edits, with what is on screen kept, and waits for the viewer's
   // choice otherwise. A save hands over which content this window knows, so it never overwrites a change that nobody has seen.
   const WATCH_MS=500;
-  const SETTLE_MS=3000; // how long after a change the modification time alone is not trusted (see disk.rs)
   const PATIENCE_MS=3000; // how long a file may be unreadable (agents often write in place) before the window says so
+  // When, after a change showed up, a look reads the content although the modification time did not move (see check in disk.rs):
+  // the next one, because clocks tick every few milliseconds, and one after the 2 seconds that the coarsest file systems count in.
+  const RECHECK_MS=[0,3000];
   // The file being watched (null: a sample, or a diagram without a file). known: the stamp of the content that this window shows,
-  // or that the viewer chose to overwrite (null while the file given at the start could not be opened yet); seen, seenAt: the
-  // stamp last found there and when it showed up; turn: counts what makes the answer to an earlier look void.
+  // or that the viewer chose to overwrite (null while the file given at the start could not be opened yet); seen, seenAt, rechecks:
+  // the stamp last found there, when it showed up and the times of RECHECK_MS that are left; turn: counts what makes the answer
+  // to an earlier look void; saves: how many saves are under way (the file is not looked at then); lastSave: the last one.
   let watched=null;
   // What the file holds instead of the known content: {res,raw,stamp} once it reads as a diagram, {missing,why,since} while it
   // does not (since: when that began; with a stamp if at least it is text), or null. closed: the viewer closed the bar on it.
   let outside=null;
-  let saving=false; // a save is under way (or its dialog open): the file is not looked at until it is over
   let saveAsked=false; // a save ran into the outside change, so choosing one's own edits also saves them
   function watchFile(path,stamp,opened=true){
-    watched=path&&stamp?{path,known:opened?stamp:null,seen:stamp,seenAt:performance.now(),turn:0}:null;
+    watched=path&&(stamp||!opened)?{path,known:opened?stamp:null,turn:0,saves:0,lastSave:null}:null;
+    if(watched)sawStamp(stamp||null);
     outside=null;saveAsked=false;showDiskBar('');
   }
-  function knowStamp(stamp){watched.known=watched.seen=stamp;watched.seenAt=performance.now();watched.turn++}
+  function sawStamp(stamp){watched.seen=stamp;watched.seenAt=performance.now();watched.rechecks=[...RECHECK_MS]}
+  function knowStamp(stamp){watched.known=stamp;sawStamp(stamp);watched.turn++}
   // Order of keys aside, whether a and b are the same. (Looking at a layer's own positions can reorder keys.)
   const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
   const sameData=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
-  function unsavedEdits(){
-    if(!desktopDoc.dirty)return false;
-    const [a,b]=[snapNow(),desktopDoc.savedSnap].map(t=>{const i=t.indexOf('\n');return {rev:t.slice(0,i),st:t.slice(i+1)}});
-    return a.rev!==b.rev||!sameData(JSON.parse(a.st),JSON.parse(b.st));
+  function sameSnap(a,b){
+    if(a===b)return true;
+    const [x,y]=[a,b].map(t=>{const i=t.indexOf('\n');return {rev:t.slice(0,i),st:t.slice(i+1)}});
+    return x.rev===y.rev&&sameData(JSON.parse(x.st),JSON.parse(y.st));
   }
+  const unsavedEdits=()=>desktopDoc.dirty&&!sameSnap(snapNow(),desktopDoc.savedSnap);
   // All that a diagram JSON d with the state st says, to tell a file that was only written in another form.
   const docParts=(d,st)=>[withLayers(clone(st)),metaOf(d),d.kinds||null,d.edgeKinds||null,d.groupKinds||null];
 
@@ -6367,9 +6380,9 @@ if(DESKTOP){
     dbDetails.hidden=!why.length;dbDetails.textContent=T('diskDetails');
     dbClose.hidden=k==='conflict'&&!saveAsked;dbClose.textContent=T('diskClose');
   }
-  dbLoad.onclick=()=>{if(!saving&&outside&&outside.raw)loadOutside()};
+  dbLoad.onclick=()=>{if(!drag&&outside&&outside.raw&&!watched.saves)loadOutside()};
   dbKeep.onclick=()=>{
-    const o=outside,save=saveAsked;if(saving||!o||!o.stamp)return;
+    const o=outside,save=saveAsked;if(!o||!o.stamp||watched.saves)return;
     outside=null;saveAsked=false;showDiskBar('');
     if(!watched.known){watched=null;return} // the edits are on another diagram: that one stays, and the file is let go
     knowStamp(o.stamp);
@@ -6378,20 +6391,20 @@ if(DESKTOP){
   };
   dbDetails.onclick=()=>{if(outside&&outside.why)showError(T('desktopOpenFail')+outside.why)};
   // Closing puts the question off: a conflict comes back with the next save or change, the rest with the next change.
-  dbClose.onclick=()=>{if(outside)outside.closed=true;saveAsked=false;showDiskBar('')};
+  dbClose.onclick=()=>{if(outside&&outside===diskBarOf)outside.closed=true;saveAsked=false;showDiskBar('')};
 
   // A press or drag and an open dialog hold on to the diagram as it is: what the file holds is loaded once they are over.
   const diagramBusy=()=>!!drag||errDialog.open||[modal,imgModal,layerModal,iconModal].some(m=>m.style.display==='flex');
   async function lookAtFile(){
-    const w=watched;if(!w||saving)return;
-    const turn=w.turn;let r;
-    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:performance.now()-w.seenAt>SETTLE_MS})}
+    const w=watched;if(!w||w.saves)return;
+    const turn=w.turn,recheck=performance.now()-w.seenAt>=w.rechecks[0];let r;
+    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!recheck})}
     catch(e){r={state:'unreadable',error:errList(e)}}
-    if(w!==watched||turn!==w.turn||saving)return; // meanwhile another file was opened or this one saved
-    if(r.state==='same')w.seen=r.stamp;
-    else if(r.state==='changed'){w.seen=r.diagram.stamp;w.seenAt=performance.now();takeOutside(r.diagram)}
+    if(w!==watched||turn!==w.turn||w.saves)return; // meanwhile another file was opened or this one saved
+    if(r.state==='same'){w.seen=r.stamp;if(recheck)w.rechecks.shift()}
+    else if(r.state==='changed'){sawStamp(r.diagram.stamp);takeOutside(r.diagram)}
     // Without a stamp the next look hands over the content, also when it is the known one again.
-    else{w.seen=null;setUnreadable({missing:r.state==='missing',why:r.error||''})}
+    else{sawStamp(r.stamp||null);setUnreadable({missing:r.state==='missing',why:r.error||'',stamp:r.stamp||null})}
     settleOutside();
   }
   function setUnreadable(o){
@@ -6414,7 +6427,8 @@ if(DESKTOP){
   function settleOutside(){
     const o=outside,show=kind=>{if(!o.closed&&(diskBarKind!==kind||diskBarOf!==o))showDiskBar(kind)};
     if(!o){if(diskBarKind&&diskBarKind!=='loaded')showDiskBar('');saveAsked=false;return}
-    if(!o.raw){if(saveAsked||performance.now()-o.since>=PATIENCE_MS)show(o.missing?'missing':'unreadable');return}
+    // At once when a bar is up already: its question has become void.
+    if(!o.raw){if(saveAsked||diskBarKind==='conflict'||performance.now()-o.since>=PATIENCE_MS)show(o.missing?'missing':'unreadable');return}
     if(diagramBusy())return;
     if(unsavedEdits())show('conflict');else loadOutside();
   }
@@ -6455,50 +6469,58 @@ if(DESKTOP){
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   }
 
-  // The diagram as it goes into the file, and what this window knows once it is there. Edits made while the save runs stay
-  // unsaved ones.
-  function saveSet(){
-    const rev=docRev,snap=snapNow(),state=clone(canonical());
-    return {content:prettyJson(exportData()),done:()=>{
-      if(rev!==docRev)return; // another diagram was opened meanwhile
-      INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
-      markSaved(snap);
-    }};
+  // Writes the diagram on screen into path. known: the hash that the file has to have still (null: it is replaced whatever it
+  // holds). The answer has a function, done, for when the window goes on with that file: it makes what was written the saved
+  // state. Edits made while the save ran stay unsaved ones.
+  async function writeDiagram(path,known){
+    const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical());
+    if(w)w.saves++;
+    try{
+      const r=await DESKTOP.core.invoke('save_diagram_file',{path,content:prettyJson(exportData()),known});
+      return {...r,done(){
+        if(rev!==docRev)return; // another diagram was opened meanwhile
+        INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
+        markSaved(snap);
+      }};
+    }finally{if(w){w.saves--;w.turn++}}
   }
 
   // Both saves resolve true once the diagram is in the file.
+  let choosing=false; // the Save As dialog is open
   async function desktopSaveAs(){
-    if(saving)return false;
-    const set=saveSet(),rev=docRev;
-    const defaultName=desktopDoc.path&&!desktopDoc.readOnly?baseName(desktopDoc.path):(fileBase()+'.pjpdjson');
-    saving=true;
+    if(choosing)return false;
+    const diagram=opened,defaultName=desktopDoc.path&&!desktopDoc.readOnly?baseName(desktopDoc.path):(fileBase()+'.pjpdjson');
+    choosing=true;
     try{
-      const at=await DESKTOP.core.invoke('save_file_dialog',{defaultName,content:set.content});
-      if(!at||rev!==docRev)return false;
-      desktopDoc.path=at.path;
+      const path=await DESKTOP.core.invoke('save_file_dialog',{defaultName}).finally(()=>{choosing=false});
+      // Editing and reloading go on while the dialog is open: what is on screen now is what gets saved.
+      if(!path||diagram!==opened)return false;
+      const r=await writeDiagram(path,null);
+      if(diagram!==opened)return false;
+      desktopDoc.path=path;
       desktopDoc.readOnly=false;
       desktopDoc.exampleId=null;
       activeSample=null;activeSampleLang=null;
-      watchFile(at.path,at.stamp);
+      watchFile(path,r.stamp);
       updateSampleSelect();
-      set.done();
+      r.done();
       return true;
     }catch(e){showError(T('desktopSaveFail')+errList(e));return false}
-    finally{saving=false}
   }
 
   async function desktopSave(again=false){
     if(!desktopDoc.path||desktopDoc.readOnly)return desktopSaveAs();
-    if(saving)return false;
-    const w=watched,set=saveSet();let r;
-    saving=true;
-    try{r=await DESKTOP.core.invoke('save_diagram_file',{path:desktopDoc.path,content:set.content,known:w?w.known.hash:null})}
-    catch(e){showError(T('desktopSaveFail')+errList(e));return false}
-    finally{saving=false;if(w)w.turn++}
+    const w=watched;let r;
+    // One save after the other, so that the later one takes along what was edited during the earlier one.
+    if(w.saves){await w.lastSave;return unsavedEdits()?desktopSave():true}
+    try{
+      const save=writeDiagram(w.path,w.known.hash);w.lastSave=save.catch(()=>{});
+      r=await save;
+    }catch(e){showError(T('desktopSaveFail')+errList(e));return false}
     if(w!==watched)return false;
     if(r.state==='saved'){
-      if(w){knowStamp(r.stamp);outside=null;saveAsked=false;showDiskBar('')}
-      set.done();
+      knowStamp(r.stamp);outside=null;saveAsked=false;showDiskBar('');
+      r.done();
       return true;
     }
     // The file holds a change that this window has not taken in: look at it now, and let the viewer choose.
@@ -6524,13 +6546,15 @@ if(DESKTOP){
     onTitle:syncDesktopTitle,
     onLang:applyDesktopLang,
     onNewDocument:()=>{
+      opened++;
       desktopDoc.path=null;desktopDoc.readOnly=false;desktopDoc.exampleId=null;
       watchFile(null);
       markSaved(snapNow());
     },
     onSave:()=>{
       if(desktopDoc.savedSnap===null)return;
-      const nextDirty=snapNow()!==desktopDoc.savedSnap;
+      // Looking at a layer's own positions can reorder keys. That is no edit; while there are some, it does not matter.
+      const snap=snapNow(),nextDirty=snap!==desktopDoc.savedSnap&&(desktopDoc.dirty||!sameSnap(snap,desktopDoc.savedSnap));
       if(nextDirty!==desktopDoc.dirty){desktopDoc.dirty=nextDirty;syncDesktopTitle()}
     },
     onUpdateSampleSelect:s=>{
@@ -6544,7 +6568,10 @@ if(DESKTOP){
       const targetLang=sampleLangOf(lang);
       const res=await DESKTOP.core.invoke('load_example',{id:item.id,lang:targetLang});
       if(opt.guard&&!opt.guard())return false;
+      // The sample in the other language is not "something else": the file given at the start is still waited for.
+      const waiting=opt.preserveView&&watched&&!watched.known?[watched,outside]:null;
       openLoadedDiagram(res,{autoRoute:!!item.autoRoute,sampleLang:targetLang,preserveView:!!opt.preserveView});
+      if(waiting){[watched,outside]=waiting;settleOutside()}
       return true;
     }
   };
@@ -6584,16 +6611,17 @@ if(DESKTOP){
       }
     }catch(e){}
     try{
-      const initFile=await DESKTOP.core.invoke('get_initial_file');
-      if(!initFile){markSaved(snapNow());return}
-      try{openLoadedDiagram(initFile)}
-      catch(e){
-        // The file does not read as a diagram (yet): it opens as soon as it does, unless something else is opened first.
-        markSaved(snapNow());
-        watchFile(initFile.path,initFile.stamp,false);
-        if(watched)setUnreadable({missing:false,why:errList(e),stamp:initFile.stamp});
-        throw e;
-      }
+      const first=await DESKTOP.core.invoke('get_initial_file');
+      let why=first?first.error:null;
+      if(first&&first.diagram)try{openLoadedDiagram(first.diagram)}catch(e){why=errList(e)}
+      if(first&&!why)return;
+      markSaved(snapNow());
+      if(!first)return;
+      // The file does not read as a diagram (yet): it opens as soon as it does, unless something else is opened first.
+      const stamp=first.diagram&&first.diagram.stamp;
+      watchFile(first.path,stamp,false);
+      setUnreadable({missing:false,why,stamp});
+      showError(T('desktopOpenFail')+why);
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   })();
 }

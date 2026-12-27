@@ -1,9 +1,9 @@
 // Stands in for the desktop app (window.__TAURI__) in headless tests: the commands of app/crates/pjpd-app over files that
 // live in the page. go tool test puts it before the page's own scripts in the desktop suites of editor-test.js, which reach
-// it as window.__desk. The answers have the shapes that the Rust test the_page_gets_these_shapes (disk.rs) pins down: change
+// it as window.__desk. The answers have the shapes that the Rust tests the_page_gets_… (disk.rs, main.rs) pin down: change
 // both together.
 (() => {
-  const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked }
+  const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked (why it cannot be read), binary (not UTF-8) }
   const listeners = new Map();
   const copy = v => v === undefined ? null : JSON.parse(JSON.stringify(v)); // what crosses the bridge is JSON
   let clock = 0;
@@ -25,7 +25,7 @@
     calls: [], // [command, arguments], in order
     title: '', // the window's
     initial: null, // the path given at the start
-    chosen: null, // what the file dialogs return (null: cancelled)
+    chosen: null, // what the file dialogs return (null: cancelled), or a promise of it
     delay: 0, // ms before a command answers
     write(path, text, more = {}) { files.set(path, { ...files.get(path), text, mtime: ++clock, ...more }); },
     text: path => files.has(path) ? files.get(path).text : null,
@@ -35,30 +35,31 @@
   };
 
   desk.commands = {
-    get_initial_file: () => desk.initial === null ? null : read(desk.initial),
+    get_initial_file() {
+      if (desk.initial === null) return null;
+      try { return { path: desk.initial, diagram: read(desk.initial), error: null }; } catch (e) { return { path: desk.initial, diagram: null, error: e }; }
+    },
     read_diagram_file: ({ path }) => read(path),
     check_diagram_file({ path, seen, trustMeta }) {
       const f = files.get(path);
       if (!f) return { state: 'missing' };
       const stamp = stampOf(f);
       if (seen && trustMeta && seen.meta === stamp.meta) return { state: 'same', stamp: seen };
-      if (f.locked) return { state: 'unreadable', error: `failed to read ${path}: ${f.locked}` };
+      if (f.locked) return { state: 'unreadable', error: `failed to read ${path}: ${f.locked}`, stamp: null };
       if (seen && seen.hash === stamp.hash) return { state: 'same', stamp };
+      if (f.binary) return { state: 'unreadable', error: `failed to read ${path}: it is not UTF-8 text`, stamp };
       return { state: 'changed', diagram: diagramOf(path, f) };
     },
     save_diagram_file({ path, content, known }) {
       const f = files.get(path);
       if (f && f.bundled) throw 'bundled example files are read-only; please use Save As to save a copy';
+      if (f && f.locked) throw `failed to read ${path} before saving: ${f.locked}`;
       if (f && known != null && known !== hashOf(f.text)) return { state: 'conflict' };
-      desk.write(path, content);
+      desk.write(path, content, { binary: false });
       return { state: 'saved', stamp: stampOf(files.get(path)) };
     },
-    open_file_dialog: () => desk.chosen === null ? null : read(desk.chosen),
-    save_file_dialog({ content }) {
-      if (desk.chosen === null) return null;
-      desk.write(desk.chosen, content);
-      return { path: desk.chosen, stamp: stampOf(files.get(desk.chosen)) };
-    },
+    open_file_dialog: async () => { const path = await desk.chosen; return path === null ? null : read(path); },
+    save_file_dialog: () => desk.chosen,
     list_examples: () => [],
     load_example({ id }) {
       const f = files.get(id);

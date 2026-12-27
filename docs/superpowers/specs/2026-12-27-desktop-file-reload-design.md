@@ -8,11 +8,11 @@ A coding agent writes a diagram file while the user looks at it in `pjpd-app`. T
 
 - **The file path is the address.** Nobody talks to the window: whoever changes the file only writes the file, and every window (one per file) looks after its own. No window ID, port or IPC between processes.
 - **Polling, not a file watcher.** The page asks for `check_diagram_file` about every 500 ms after the last answer. Change notifications are unreliable on network shares and `\\wsl.localhost`, and would need another crate. The check compares modification time and size, and reads the file only when they differ.
-- **Stamps.** Reading and saving return a stamp (modification time and size, plus a hash of the content), which the page hands back. The hash decides: a window never takes its own save for a change, and a file that was only touched is no change. For 3 seconds after each change the modification time is not trusted and the content is read, because a second write of the same size within the resolution of the file system's clock would otherwise stay unseen.
-- **Without unsaved edits**, the page loads the change with `loadDocument(…, {reload: true})`, which keeps the zoom, position, layer view, step, selection, open description and focused field. The reload is one step of the undo history. That step holds the whole diagram (kinds, title, diff baseline), not only its state: a state put back into the wrong kinds could not be saved.
+- **Stamps.** Reading and saving return a stamp (modification time and size, plus a hash of the content), which the page hands back. The hash decides: a window never takes its own save for a change, and a file that was only touched is no change. After a change the content is read twice more although the modification time did not move, at the next check and after 3 seconds, because a second write of the same size within one tick of the file system's clock would otherwise stay unseen.
+- **Without unsaved edits**, the page loads the change with `loadDocument(…, {reload: true})`, which keeps the zoom, position, layer view, step, selection, open description and focused field. The reload is one step of the undo history. That step holds the whole diagram (kinds, title, diff baseline), not only its state: a state put back into the wrong kinds could not be saved. A field that is being edited is left before the diagram is replaced. Browsers report typed text only when a field goes away, and the old text would land in the new diagram without a trace.
 - **With unsaved edits**, a bar asks: load the change, or keep the edits. Keeping them makes the change known, so that the next save may overwrite it, and the window stays "unsaved" until then.
-- **Saves are guarded where they write.** `save_diagram_file` gets the hash of the content the page knows, reads the file again and answers `conflict` when it holds anything else. The page then shows the same bar. This also covers a change that is younger than the last poll.
-- **Unreadable files are normal.** Agents often write in place, so a check can find half a file. The page validates the content before it touches the diagram on screen, keeps that diagram, and reports only what stays unreadable for 3 seconds, with the reason. The next good version is loaded as usual. A file that cannot be read at the start is watched too, and opens once it can.
+- **Saves are guarded where they write.** `save_diagram_file` gets the hash of the content the page knows, reads the file again and answers `conflict` when it holds anything else. The page then shows the same bar. This also covers a change that is younger than the last poll. The Save As dialog only chooses a path, and the page writes the file afterwards with what is on screen by then, so nothing waits for the dialog.
+- **Unreadable files are normal.** Agents often write in place, so a check can find half a file. The page validates the content before it touches the diagram on screen, keeps that diagram, and reports only what stays unreadable for 3 seconds, with the reason. The next good version is loaded as usual. A file that cannot be read at the start, or is not there yet, is watched too, and opens once it can.
 - **No interruptions.** While something is pressed or dragged, or a dialog is open, a change waits for the next check.
 - **Not watched:** the bundled samples, which have no stamp.
 
@@ -25,10 +25,11 @@ A coding agent writes a diagram file while the user looks at it in `pjpd-app`. T
 ## Known Limits
 
 - Between the check and the replacement of the file in `save_diagram_file` there is a moment in which another process can write. Closing it needs a lock that other programs would have to respect.
+- On Windows, a program cannot put a new file in the place of one that is being read at that moment. A check that reads the content can make such a replacement fail, for well under a millisecond each time. That is why the content is read so rarely.
 - A window whose file is on `\\wsl.localhost` keeps asking for it, which can start a stopped WSL distribution again.
 
 ## Tests
 
 - `disk.rs`: stamps, own saves, conflicts, missing and half-written files, and the shapes of the answers.
-- `go tool test`: the suites `desktopReload`, `desktopConflict` and `desktopWaits` run the page against `scripts/fake-tauri.js`, a stand-in for the app.
+- `go tool test`: the suites `desktopReload`, `desktopConflict`, `desktopWaits` and `desktopLater` run the page against `scripts/fake-tauri.js`, a stand-in for the app.
 - `webview_tests.rs` (`cargo test`, Windows): the real page and commands with a real file, in a WebView2 window that is never shown.

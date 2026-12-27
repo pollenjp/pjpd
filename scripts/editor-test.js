@@ -4682,7 +4682,58 @@
     deskEdit(d => { [...d.nodes, ...d.groups].forEach(o => { o.x += 20000; }); d.edges.forEach(e => { (e.pts || []).forEach(q => { q.x += 20000; }); }); });
     ok('When everything moved out of view, the diagram is fitted again', await deskUntil(() => nodeById('api').x > 20000) && someInView());
 
-    // 9. Samples and files of the examples folder are not watched
+    // 9. Text typed into a field that is still open must not come back into the new diagram
+    clickNode('api');
+    const typed = panel.querySelector('[data-f=label]');
+    typed.focus(); typed.select();
+    document.execCommand('insertText', false, 'typed by me'); // as typing does, unlike setting the value
+    key('s', { ctrl: true });
+    await deskUntil(() => !document.title.startsWith('*'));
+    eq('(set up: typed and saved, with the cursor still in the field)', [labelOf('api'), deskNode(JSON.parse(__desk.text(file)), 'api').label, document.activeElement.dataset.f], ['typed by me', 'typed by me', 'label']);
+    relabel('api', 'renamed outside');
+    await deskUntil(() => deskBar() === 'loaded');
+    eq('A field left open does not write its old text over the change', [labelOf('api'), document.activeElement.value, document.title], ['renamed outside', 'renamed outside', 'orders.pjpdjson — pJPD']);
+    blur();
+
+    // 10. Ctrl+Z in the middle of a press does not mix up the history (a step of a reload must not get lost)
+    deskEdit(d => { d.kinds = { box: { name: 'Box', color: '#ffeeaa' } }; d.nodes.forEach(n => { n.kind = 'box'; }); });
+    await deskUntil(() => nodeById('api').kind === 'box');
+    const reloadStep = hist[hist.length - 1];
+    fresh(); fire('pointerdown', nodeAtC('login'));
+    const pressed = !!drag;
+    key('z', { ctrl: true }); fire('pointerup', nodeAtC('login'));
+    eq('Ctrl+Z waits for the release', [pressed, nodeById('api').kind, hist[hist.length - 1] === reloadStep], [true, 'box', true]);
+    key('z', { ctrl: true });
+    eq('… and then takes the reload back, kinds and all', [nodeById('api').kind, 'service' in KINDS], ['service', true]);
+    key('s', { ctrl: true });
+    await deskUntil(() => !document.title.startsWith('*'));
+
+    // 11. Looking at the positions of a layer is no edit; Reset waits for the answer
+    ['main', 'auth'].forEach(id => { soloLayer(id); ok('Looking at the layer ' + id + ' leaves the diagram saved', !document.title.startsWith('*'), document.title); });
+    setAllLayers();
+    editLabel('web', 'before the reset');
+    const confirmWas = window.confirm;
+    for (const [answer, want] of [[false, 'before the reset'], [true, 'web']]) {
+      window.confirm = () => sleep(50).then(() => answer); // as in the desktop app, where Tauri answers with a promise
+      document.getElementById('bReset').click();
+      await sleep(20);
+      eq('Reset waits for the answer', labelOf('web'), 'before the reset');
+      await sleep(60);
+      eq('… and goes by it: ' + answer, labelOf('web'), want);
+    }
+    window.confirm = confirmWas;
+
+    // 12. Closing one message does not close the next
+    relabel('db', 'orders v10');
+    await deskUntil(() => deskBar() === 'loaded');
+    __desk.write(file, '{');
+    await deskLooks(2);
+    document.getElementById('dbClose').click();
+    ok('Closing "loaded" leaves the report about a file that broke right after it', deskBar() === '' && await deskUntil(() => deskBar() === 'unreadable', 6000));
+    __desk.write(file, JSON.stringify(JSON.parse(localStorage.getItem('pjpd:desktop-test')).state && { id: 'desktop-test', nodes: [{ id: 'db', label: 'small', kind: 'db' }] }));
+    await deskUntil(() => labelOf('db') === 'small');
+
+    // 13. Samples and files of the examples folder are not watched
     __desk.write('sample', JSON.stringify({ id: 'sample', title: 'A sample', nodes: [{ id: 'a', kind: 'service' }] }));
     await desktopHooks.loadSample({ id: 'sample' });
     asked = __desk.asked('check_diagram_file').length;
@@ -4821,7 +4872,60 @@
     await deskLooks(3);
     eq('The old file is no longer watched', [labelOf('db'), deskBar(), __desk.asked('check_diagram_file').pop().path], ['their db 6', '', '/work/copy.pjpdjson']);
 
-    // 10. Both languages have the words
+    // 10. The dialog holds nothing up, and what is on screen when it closes is what gets saved
+    let choose;
+    __desk.chosen = new Promise(r => { choose = r; });
+    key('S', { ctrl: true, shift: true });
+    await sleep(20);
+    __desk.write('/work/copy.pjpdjson', __desk.text('/work/copy.pjpdjson').replace('their db 6', 'db of the copy'));
+    ok('While the Save As dialog is open, changes are still loaded', await deskUntil(() => labelOf('db') === 'db of the copy'));
+    editLabel('web', 'my web 7');
+    key('s', { ctrl: true });
+    ok('… and Ctrl+S still saves', await deskUntil(() => __desk.text('/work/copy.pjpdjson').includes('my web 7')));
+    editLabel('web', 'my web 8');
+    choose('/work/second copy.pjpdjson');
+    await deskUntil(() => document.title === 'second copy.pjpdjson — pJPD');
+    eq('The new file gets the diagram as it is now', ['db of the copy', 'my web 8'].map(t => __desk.text('/work/second copy.pjpdjson').includes(t)), [true, true]);
+    __desk.chosen = new Promise(r => { choose = r; });
+    key('S', { ctrl: true, shift: true });
+    await sleep(20);
+    __desk.emit('tauri://drag-drop', { paths: [file] });
+    await deskUntil(() => document.title === 'orders.pjpdjson — pJPD');
+    choose('/work/third copy.pjpdjson');
+    await deskLooks(2);
+    eq('… but not another diagram that was opened meanwhile', [__desk.text('/work/third copy.pjpdjson'), document.title], [null, 'orders.pjpdjson — pJPD']);
+
+    // 11. Saves follow one another
+    __desk.delay = 200;
+    editLabel('web', 'save 1'); key('s', { ctrl: true });
+    await sleep(50);
+    editLabel('web', 'save 2'); key('s', { ctrl: true });
+    await deskUntil(() => fileLabel('web') === 'save 2' && !document.title.startsWith('*'));
+    __desk.delay = 0;
+    eq('A second Ctrl+S during a save is not lost', [fileLabel('web'), document.title, deskBar()], ['save 2', 'orders.pjpdjson — pJPD', '']);
+
+    // 12. A question that has become void goes away with what it was about
+    editLabel('web', 'mine');
+    relabel('db', 'theirs');
+    await deskUntil(() => deskBar() === 'conflict');
+    __desk.write(file, '{');
+    await deskLooks(2);
+    eq('A conflict with a file that breaks meanwhile turns into the report about that', [deskBar(), deskButtons()], ['unreadable', ['dbDetails', 'dbClose']]);
+
+    // 13. Content that is no UTF-8 text can be overwritten, too
+    __desk.write(file, 'UTF-16', { binary: true });
+    await deskLooks(2);
+    key('s', { ctrl: true });
+    ok('A save over a file in another encoding asks', await deskUntil(() => deskButtons().includes('dbKeep')) && __desk.text(file) === 'UTF-16');
+    btn('dbKeep').click();
+    ok('… and Overwrite does it', await deskUntil(() => __desk.text(file).includes('"mine"')) && await deskUntil(() => document.title === 'orders.pjpdjson — pJPD'));
+    __desk.write(file, __desk.text(file), { locked: 'used by another process' });
+    editLabel('web', 'mine 2');
+    key('s', { ctrl: true });
+    ok('A locked file is an error, not a question', await deskUntil(() => errDialog.open) && document.getElementById('errText').textContent.includes('used by another process') && document.title.startsWith('*'));
+    closeError();
+
+    // 14. Both languages have the words
     const keys = Object.keys(I18N.en).filter(k => k.startsWith('disk'));
     ok('Every message of the bar is there in both languages', keys.length > 8 && keys.every(k => I18N.ja[k] && typeof I18N.ja[k] === typeof I18N.en[k] && String(I18N.ja[k]) !== String(I18N.en[k])), keys.join());
   }
@@ -4834,6 +4938,12 @@
     eq('The default sample stays on screen, not taken for the file', [META.id, __desk.title.includes('.pjpdjson')], ['example-webapp', false]);
     closeError();
     ok('The window says what it is waiting for', await deskUntil(() => deskBar() === 'unreadable', 6000) && document.querySelector('#diskBar .db-main span').textContent === T('diskWaiting', 'orders.pjpdjson'));
+    // The sample on screen follows the language of the page. That opens it again, in the other language.
+    __desk.write('webapp', JSON.stringify(SAMPLES[0].data.ja));
+    setLang('ja');
+    await sampleLoad;
+    eq('Switching the language does not end the wait', [META.title, deskBar(), document.querySelector('#diskBar .db-main span').textContent], [SAMPLES[0].data.ja.title, 'unreadable', T('diskWaiting', 'orders.pjpdjson')]);
+    setLang('en');
     const good = JSON.parse(__desk.text(__desk.initial));
     good.edges.pop();
     __desk.write(__desk.initial, JSON.stringify(good));
@@ -4843,7 +4953,18 @@
     ok('… and is watched from then on', await deskUntil(() => nodeById('db').label === 'orders db'));
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, desktopReload, desktopConflict, desktopWaits };
+  // The file given at the start is not there yet: window.__later is what comes.
+  async function desktopLater() {
+    setLang('en');
+    await deskUntil(() => errDialog.open);
+    ok('A file that is not there is reported at the start', document.getElementById('errText').textContent.includes('/work/orders.pjpdjson'), document.getElementById('errText').textContent);
+    closeError();
+    ok('The window says what it is waiting for', await deskUntil(() => deskBar() === 'missing', 6000) && document.querySelector('#diskBar .db-main span').textContent === T('diskWaiting', 'orders.pjpdjson'));
+    __desk.write(__desk.initial, JSON.stringify(window.__later));
+    ok('The file opens once it is there', await deskReady() && nodeById('db').label === 'database', __desk.title);
+  }
+
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, desktopReload, desktopConflict, desktopWaits, desktopLater };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

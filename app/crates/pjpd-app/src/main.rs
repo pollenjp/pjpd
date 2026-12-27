@@ -24,21 +24,50 @@ struct AppState {
     examples_dir: Option<PathBuf>,
 }
 
+/// The file given at the start: the diagram in it, or why it cannot be read. The page needs the path in both cases, because
+/// it opens the file as soon as it can be read.
+#[derive(Debug, Serialize)]
+struct InitialFile {
+    path: String,
+    diagram: Option<LoadedDiagram>,
+    error: Option<String>,
+}
+
+impl InitialFile {
+    fn read(path: &Path, examples_dir: Option<&Path>) -> Self {
+        let (diagram, error) = match disk::read(path, examples_dir) {
+            Ok(diagram) => (Some(diagram), None),
+            Err(error) => (None, Some(error)),
+        };
+        Self {
+            path: path.to_string_lossy().into_owned(),
+            diagram,
+            error,
+        }
+    }
+}
+
 #[tauri::command]
-fn get_initial_file(state: State<'_, AppState>) -> Result<Option<LoadedDiagram>, String> {
-    let Some(ref path) = state.initial_file else {
+async fn get_initial_file(state: State<'_, AppState>) -> Result<Option<InitialFile>, String> {
+    let Some(path) = state.initial_file.clone() else {
         return Ok(None);
     };
-    disk::read(path, state.examples_dir.as_deref()).map(Some)
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || InitialFile::read(&path, examples_dir.as_deref()))
+        .await
+        .map(Some)
 }
 
 #[tauri::command]
-fn read_diagram_file(path: String, state: State<'_, AppState>) -> Result<LoadedDiagram, String> {
-    disk::read(Path::new(&path), state.examples_dir.as_deref())
+async fn read_diagram_file(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<LoadedDiagram, String> {
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || disk::read(Path::new(&path), examples_dir.as_deref())).await?
 }
 
-/// Runs file work off the main thread: the page asks for it again and again, and a share that does not answer must not
-/// freeze the window.
+/// Runs file work off the main thread: a share that does not answer must not freeze the window.
 async fn off_main_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -67,7 +96,8 @@ async fn check_diagram_file(
     .await
 }
 
-/// Saves the diagram, unless `path` holds other content than `known`, the hash of the stamp that the page has.
+/// Saves the diagram, unless `path` holds other content than `known`, the hash of the stamp that the page has. Without
+/// `known`, the user has chosen the file in the Save As dialog.
 #[tauri::command]
 async fn save_diagram_file(
     path: String,
@@ -109,21 +139,12 @@ async fn open_file_dialog(
     disk::read(&path, examples_dir.as_deref()).map(Some)
 }
 
-/// Where Save As put the diagram.
-#[derive(Debug, Serialize)]
-struct SavedAs {
-    path: String,
-    stamp: Stamp,
-}
-
+/// Asks where to save. The page writes the file afterwards, with what is on screen by then.
 #[tauri::command]
 async fn save_file_dialog(
     app: AppHandle,
     default_name: Option<String>,
-    content: String,
-    state: State<'_, AppState>,
-) -> Result<Option<SavedAs>, String> {
-    let examples_dir = state.examples_dir.clone();
+) -> Result<Option<String>, String> {
     let suggested = default_name
         .as_deref()
         .map(str::trim)
@@ -148,12 +169,7 @@ async fn save_file_dialog(
     let path = fp
         .into_path()
         .map_err(|e| format!("selected destination is not a local path: {e}"))?;
-    ensure_writable_target(&path, examples_dir.as_deref())?;
-    let stamp = disk::atomic_write(&path, &content)?;
-    Ok(Some(SavedAs {
-        path: path.to_string_lossy().into_owned(),
-        stamp,
-    }))
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -286,6 +302,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempDir;
+    use serde_json::json;
     use std::collections::BTreeSet;
     use std::fs;
 
@@ -311,5 +329,23 @@ mod tests {
         assert_eq!(expected.len(), 24);
         assert!(expected.contains("webapp.pjpdjson") && expected.contains("webapp.ja.pjpdjson"));
         assert_eq!(names_in(&app_dir.join("resources/examples")), expected);
+    }
+
+    /// The shape that the desktop bridge of `index.html` reads (`scripts/fake-tauri.js` answers in it too).
+    #[test]
+    fn the_page_gets_the_path_of_the_first_file_even_when_it_cannot_be_read() {
+        let dir = TempDir::new("initial");
+        let file = dir.path().join("d.json");
+        let get = || serde_json::to_value(InitialFile::read(&file, None)).unwrap();
+
+        let missing = get();
+        assert_eq!(missing["path"], json!(file.to_str()));
+        assert_eq!(missing["diagram"], json!(null));
+        assert!(missing["error"].as_str().unwrap().contains("d.json"));
+
+        fs::write(&file, "{}").unwrap();
+        let there = get();
+        assert_eq!(there["diagram"]["content"], json!("{}"));
+        assert_eq!(there["error"], json!(null));
     }
 }

@@ -832,15 +832,18 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	}
 	desktopRaw, _ := os.ReadFile(filepath.Join(fixturesDir, "desktop.json"))
 	desktopJSON := escapeAngles(strings.TrimRight(string(desktopRaw), "\r\n"))
-	for _, suite := range []struct{ name, diagram string }{
-		{"desktopReload", desktopJSON},
-		{"desktopConflict", desktopJSON},
+	const desktopFile = "'/work/orders.pjpdjson'"
+	for _, suite := range []struct{ name, pre string }{
+		{"desktopReload", "__desk.start(" + desktopFile + "," + desktopJSON + ");"},
+		{"desktopConflict", "__desk.start(" + desktopFile + "," + desktopJSON + ");"},
 		// An edge to a node that is not there.
-		{"desktopWaits", "{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]}"},
+		{"desktopWaits", "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
+		// No file yet.
+		{"desktopLater", "__desk.initial=" + desktopFile + ";window.__later=" + desktopJSON + ";"},
 	} {
 		pagePath := filepath.Join(work, suite.name+".html")
 		_ = copyFile(indexHTML, pagePath)
-		r.inject(pagePath, suite.name, string(fakeTauri)+"__desk.start('/work/orders.pjpdjson',"+suite.diagram+");")
+		r.inject(pagePath, suite.name, string(fakeTauri)+suite.pre)
 		r.runPage(suite.name, pagePath, "?lang=en", "")
 	}
 

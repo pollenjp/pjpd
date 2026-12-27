@@ -34,7 +34,7 @@ impl Page {
 
     #[track_caller]
     fn wait_for(&self, js: &str) {
-        let end = Instant::now() + Duration::from_secs(60);
+        let end = Instant::now() + Duration::from_secs(30);
         while self.eval(js) != Value::Bool(true) {
             assert!(Instant::now() < end, "still not true: {js}");
             std::thread::sleep(Duration::from_millis(50));

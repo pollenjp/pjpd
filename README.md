@@ -234,7 +234,7 @@ The app looks at the open file about twice a second, so a window follows a diagr
 
 - **Without unsaved edits**, the change is loaded at once. The zoom and position, the layer, the step, the selection and the open description stay as they are, and `Ctrl+Z` goes back to the diagram before the change.
 - **With unsaved edits**, a bar asks whether to load the change (your edits are discarded; `Ctrl+Z` brings them back) or to keep your edits. Saving never overwrites a change that you have not been shown: it asks first.
-- **While the file cannot be read as a diagram** (half written, or with an error in it), the diagram on screen stays. After a few seconds the bar says what is wrong, and the file is loaded once it can be read. A file given at the start opens the same way, as soon as it can be read.
+- **While the file cannot be read as a diagram** (half written, or with an error in it), the diagram on screen stays. After a few seconds the bar says what is wrong, and the file is loaded once it can be read. A file given at the start opens the same way, as soon as it is there and can be read.
 
 The bundled samples are not watched.
 

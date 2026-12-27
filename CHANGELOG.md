@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 - **Saving in the desktop app no longer overwrites changes made elsewhere.** `Ctrl+S` replaced the file whatever it held. When the file holds a change that the window has not shown, saving now asks first.
 - **The desktop app saves diagrams without `source`, `title` or `id` as valid JSON.** It wrote `undefined` for the missing value, and the file did not open again. To repair such a file, delete the line (`"source": undefined,`).
 - **The Read-Only badge of the desktop app shows only for read-only files.** It was always there.
+- **Reset in the desktop app waits for your answer.** It put the first diagram back before you had answered the question.
+- **The desktop app saves through symbolic links.** It replaced the link with a file of its own and left the file behind it as it was.
 
 ## 0.2.0 — 2026-12-27
 
