@@ -896,7 +896,7 @@
     eq('自動配線も Ctrl+Z で元に戻せる', S.edges.every(e => !e.pts), true);
   }
 
-  // Edge labels keep off the boxes. test.sh hands every examples/*.json and scripts/fixtures/label-column.json (a column
+  // Edge labels keep off the boxes. test.sh hands every examples/*.pjpd.json and scripts/fixtures/label-column.json (a column
   // of boxes joined by straight vertical lines with Japanese labels) to the standalone page as window.LABEL_CASES.
   function labels() {
     setLang('ja');
@@ -1062,11 +1062,11 @@
     eq('The page carries only the default sample (in EN and JA), and no bundle of samples',
       [SAMPLES.filter(s => s.data).map(s => [s.id, Object.keys(s.data).sort()]), BUNDLED],
       [[['webapp', ['en', 'ja']]], null]);
-    // The other samples come from GitHub: here a fake fetch serves examples/*.json (window.__examples, put in by test.sh).
+    // The other samples come from GitHub: here a fake fetch serves examples/*.pjpd.json (window.__examples, put in by test.sh).
     const RAWS = 'https://raw.githubusercontent.com/pollenjp/pjpd/main/examples/', fetched = [];
     window.fetch = (url, opt) => {
       url = String(url); fetched.push({ url, opt: opt || {} });
-      const ex = url.startsWith(RAWS) && (window.__examples || {})[url.slice(RAWS.length).replace(/\.json$/, '')];
+      const ex = url.startsWith(RAWS) && (window.__examples || {})[url.slice(RAWS.length).replace(/\.pjpd\.json$/, '')];
       return Promise.resolve(ex ? new Response(JSON.stringify(ex), { status: 200 }) : new Response('404: Not Found', { status: 404 }));
     };
     setLang('ja');
@@ -1081,7 +1081,7 @@
     const pick = async id => { selSample.value = id; selSample.dispatchEvent(new Event('change')); await sampleLoad; };
     await pick('ecommerce-layers');
     eq('A sample that the page does not carry comes from examples/ of this repository on GitHub (main)',
-      [META.id, S.nodes.length, S.layers.length, fetched.map(f => f.url), fetched[0] && fetched[0].opt.credentials], ['example-ecommerce-layers', 13, 4, [RAWS + 'ecommerce-layers.json'], 'omit']);
+      [META.id, S.nodes.length, S.layers.length, fetched.map(f => f.url), fetched[0] && fetched[0].opt.credentials], ['example-ecommerce-layers', 13, 4, [RAWS + 'ecommerce-layers.pjpd.json'], 'omit']);
 
     // 2. Bilingual UI via the LANG menu, theme switcher menu, and GitHub repo link in the top-right corner
     const themeBtn = document.getElementById('bThemeMenu'), themeMenu = document.getElementById('themeMenu');
@@ -1279,7 +1279,7 @@
     await pick('webapp');
     eq('The default sample opens without the network', META.id, 'example-webapp');
     eq('Each sample was asked from GitHub once (a second choice uses the copy)', fetched.map(f => f.url.slice(RAWS.length)),
-      ['ecommerce-layers.json', 'webapp-steps.json', 'webapp-layers.json', 'webapp-after.json']);
+      ['ecommerce-layers.pjpd.json', 'webapp-steps.pjpd.json', 'webapp-layers.pjpd.json', 'webapp-after.pjpd.json']);
 
     // 4. Load JSON modal: open as new diagram with custom kinds + replace mode
     document.getElementById('bLoad').click();
@@ -1333,9 +1333,9 @@
 
     // 5. Export JSON modal download button visibility
     document.getElementById('bJson').click();
-    eq('Export JSON modal shows Download .json button',
-      [document.getElementById('modal').style.display, document.getElementById('mDownload').hidden, document.getElementById('mLoadBar').hidden],
-      ['flex', false, true]);
+    eq('Export JSON modal shows Download .pjpd.json button',
+      [document.getElementById('modal').style.display, document.getElementById('mDownload').hidden, document.getElementById('mLoadBar').hidden, textOf(document.getElementById('mDownload'))],
+      ['flex', false, true, 'Download .pjpd.json']);
     const parsedExport = JSON.parse(document.getElementById('mText').value);
     eq('Export JSON modal contains valid current diagram JSON', [parsedExport.id, parsedExport.nodes.length], ['custom-loaded', 2]);
     // Shown, copied and downloaded, the JSON starts with this editor's "editor" (the diagram read had another's, last)
@@ -1355,13 +1355,46 @@
     document.getElementById('mDownload').click();
     window.download = realDownload;
     const dlTexts = await Promise.all(dl.map(d => d.blob.text())), dlAgain = JSON.parse(dlTexts[1] || '{}');
-    eq('Download .json saves that JSON, and with the text emptied the JSON made afresh: "editor" first both times',
-      [dl.map(d => d.name), dlTexts[0] === shownJson + '\n', Object.keys(dlAgain)[0], dlAgain.editor], [['custom-loaded.json', 'custom-loaded.json'], true, 'editor', EDITOR]);
+    eq('Download saves that JSON as <id>.pjpd.json, and with the text emptied the JSON made afresh: "editor" first both times',
+      [dl.map(d => d.name), dlTexts[0] === shownJson + '\n', Object.keys(dlAgain)[0], dlAgain.editor], [['custom-loaded.pjpd.json', 'custom-loaded.pjpd.json'], true, 'editor', EDITOR]);
     document.getElementById('mClose').click();
 
     document.getElementById('bDiff').click();
-    eq('Export Diff modal hides Download .json button', document.getElementById('mDownload').hidden, true);
+    eq('Export Diff modal hides Download .pjpd.json button', document.getElementById('mDownload').hidden, true);
     document.getElementById('mClose').click();
+
+    // 5b. Diagram files with any of the three extensions. A file picker matches the end of a name, so .json in accept also
+    //     covers .pjpd.json. On Windows the desktop app gives .pjpdjson a MIME type of its own; elsewhere it has none.
+    const offers = (id, name) => document.getElementById(id).accept.split(',').some(t => t.startsWith('.') && name.endsWith(t));
+    eq('The file pickers of Load JSON and of the #file= bar offer .json, .pjpd.json and .pjpdjson, and no icon packs',
+      ['mFile', 'fbFile'].map(id => ['a.json', 'a.pjpd.json', 'a.pjpdjson', 'a.zip', 'a.svg'].map(n => offers(id, n))),
+      [[true, true, true, false, false], [true, true, true, false, false]]);
+    eq('The file button and the drop target name .pjpdjson too, in both languages',
+      ['en', 'ja'].map(l => [I18N[l].mFileBtn, I18N[l].dropTitle].map(t => t.includes('.json / .pjpdjson'))), [[true, true], [true, true]]);
+    const FILES = [['one.json', 'application/json'], ['two.pjpd.json', 'application/json'], ['three.pjpdjson', 'application/vnd.pjpd+json'], ['four.pjpdjson', '']];
+    const transferOf = ([name, type]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([JSON.stringify({ ...customDoc, id: name })], name, { type }));
+      return dt;
+    };
+    const until = async (cond, ms = 4000) => { for (let t = 0; t < ms && !cond(); t += 10) await sleep(10); };
+    const mFileEl = document.getElementById('mFile'), mTextEl = document.getElementById('mText'), chosen = [], dropped = [];
+    for (const file of FILES) {
+      document.getElementById('bLoad').click();
+      mFileEl.files = transferOf(file).files;
+      mFileEl.dispatchEvent(new Event('change'));
+      await until(() => mTextEl.value !== '');
+      document.getElementById('mOk').click();
+      chosen.push(META.id);
+    }
+    eq('Load JSON opens a chosen file with any of them', chosen, FILES.map(f => f[0]));
+    for (const file of FILES) {
+      loadDocument(clone(customDoc), { mode: 'new', restoreSaved: false });
+      window.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transferOf(file) }));
+      await until(() => META.id !== customDoc.id);
+      dropped.push(META.id);
+    }
+    eq('So does dropping it on the page', dropped, FILES.map(f => f[0]));
 
     // 6. One-line toolbar: tools that do not fit wait behind the expand button
     const tb = document.getElementById('toolbar'), tbo = document.getElementById('toolbarOverflow'), bEx = document.getElementById('bExpand');
@@ -2127,10 +2160,16 @@
     eq('#file= via hashchange shows the new path', [bar.hidden, document.getElementById('fbPath').textContent, bar.classList.contains('warn')], [false, '/home/me/my diagram#1.json', false]);
     await choose('my diagram#1.json');
     eq('Matching file name loads and closes the bar', [META.id, bar.hidden], [INCOMING_ID, true]);
+    for (const name of ['my diagram.pjpd.json', 'my diagram.pjpdjson']) {
+      loadSample(SAMPLES[0].id);
+      await navHash('#file=' + encodeURIComponent('/home/me/' + name));
+      await choose(name);
+      eq(`The bar opens ${name} the same way`, [META.id, bar.hidden], [INCOMING_ID, true]);
+    }
     eq('No error is shown', alerts(), []);
   }
 
-  // Built HTML (embedded webapp.json) opened with #load=: the received diagram replaces the embedded one for this tab
+  // Built HTML (embedded webapp.pjpd.json) opened with #load=: the received diagram replaces the embedded one for this tab
   async function hashBuilt() {
     await hashLoad;
     eq('Built HTML opens the received diagram', [META.id, S.nodes.map(n => n.id), STANDALONE], [INCOMING_ID, ['u1', 'u2'], false]);
@@ -2141,7 +2180,7 @@
   // Both suites run on scripts/fixtures/detail.json built into an HTML file. detail (1400px, ?lang=ja) also runs with a
   // NetLog: afterwards test.sh fails if any *.probe.invalid host shows up in it, and checks that the page's and an
   // unsandboxed frame's control requests (page-control.invalid, frame-control.invalid) do. window.__examples holds
-  // examples/*.json (put in by test.sh) to compare with the built-in SAMPLES.
+  // examples/*.pjpd.json (put in by test.sh) to compare with the built-in SAMPLES.
   const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   // Resolves true on the frame's load event (false after 3s). Call it before the frame can have loaded.
@@ -2529,20 +2568,20 @@
     eq('許可を書いた欄は箱にも図にも残らない', [['allowScripts', 'scripts', 'sandbox', 'allow'].filter(k => k in n('run')), 'allowScripts' in exportData(), 'allowedScripts' in exportData()], [[], false, false]);
     esc(); esc();
 
-    // 10. The sample in the page and the bundle of a built HTML equal examples/*.json; the e-commerce sample carries a text
+    // 10. The sample in the page and the bundle of a built HTML equal examples/*.pjpd.json; the e-commerce sample carries a text
     //     and an HTML description in both English and Japanese
-    eq('ページに入っている見本 (webapp) は日英とも examples/webapp*.json と同じ',
+    eq('ページに入っている見本 (webapp) は日英とも examples/webapp*.pjpd.json と同じ',
       SAMPLES.filter(s => s.data).map(s => [
         s.id,
         JSON.stringify(canon(s.data.en)) === JSON.stringify(canon((window.__examples || {})[s.id])),
         JSON.stringify(canon(s.data.ja)) === JSON.stringify(canon((window.__examples || {})[s.id + '.ja'])),
       ]),
       [['webapp', true, true]]);
-    eq('見本の一覧は examples/*.json の日英ペア (24 件) と一致する',
+    eq('見本の一覧は examples/*.pjpd.json の日英ペア (24 件) と一致する',
       SAMPLES.flatMap(s => [s.id, s.id + '.ja']).sort(),
       Object.keys(window.__examples || {}).sort());
-    eq('作った HTML には examples/*.json が全部そのまま、ファイル名のバイト順に入る', Object.keys(BUNDLED || {}).map(k => [k, JSON.stringify(BUNDLED[k]) === JSON.stringify((window.__examples || {})[k])]),
-      Object.keys(window.__examples || {}).map(k => k + '.json').sort().map(f => [f.slice(0, -5), true]));
+    eq('作った HTML には examples/*.pjpd.json が全部そのまま、ファイル名のバイト順に入る', Object.keys(BUNDLED || {}).map(k => [k, JSON.stringify(BUNDLED[k]) === JSON.stringify((window.__examples || {})[k])]),
+      Object.keys(window.__examples || {}).map(k => k + '.pjpd.json').sort().map(f => [f.slice(0, -'.pjpd.json'.length), true]));
     for (const ecKey of ['ecommerce-layers', 'ecommerce-layers.ja']) {
       const ec = window.__examples[ecKey].nodes, ecN = id => ec.find(x => x.id === id);
       eq(`${ecKey}: EC の見本にテキストと HTML の説明がある`, [ecN('gw').detailFormat, !!ecN('gw').detail, ecN('order').detailFormat, !!ecN('order').detail], ['text', true, 'html', true]);
@@ -2971,7 +3010,7 @@
     document.documentElement.style.width = '';
   }
 
-  // Per-layer positions (layerPos) on examples/webapp-layer-pos.json: the layer "jobs" has positions of its own (6 nodes,
+  // Per-layer positions (layerPos) on examples/webapp-layer-pos.pjpd.json: the layer "jobs" has positions of its own (6 nodes,
   // 4 groups, 5 edges), "req" has none.
   function layerPos() {
     setLang('ja');
@@ -3122,8 +3161,8 @@
 
   // Standalone index.html (?lang=ja): the samples it does not carry come from examples/ of this repository on GitHub (main
   // for a page that is not deployed). <head> replaces window.fetch like hashGh does: window.__ghFiles maps the
-  // raw.githubusercontent.com URL of every examples/*.json to its text ('network' fails like being offline, a missing one
-  // answers 404), window.__fetches records each call, and window.__examples holds examples/*.json.
+  // raw.githubusercontent.com URL of every examples/*.pjpd.json to its text ('network' fails like being offline, a missing
+  // one answers 404), window.__fetches records each call, and window.__examples holds examples/*.pjpd.json.
   async function samples() {
     setLang('ja');
     const RAWS = 'https://raw.githubusercontent.com/pollenjp/pjpd/main/examples/';
@@ -3142,7 +3181,7 @@
       ['example-webapp', '架空の Web アプリ', 'ブラウザ', 'webapp', false]);
     eq('A copy opened as a file reads the language-matched file from the main branch of this repository',
       [SAMPLE_SRC, sampleUrl('network-site'), sampleUrl('network-site', 'en'), sampleUrl('network-site', 'ja')],
-      ['pollenjp/pjpd/main', RAWS + 'network-site.ja.json', RAWS + 'network-site.json', RAWS + 'network-site.ja.json']);
+      ['pollenjp/pjpd/main', RAWS + 'network-site.ja.pjpd.json', RAWS + 'network-site.pjpd.json', RAWS + 'network-site.ja.pjpd.json']);
     eq('The dropdown says where the samples come from', sel.title, I18N.ja.sampleTip);
 
     const loading = pick('network-site');
@@ -3152,7 +3191,7 @@
     await loading;
     eq('The sample opens as a new diagram once it arrives', [META.id, S.nodes.length, S.groups.length, S.layers.map(l => l.id), sel.value, sel.disabled, sel.options[0].textContent],
       ['example-network-site', 15, 4, ['wire', 'vpn'], 'network-site', false, T('samplePlaceholder')]);
-    eq('The request carries no credentials and no referrer', [calls[0].url, calls[0].opt.credentials, calls[0].opt.referrerPolicy], [RAWS + 'network-site.ja.json', 'omit', 'no-referrer']);
+    eq('The request carries no credentials and no referrer', [calls[0].url, calls[0].opt.credentials, calls[0].opt.referrerPolicy], [RAWS + 'network-site.ja.pjpd.json', 'omit', 'no-referrer']);
     ok('The network sample is a tree from top to bottom, routed from bottoms to tops',
       S.direction === 'tb' && S.edges.every(e => below(nb(e.from), nb(e.to))) && S.edges.every(e => e.pts && e.pts.length ? e.pts[0].y > nb(e.from).y + nb(e.from).h - 1 : true)
       && checkOrthoAndNoPen(S).nonOrtho === 0 && checkOrthoAndNoPen(S).pen === 0, JSON.stringify(checkOrthoAndNoPen(S)));
@@ -3162,18 +3201,18 @@
     eq('A sample read once opens again from the copy', [META.id, calls.length], ['example-network-site', 1]);
 
     // Offline, and a file that is not there: the error says why, and the diagram on screen stays
-    files[RAWS + 'webapp-layers.ja.json'] = 'network';
+    files[RAWS + 'webapp-layers.ja.pjpd.json'] = 'network';
     await pick('webapp-layers');
     const e1 = takeError() || '';
     ok('Without the network: the error names the sample, the address and where the samples come from',
-      e1.includes(T('sampleFail', sampleName(SAMPLES.find(x => x.id === 'webapp-layers'))).trim()) && e1.includes(T('ghNetwork', RAWS + 'webapp-layers.ja.json')) && e1.includes(T('sampleHint').trim()), e1);
+      e1.includes(T('sampleFail', sampleName(SAMPLES.find(x => x.id === 'webapp-layers'))).trim()) && e1.includes(T('ghNetwork', RAWS + 'webapp-layers.ja.pjpd.json')) && e1.includes(T('sampleHint').trim()), e1);
     eq('…and the diagram on screen stays, chosen in the dropdown', [META.id, sel.value, sel.disabled], ['example-network-site', 'network-site', false]);
-    delete files[RAWS + 'webapp-steps.ja.json'];
+    delete files[RAWS + 'webapp-steps.ja.pjpd.json'];
     await pick('webapp-steps');
     const e2 = takeError() || '';
-    ok('A file that GitHub does not have answers 404', e2.includes(T('ghNotFound', RAWS + 'webapp-steps.ja.json')), e2);
+    ok('A file that GitHub does not have answers 404', e2.includes(T('ghNotFound', RAWS + 'webapp-steps.ja.pjpd.json')), e2);
     eq('…and the diagram on screen stays', META.id, 'example-network-site');
-    files[RAWS + 'webapp-layers.ja.json'] = JSON.stringify(window.__examples['webapp-layers.ja']);
+    files[RAWS + 'webapp-layers.ja.pjpd.json'] = JSON.stringify(window.__examples['webapp-layers.ja']);
     await pick('webapp-layers');
     eq('Back online, the sample opens', [META.id, errDlg().open], ['example-webapp-layers', false]);
     for (const [sid, eid, prov, minKeys] of [
@@ -3198,7 +3237,7 @@
     await sampleLoad;
     eq('Switching LANG to EN on an unedited sample fetches and opens its English pair while preserving step position',
       [META.id, META.title, stepView.cur, sel.value, calls[calls.length - 1].url],
-      ['example-k8s-platform', 'Sample Kubernetes App Platform (Web/API, Async Workers, Stateful DB, RBAC & NetworkPolicy)', 2, 'k8s-platform', RAWS + 'k8s-platform.json']);
+      ['example-k8s-platform', 'Sample Kubernetes App Platform (Web/API, Async Workers, Stateful DB, RBAC & NetworkPolicy)', 2, 'k8s-platform', RAWS + 'k8s-platform.pjpd.json']);
     eq('The names of the samples follow the language', [...sel.options].slice(-5).map(o => o.textContent), [
       'Site Network (Tree Layout)',
       'AWS Account and IAM Permissions (Nested Boundaries)',
@@ -3218,13 +3257,13 @@
 
     // Network failure during LANG auto-follow leaves the current diagram intact without breaking or popping an error modal
     await pick('webapp-layers');
-    files[RAWS + 'webapp-layers.json'] = 'network';
+    files[RAWS + 'webapp-layers.pjpd.json'] = 'network';
     setLang('en');
     await sampleLoad;
     eq('Offline failure on LANG auto-follow preserves the current diagram untouched',
       [META.id, META.title, S.nodes.length, errDlg().open, sel.value],
       ['example-webapp-layers', '架空の Web アプリ (レイヤー見本)', 10, false, 'webapp-layers']);
-    files[RAWS + 'webapp-layers.json'] = JSON.stringify(window.__examples['webapp-layers']);
+    files[RAWS + 'webapp-layers.pjpd.json'] = JSON.stringify(window.__examples['webapp-layers']);
     setLang('ja');
     setLang('en');
     await sampleLoad;
@@ -3282,24 +3321,24 @@
     const SRC = 'example/fork/0123456789abcdef0123456789abcdef01234567', RAWS = 'https://raw.githubusercontent.com/' + SRC + '/examples/';
     eq('The deployed page reads the language-matched samples of its own commit',
       [SAMPLE_SRC, sampleUrl('webapp-layers'), sampleUrl('webapp-layers', 'en')],
-      [SRC, RAWS + 'webapp-layers.ja.json', RAWS + 'webapp-layers.json']);
+      [SRC, RAWS + 'webapp-layers.ja.pjpd.json', RAWS + 'webapp-layers.pjpd.json']);
     const sel = document.getElementById('sSample');
     sel.value = 'webapp-layers'; sel.dispatchEvent(new Event('change')); await sampleLoad;
     eq('…and opens the JA sample from there', [META.id, META.title, window.__fetches.map(c => c.url)],
-      ['example-webapp-layers', '架空の Web アプリ (レイヤー見本)', [RAWS + 'webapp-layers.ja.json']]);
+      ['example-webapp-layers', '架空の Web アプリ (レイヤー見本)', [RAWS + 'webapp-layers.ja.pjpd.json']]);
     setLang('en'); await sampleLoad;
     eq('…and auto-follows LANG to the EN sample at the same stamped commit', [META.title, window.__fetches.map(c => c.url)],
-      ['Sample Web App (With Layers)', [RAWS + 'webapp-layers.ja.json', RAWS + 'webapp-layers.json']]);
+      ['Sample Web App (With Layers)', [RAWS + 'webapp-layers.ja.pjpd.json', RAWS + 'webapp-layers.pjpd.json']]);
   }
 
-  // An HTML built by scripts/build.sh (examples/webapp-layers.json): it carries every sample (window.__examples holds
-  // examples/*.json to compare), and choosing one never goes to the network.
+  // An HTML built by go tool build (examples/webapp-layers.pjpd.json): it carries every sample (window.__examples holds
+  // examples/*.pjpd.json to compare), and choosing one never goes to the network.
   async function samplesBuilt() {
     setLang('ja');
     const calls = [], sel = document.getElementById('sSample'), ex = window.__examples || {};
     window.fetch = url => { calls.push(String(url)); return Promise.reject(new TypeError('Failed to fetch')); };
-    eq('The built HTML carries every examples/*.json as it is, in byte order of the file names', Object.keys(BUNDLED || {}).map(k => [k, JSON.stringify(BUNDLED[k]) === JSON.stringify(ex[k])]),
-      Object.keys(ex).map(k => k + '.json').sort().map(f => [f.slice(0, -5), true]));
+    eq('The built HTML carries every examples/*.pjpd.json as it is, in byte order of the file names', Object.keys(BUNDLED || {}).map(k => [k, JSON.stringify(BUNDLED[k]) === JSON.stringify(ex[k])]),
+      Object.keys(ex).map(k => k + '.pjpd.json').sort().map(f => [f.slice(0, -'.pjpd.json'.length), true]));
     eq('The dropdown says that the samples are in this HTML', sel.title, T('sampleTipBundled'));
     sel.value = 'network-site'; sel.dispatchEvent(new Event('change'));
     eq('A sample opens at once in the active language, without the network',
@@ -3322,7 +3361,7 @@
     eq('…and the diagram on screen stays', META.id, 'example-network-site');
   }
 
-  // Layouts tb and tree: on examples/network-site.json (layout tree, roots inet and remote, VLAN groups, layers wire and
+  // Layouts tb and tree: on examples/network-site.pjpd.json (layout tree, roots inet and remote, VLAN groups, layers wire and
   // vpn), and on small diagrams read with normalize().
   function layouts() {
     setLang('ja');

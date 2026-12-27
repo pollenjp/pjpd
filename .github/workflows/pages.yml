@@ -32,7 +32,7 @@ jobs:
           # (SAMPLE_SRC in index.html).
           sed -i "s|__PJPD_SAMPLES_SRC__|${GITHUB_REPOSITORY}/${GITHUB_SHA}|" _site/index.html
           grep -qF "('${GITHUB_REPOSITORY}/${GITHUB_SHA}')" _site/index.html
-          cp examples/*.json _site/examples/
+          cp examples/*.pjpd.json _site/examples/
           touch _site/.nojekyll
 
       - name: Setup Pages

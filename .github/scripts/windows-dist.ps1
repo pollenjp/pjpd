@@ -8,7 +8,7 @@
 #   pjpd-open.exe       windowless .json dispatcher
 #   pjpd.exe            per-user HKCU registration and launcher CLI
 #   README.md, README.ja.md, LICENSE
-#   examples\*.pjpdjson all root examples/*.json staged as read-only .pjpdjson files
+#   examples\*.pjpdjson all root examples/*.pjpd.json staged as read-only .pjpdjson files
 #
 # The release workflow attaches the zip to the draft release; ci.yml runs the same script on
 # every pull request so packaging regressions fail before tagging.
@@ -47,9 +47,9 @@ foreach ($b in $bins) {
   if (-not (Test-Path -LiteralPath $p)) { throw "Missing binary: $p" }
 }
 
-$exampleSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'examples') -Filter '*.json' -File | Sort-Object Name)
+$exampleSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'examples') -Filter '*.pjpd.json' -File | Sort-Object Name)
 if ($exampleSources.Count -eq 0) {
-  throw "No examples/*.json files found under $root"
+  throw "No examples/*.pjpd.json files found under $root"
 }
 
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -67,7 +67,11 @@ try {
   }
   $exampleNames = @()
   foreach ($ex in $exampleSources) {
-    $outName = "$($ex.BaseName).pjpdjson"
+    # <id>[.ja].pjpd.json -> <id>[.ja].pjpdjson (BaseName drops only .json: webapp.pjpd.pjpdjson)
+    $outName = $ex.Name -creplace '\.pjpd\.json$', '.pjpdjson'
+    if ($outName -cnotmatch '^[a-z0-9-]+(\.ja)?\.pjpdjson$') {
+      throw "examples/$($ex.Name) would ship as '$outName', expected <id>[.ja].pjpdjson"
+    }
     Copy-Item -LiteralPath $ex.FullName -Destination (Join-Path (Join-Path $stage 'examples') $outName)
     $exampleNames += $outName
   }

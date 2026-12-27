@@ -341,7 +341,8 @@ func SetEditor(fromPath, toPath, editorArg string) error {
 
 var sampleDataRe = regexp.MustCompile(`(?s)<script type="application/json" id="sample-data">(.*?)</script>`)
 
-// CheckCarriesSamples verifies that builtHTML embeds every examplesDir/*.json in byte order of file names.
+// CheckCarriesSamples verifies that builtHTML embeds every examplesDir/*.pjpd.json in byte order of file names,
+// keyed by the name without that whole extension.
 func CheckCarriesSamples(htmlPath, examplesDir string) error {
 	htmlBytes, err := os.ReadFile(htmlPath)
 	if err != nil {
@@ -361,7 +362,7 @@ func CheckCarriesSamples(htmlPath, examplesDir string) error {
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".pjpd.json") {
 			names = append(names, e.Name())
 		}
 	}
@@ -369,7 +370,7 @@ func CheckCarriesSamples(htmlPath, examplesDir string) error {
 
 	wantKeys := make([]string, len(names))
 	for i, n := range names {
-		wantKeys[i] = strings.TrimSuffix(n, ".json")
+		wantKeys[i] = strings.TrimSuffix(n, ".pjpd.json")
 	}
 	gotKeys := make([]string, len(bundlePairs))
 	for i, p := range bundlePairs {

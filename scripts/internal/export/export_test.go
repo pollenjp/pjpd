@@ -111,3 +111,54 @@ func TestRunMissingFileAndDuplicateStem(t *testing.T) {
 		t.Fatalf("duplicate stem: code=%d stderr=%q", code, stderr.String())
 	}
 }
+
+// The images take the name of the diagram without its whole extension, whichever of the three it has.
+func TestDiagramStemDropsTheWholeExtension(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{filepath.Join("dir", "webapp.json"), "webapp"},
+		{filepath.Join("dir", "webapp.pjpd.json"), "webapp"},
+		{filepath.Join("dir", "webapp.pjpdjson"), "webapp"},
+		{filepath.Join("dir", "webapp.ja.pjpd.json"), "webapp.ja"},
+		{filepath.Join("dir", "WEBAPP.PJPD.JSON"), "WEBAPP"},
+		{filepath.Join("dir", "my.pjpd.backup.json"), "my.pjpd.backup"},
+		{filepath.Join("dir", "notes.txt"), "notes.txt"},
+	} {
+		if got := diagramStem(tc.in); got != tc.want {
+			t.Errorf("diagramStem(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Without --out the images land next to each diagram, so two diagrams of one folder must not share a name there.
+func TestRunStopsWhenTwoDiagramsShareAnImage(t *testing.T) {
+	tmp := t.TempDir()
+	fakeBrowser := filepath.Join(tmp, "fake-browser")
+	plain := filepath.Join(tmp, "same.json")
+	compound := filepath.Join(tmp, "same.pjpd.json")
+	for _, p := range []string{fakeBrowser, plain, compound} {
+		if err := os.WriteFile(p, []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), []string{"--browser", fakeBrowser, plain, compound}, tmp, false, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "Two diagrams would write the same images: "+plain+" and "+compound) {
+		t.Fatalf("two diagrams, one image: code=%d stderr=%q", code, stderr.String())
+	}
+
+	// However the two paths are spelled
+	t.Chdir(tmp)
+	stderr.Reset()
+	code = Run(context.Background(), []string{"--browser", fakeBrowser, "same.json", compound}, tmp, false, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "Two diagrams would write the same images") {
+		t.Fatalf("a relative and an absolute path: code=%d stderr=%q", code, stderr.String())
+	}
+
+	// The same diagram twice writes the same images twice, as before: it gets past this check (and stops at the template).
+	stderr.Reset()
+	code = Run(context.Background(), []string{"--browser", fakeBrowser, plain, "same.json"}, tmp, false, &stdout, &stderr)
+	if code != 1 || strings.Contains(stderr.String(), "Two diagrams") {
+		t.Fatalf("one diagram twice: code=%d stderr=%q", code, stderr.String())
+	}
+}

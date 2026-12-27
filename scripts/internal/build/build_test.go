@@ -34,11 +34,12 @@ func setupSyntheticRepo(t *testing.T, tpl string, examples map[string]string) st
 func TestBuildStripsBOMAndCRLFAndEscapesAngles(t *testing.T) {
 	tpl := "<!doctype html>\n<script id=\"diagram-data\">__PJPD_DIAGRAM_JSON__</script>\n<script id=\"sample-data\">__PJPD_SAMPLES_JSON__</script>\n</html>\r\n"
 	examples := map[string]string{
-		"webapp.json":       `{"id":"w","note":"</script>"}` + "\n",
-		"webapp.ja.json":    `{"id":"w-ja"}` + "\n",
-		"webapp-after.json": "\xef\xbb\xbf" + `{"id":"wa","note":"<!--"}` + "\r\n",
-		"empty.json":        "   \r\n",
-		"bad name.json":     `{"id":"skip"}`,
+		"webapp.pjpd.json":       `{"id":"w","note":"</script>"}` + "\n",
+		"webapp.ja.pjpd.json":    `{"id":"w-ja"}` + "\n",
+		"webapp-after.pjpd.json": "\xef\xbb\xbf" + `{"id":"wa","note":"<!--"}` + "\r\n",
+		"empty.pjpd.json":        "   \r\n",
+		"bad name.pjpd.json":     `{"id":"skip"}`,
+		"webapp.json":            `{"id":"not a sample: examples/ are named .pjpd.json"}`,
 	}
 	root := setupSyntheticRepo(t, tpl, examples)
 
@@ -80,13 +81,32 @@ func TestBuildStripsBOMAndCRLFAndEscapesAngles(t *testing.T) {
 		t.Fatalf("BOM and CRLF outputs differ:\n%s\nvs\n%s", b1, b2)
 	}
 
-	// Note byte order: "webapp-after.json" ('-' = 0x2d) < "webapp.ja.json" (".ja") < "webapp.json" (".js").
+	// Note byte order: "webapp-after.pjpd.json" ('-' = 0x2d) < "webapp.ja.pjpd.json" (".j") < "webapp.pjpd.json" (".p").
 	want := "<!doctype html>\n" +
 		`<script id="diagram-data">{"id":"d","html":"\u003cscript>x\u003c/script>"}</script>` + "\n" +
 		`<script id="sample-data">{"webapp-after":{"id":"wa","note":"\u003c!--"},"webapp.ja":{"id":"w-ja"},"webapp":{"id":"w","note":"\u003c/script>"}}</script>` + "\n" +
 		"</html>\n"
 	if string(b1) != want {
 		t.Fatalf("unexpected built HTML:\ngot:\n%s\nwant:\n%s", b1, want)
+	}
+}
+
+// The output takes the name of the diagram without its whole extension, whichever of the three it has.
+func TestDefaultOutPathDropsTheWholeExtension(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"dir/webapp.json", "dir/webapp.html"},
+		{"dir/webapp.pjpd.json", "dir/webapp.html"},
+		{"dir/webapp.pjpdjson", "dir/webapp.html"},
+		{"dir/webapp.ja.pjpd.json", "dir/webapp.ja.html"},
+		{"dir/WEBAPP.PJPD.JSON", "dir/WEBAPP.html"},
+		{"dir/WebApp.PjpdJson", "dir/WebApp.html"},
+		{"dir/my.pjpd.backup.json", "dir/my.pjpd.backup.html"},
+		{"dir.pjpd.json/webapp", "dir.pjpd.json/webapp.html"},
+		{"notes.txt", "notes.txt.html"},
+	} {
+		if got := DefaultOutPath(tc.in); got != tc.want {
+			t.Errorf("DefaultOutPath(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 

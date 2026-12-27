@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **The examples are named `.pjpd.json`.** The files of `examples/` are now `<id>.pjpd.json` and `<id>.ja.pjpd.json` instead of `<id>.json` and `<id>.ja.json`, so the name alone shows a pJPD diagram, and GitHub and text editors still treat them as JSON. Their content, the sample IDs and the `.pjpdjson` samples that come with the desktop app stay as they were.
+- **Old addresses of the examples stop working.** Links to `examples/<id>.json` and `examples/<id>.ja.json` on the `main` branch (in `#gh=` links too) and to `https://pollenjp.github.io/pjpd/examples/<id>.json` now answer 404: write `.pjpd.json` instead of `.json`. Links that name a tag or an earlier commit keep working. A copy of `index.html` taken from the repository before this change and opened as a file finds only the default sample, which it carries, because it reads the others from `main` under their old names: get `index.html` again. The page on GitHub Pages (and a copy saved from it), HTML files built with `go tool build` and installed desktop apps are not affected.
+- **Download saves `<name>.pjpd.json`.** The button in **Export JSON** suggested `<name>.json` before. **Save As** in the desktop app still suggests `<name>.pjpdjson`.
+- **The file pickers offer `.pjpdjson`.** **Load JSON** and the bar of `#file=` offered only `.json` files, so a diagram saved by the desktop app did not show up in them. They now offer `.json`, `.pjpd.json` and `.pjpdjson`, all of which could already be dropped on the page.
+- **`go tool build` and `go tool export` drop the whole extension.** `webapp.pjpd.json` and `webapp.pjpdjson` now give `webapp.html`, `webapp.svg` and `webapp.png`, as `webapp.json` does, instead of `webapp.pjpd.html` or `webapp.pjpdjson.svg`. `go tool export` stops when two diagrams in one folder, such as `x.json` and `x.pjpd.json`, would write the same images.
+
 ## 0.1.2 — 2026-12-23
 
 - **Links open in the default browser from the desktop app.** The GitHub icon, the links in the dialogs and the links in node and edge descriptions did nothing in `pjpd-app`; they now open in the operating system's default application, and the app opens no window of its own for them. Only `http`, `https` and `mailto` links open; any other scheme is ignored.

@@ -215,11 +215,7 @@ func ParseArgs(args []string) (Options, error) {
 }
 
 func diagramStem(path string) string {
-	base := filepath.Base(path)
-	if len(base) >= 5 && strings.EqualFold(base[len(base)-5:], ".json") {
-		return base[:len(base)-5]
-	}
-	return base
+	return build.TrimDiagramExt(filepath.Base(path))
 }
 
 func parseExportFields(dom string) map[string]string {
@@ -315,6 +311,7 @@ func Run(ctx context.Context, args []string, repoRoot string, allowNixReexec boo
 
 	stems := make([]string, 0, len(opts.JSONs))
 	seenStems := make(map[string]bool, len(opts.JSONs))
+	drawnFrom := make(map[string]string, len(opts.JSONs)) // image path without its extension -> diagram (without --out)
 	for _, j := range opts.JSONs {
 		info, statErr := os.Stat(j)
 		if statErr != nil || info.IsDir() {
@@ -327,6 +324,20 @@ func Run(ctx context.Context, args []string, repoRoot string, allowNixReexec boo
 			return 1
 		}
 		seenStems[stem] = true
+		if opts.OutDir == "" {
+			// x.json and x.pjpd.json of one folder would both write x.svg and x.png there.
+			diagram, absErr := filepath.Abs(j)
+			if absErr != nil {
+				_, _ = fmt.Fprintf(stderr, "%s: %v\n", j, absErr)
+				return 1
+			}
+			image := filepath.Join(filepath.Dir(diagram), stem)
+			if other, drawn := drawnFrom[image]; drawn && other != diagram {
+				_, _ = fmt.Fprintf(stderr, "Two diagrams would write the same images: %s and %s\n", other, diagram)
+				return 1
+			}
+			drawnFrom[image] = diagram
+		}
 		stems = append(stems, stem)
 	}
 	if opts.OutDir != "" {

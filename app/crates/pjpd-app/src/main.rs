@@ -310,6 +310,31 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+
+    /// `build.rs` stages `examples/<id>[.ja].pjpd.json` of the repository as `<id>[.ja].pjpdjson` (never
+    /// `<id>.pjpd.pjpdjson`), and leaves nothing else in the folder that the app bundles.
+    #[test]
+    fn staged_examples_are_the_repository_examples_as_pjpdjson() {
+        let names_in = |dir: &Path| -> BTreeSet<String> {
+            fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect()
+        };
+        let app_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .unwrap();
+        let expected: BTreeSet<String> = names_in(&app_dir.join("../examples"))
+            .iter()
+            .filter_map(|name| name.strip_suffix(".pjpd.json"))
+            .map(|id| format!("{id}.pjpdjson"))
+            .collect();
+        assert_eq!(expected.len(), 24);
+        assert!(expected.contains("webapp.pjpdjson") && expected.contains("webapp.ja.pjpdjson"));
+        assert_eq!(names_in(&app_dir.join("resources/examples")), expected);
+    }
 
     #[test]
     fn atomic_write_and_examples_readonly_guard() {
