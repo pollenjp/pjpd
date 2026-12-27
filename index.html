@@ -6348,6 +6348,8 @@ if(DESKTOP){
   const [dbLoad,dbKeep,dbDetails,dbClose]=['dbLoad','dbKeep','dbDetails','dbClose'].map(id=>{const b=document.createElement('button');b.type='button';b.id=id;return b});
   diskBar.append(dbMain,dbLoad,dbKeep,dbDetails,dbClose);
   document.getElementById('topBars').append(diskBar);
+  // The editor treats Space as "pan" on keydown; let Space press the bar's buttons instead.
+  diskBar.addEventListener('keydown',ev=>{if(ev.key===' ')ev.stopPropagation()});
   let diskBarKind='', diskBarOf=null, diskBarTimer=0; // diskBarOf: the outside content that the bar is about
   function showDiskBar(kind){
     clearTimeout(diskBarTimer);diskBarKind=kind;diskBarOf=outside;renderDiskBar();

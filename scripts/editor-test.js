@@ -4712,6 +4712,9 @@
     relabel('db', 'their db');
     ok('With unsaved edits, a change made outside is reported and not loaded', await deskUntil(() => deskBar() === 'conflict') && labelOf('db') === 'database' && labelOf('web') === 'my web');
     eq('The choice: load it, or keep the edits', [deskButtons(), btn('dbLoad').textContent, btn('dbKeep').textContent], [['dbLoad', 'dbKeep'], T('diskLoad'), T('diskKeep')]);
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    btn('dbLoad').dispatchEvent(space);
+    eq('Space presses the buttons of the bar (it does not start to pan)', [space.defaultPrevented, spaceDown], [false, false]);
     btn('dbLoad').click();
     eq('Load: the file is on screen, the edits are gone', [labelOf('db'), labelOf('web'), deskBar(), document.title], ['their db', 'web', 'loaded', 'orders.pjpdjson — pJPD']);
     blur(); key('z', { ctrl: true });
