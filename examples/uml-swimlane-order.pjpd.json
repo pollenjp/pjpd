@@ -1,0 +1,69 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-swimlane-order",
+  "title": "Sample UML Activity: E-Commerce Order Fulfillment (Swimlanes)",
+  "source": {"repo":"example/order-workflow","commit":"0123abc","files":["docs/workflows/order-fulfillment.md","services/order/state.go"],"note":"Four vertical UML Activity Partitions (swimlanes) showing order validation, payment authorization, rejection handling, and Fork/Join parallel fulfillment (all names are fictional)"},
+  "legend": true,
+  "kinds": {"initial":{"name":"Initial Node","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"Activity Final","color":"#047857","dark":"#34d399","shape":"final"},"flowFinal":{"name":"Flow Final (Abort)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"action":{"name":"Action","color":"#e0eaff","dark":"#1e3157","shape":"action"},"decision":{"name":"Decision","color":"#fef3c7","dark":"#453312","shape":"diamond"},"sync":{"name":"Fork / Join Bar","color":"#334155","dark":"#cbd5e1","shape":"bar"},"send":{"name":"Send Signal","color":"#ede9fe","dark":"#31235c","shape":"send"},"receive":{"name":"Accept Event","color":"#dcfce7","dark":"#163d27","shape":"receive"},"note":{"name":"Note","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"laneCustomer":{"name":"Customer Lane","color":"#2563eb","dark":"#60a5fa","fill":"#f8fbff","fillDark":"#111a28","line":"solid","style":"swimlane"},"laneOrder":{"name":"Order Service Lane","color":"#4f46e5","dark":"#818cf8","fill":"#f8f8ff","fillDark":"#15162b","line":"solid","style":"swimlane"},"lanePayment":{"name":"Payment Gateway Lane","color":"#b45309","dark":"#fbbf24","fill":"#fffdf5","fillDark":"#221b10","line":"solid","style":"swimlane"},"laneWarehouse":{"name":"Warehouse Lane","color":"#0f766e","dark":"#2dd4bf","fill":"#f5fdfb","fillDark":"#0f2321","line":"solid","style":"swimlane"}},
+  "edgeKinds": {"happy":{"name":"Control Flow","color":"#047857","dark":"#34d399","line":"solid","width":2,"end":"arrow"},"error":{"name":"Exception Flow","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.6,"end":"arrow"},"signal":{"name":"Async Signal","color":"#7c3aed","dark":"#a78bfa","line":"dashed","width":1.6,"end":"open"},"annot":{"name":"Note Link","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"happy","label":"Happy Path","color":"#047857"},
+    {"id":"error","label":"Rejection & Abort","color":"#dc2626"},
+    {"id":"parallel","label":"Parallel Fulfillment","color":"#7c3aed"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"lane-customer","label":"Customer","kind":"laneCustomer","x":20,"y":20,"w":240,"h":855},
+    {"id":"lane-order","label":"Order Service","kind":"laneOrder","x":260,"y":20,"w":290,"h":855},
+    {"id":"lane-payment","label":"Payment Gateway","kind":"lanePayment","x":550,"y":20,"w":270,"h":855},
+    {"id":"lane-warehouse","label":"Warehouse & Shipping","kind":"laneWarehouse","x":820,"y":20,"w":250,"h":855}
+  ],
+  "nodes": [
+    {"id":"start","label":"Order Started","kind":"initial","x":114,"y":90,"w":32,"h":32,"layers":["happy"]},
+    {"id":"submit","label":"Submit Order","sub":"Cart + Shipping Address","kind":"action","x":42,"y":156,"w":176,"h":52,"layers":["happy"],"detail":"Customer submits the checkout payload with cart items, shipping destination, and payment token."},
+    {"id":"validate","label":"Validate Order","sub":"Schema & Stock Check","kind":"action","x":318,"y":156,"w":184,"h":52,"layers":["happy"],"detail":"Order Service validates item SKUs, pricing totals, and real-time stock reservation availability."},
+    {"id":"dec-stock","label":"In Stock?","kind":"decision","x":340,"y":244,"w":140,"h":68,"layers":["happy","error"]},
+    {"id":"send-pay","label":"Request Charge","sub":"Idempotency-Key","kind":"send","x":318,"y":350,"w":184,"h":50,"layers":["happy"],"detail":"{\"orderId\": \"ord-90210\", \"amount\": 4800, \"currency\": \"USD\", \"idempotencyKey\": \"idem-7f2a9c\"}","detailFormat":"code"},
+    {"id":"auth-pay","label":"Authorize Payment","sub":"3-D Secure & Fraud","kind":"action","x":595,"y":348,"w":180,"h":54,"layers":["happy"],"detail":"Payment Gateway executes fraud scoring and card authorization within a 10s timeout window."},
+    {"id":"note-sla","label":"Idempotency SLA","sub":"Idempotency-Key required\nRetry up to 3x (10s timeout)","kind":"note","x":585,"y":144,"w":200,"h":76,"layers":["happy"]},
+    {"id":"dec-pay","label":"Approved?","kind":"decision","x":615,"y":438,"w":140,"h":68,"layers":["happy","error"]},
+    {"id":"recv-fail","label":"Order Rejected","sub":"Reason & Retry Hint","kind":"receive","x":42,"y":350,"w":176,"h":50,"layers":["error"],"detail":"Customer UI receives the structured decline or out-of-stock notification and unlocks the cart."},
+    {"id":"stop-abort","label":"Order Cancelled","kind":"flowFinal","x":114,"y":456,"w":32,"h":32,"layers":["error"]},
+    {"id":"fork-fulfill","label":"Fork: Parallel Fulfill","kind":"sync","x":310,"y":534,"w":200,"h":24,"layers":["happy","parallel"]},
+    {"id":"issue-receipt","label":"Generate Receipt","sub":"Invoice PDF & Tax","kind":"action","x":318,"y":594,"w":184,"h":52,"layers":["happy","parallel"],"detail":"Creates the immutable tax receipt record and stores the signed PDF artifact."},
+    {"id":"pack-ship","label":"Pick, Pack & Ship","sub":"Tracking Number","kind":"action","x":855,"y":594,"w":180,"h":52,"layers":["happy","parallel"],"detail":"Warehouse allocates physical stock, prints the carrier label, and registers the shipment tracking code."},
+    {"id":"join-fulfill","label":"Join: Fulfill Complete","kind":"sync","x":310,"y":682,"w":200,"h":24,"layers":["happy","parallel"]},
+    {"id":"send-confirm","label":"Notify Customer","sub":"Receipt + Tracking","kind":"send","x":318,"y":740,"w":184,"h":50,"layers":["happy"]},
+    {"id":"recv-confirm","label":"Order Confirmed","sub":"Email & App Push","kind":"receive","x":42,"y":740,"w":176,"h":50,"layers":["happy"]},
+    {"id":"end-ok","label":"Fulfilled","kind":"final","x":114,"y":818,"w":32,"h":32,"layers":["happy"]}
+  ],
+  "edges": [
+    {"id":"e-start","from":"start","to":"submit","kind":"happy","layers":["happy"]},
+    {"id":"e-submit","from":"submit","to":"validate","label":"POST /orders","kind":"happy","layers":["happy"]},
+    {"id":"e-val","from":"validate","to":"dec-stock","kind":"happy","layers":["happy"]},
+    {"id":"e-nostock","from":"dec-stock","to":"recv-fail","label":"[out of stock]","kind":"error","layers":["error"],"pts":[{"x":396,"y":324},{"x":130,"y":324}]},
+    {"id":"e-instock","from":"dec-stock","to":"send-pay","label":"[in stock]","kind":"happy","layers":["happy"],"pts":[{"x":424,"y":331}]},
+    {"id":"e-charge","from":"send-pay","to":"auth-pay","label":"charge()","kind":"signal","layers":["happy"]},
+    {"id":"e-note","from":"note-sla","to":"auth-pay","kind":"annot","layers":["happy"]},
+    {"id":"e-auth","from":"auth-pay","to":"dec-pay","kind":"happy","layers":["happy"],"pts":[{"x":699,"y":420}]},
+    {"id":"e-declined","from":"dec-pay","to":"recv-fail","label":"[declined]","kind":"error","layers":["error"],"pts":[{"x":671,"y":426},{"x":144,"y":426}]},
+    {"id":"e-abort","from":"recv-fail","to":"stop-abort","kind":"error","layers":["error"],"pts":[{"x":116,"y":430},{"x":130,"y":430}]},
+    {"id":"e-approved","from":"dec-pay","to":"fork-fulfill","label":"[approved]","kind":"happy","layers":["happy"],"pts":[{"x":685,"y":518},{"x":424,"y":518},{"x":424,"y":508},{"x":410,"y":508}]},
+    {"id":"e-fork-receipt","from":"fork-fulfill","to":"issue-receipt","kind":"happy","layers":["happy","parallel"],"pts":[{"x":396,"y":576}]},
+    {"id":"e-fork-ship","from":"fork-fulfill","to":"pack-ship","label":"dispatch","kind":"signal","layers":["happy","parallel"],"pts":[{"x":424,"y":570},{"x":945,"y":570}]},
+    {"id":"e-join-receipt","from":"issue-receipt","to":"join-fulfill","kind":"happy","layers":["happy","parallel"],"pts":[{"x":396,"y":664}]},
+    {"id":"e-join-ship","from":"pack-ship","to":"join-fulfill","label":"shipped","kind":"signal","layers":["happy","parallel"],"pts":[{"x":945,"y":658},{"x":424,"y":658}]},
+    {"id":"e-notify","from":"join-fulfill","to":"send-confirm","kind":"happy","layers":["happy"]},
+    {"id":"e-confirm","from":"send-confirm","to":"recv-confirm","label":"event","kind":"signal","layers":["happy"]},
+    {"id":"e-end","from":"recv-confirm","to":"end-ok","kind":"happy","layers":["happy"]}
+  ],
+  "steps": [
+    {"id":"s1-submit","title":"1. Submit & Validate Order","text":"The customer submits an order, which crosses into the Order Service swimlane for schema validation and stock verification.","nodes":["start","submit","validate","dec-stock"],"edges":["e-start","e-submit","e-val"]},
+    {"id":"s2-pay","title":"2. Authorize Payment","text":"When inventory is available, Order Service emits a charge signal with an Idempotency-Key to the Payment Gateway for authorization.","nodes":["send-pay","auth-pay","dec-pay","note-sla"],"edges":["e-instock","e-charge","e-note","e-auth"]},
+    {"id":"s3-reject","title":"3. Rejection & Flow-Final Abort","text":"If stock is exhausted or payment is declined, an error flow notifies the customer and terminates the order path at the Flow Final node.","nodes":["dec-stock","dec-pay","recv-fail","stop-abort"],"edges":["e-nostock","e-declined","e-abort"]},
+    {"id":"s4-parallel","title":"4. Parallel Fork / Join Fulfillment","text":"Once payment is approved, a Fork bar launches receipt generation and warehouse shipping concurrently, synchronizing both branches at the Join bar.","nodes":["fork-fulfill","issue-receipt","pack-ship","join-fulfill"],"edges":["e-approved","e-fork-receipt","e-fork-ship","e-join-receipt","e-join-ship"]},
+    {"id":"s5-complete","title":"5. Customer Confirmation & Final","text":"After both parallel tasks complete, Order Service sends the confirmation signal to the customer and closes the workflow at Activity Final.","nodes":["send-confirm","recv-confirm","end-ok"],"edges":["e-notify","e-confirm","e-end"]}
+  ]
+}

@@ -374,7 +374,7 @@ mod tests {
             .expect("repository root")
             .join("examples");
         let items = list_examples_in_dir(&repo_examples).unwrap();
-        assert_eq!(items.len(), 12);
+        assert_eq!(items.len(), 15);
         for item in &items {
             // Neither ".ja" nor a piece of the extension (".pjpd") is left in an ID.
             assert!(!item.id.contains('.'), "unexpected id: {}", item.id);

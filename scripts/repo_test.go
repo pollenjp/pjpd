@@ -112,8 +112,8 @@ func exampleFiles(t *testing.T, root string) []string {
 func TestExamplesAreValidJSON(t *testing.T) {
 	root := repoRoot(t)
 	files := exampleFiles(t, root)
-	if len(files) != 24 {
-		t.Fatalf("Expected 24 example JSON files (12 EN + 12 JA), got %d", len(files))
+	if len(files) != 30 {
+		t.Fatalf("Expected 30 example JSON files (15 EN + 15 JA), got %d", len(files))
 	}
 	bom := []byte{0xef, 0xbb, 0xbf}
 	stemRe := regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -319,8 +319,8 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 
 	itemIDRe := regexp.MustCompile(`(?m)^  \{\s*id:'([a-z0-9-]+)'`)
 	idMatches := itemIDRe.FindAllStringSubmatch(samplesBlock, -1)
-	if len(idMatches) != 12 {
-		t.Fatalf("SAMPLES top-level entries = %d, want 12", len(idMatches))
+	if len(idMatches) != 15 {
+		t.Fatalf("SAMPLES top-level entries = %d, want 15", len(idMatches))
 	}
 	sampleIDs := make([]string, 0, len(idMatches))
 	for _, m := range idMatches {
@@ -330,7 +330,7 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 		t.Fatalf("SAMPLES[0].id = %q, want \"webapp\"", sampleIDs[0])
 	}
 
-	// Verify I18N.ja.samples and I18N.en.samples list the exact 12 sample IDs.
+	// Verify I18N.ja.samples and I18N.en.samples list the exact 15 sample IDs.
 	i18nSamplesRe := regexp.MustCompile(`(?ms)samples:\{\n(.*?)\n    \},`)
 	i18nBlocks := i18nSamplesRe.FindAllStringSubmatch(html, -1)
 	if len(i18nBlocks) != 2 {
@@ -351,7 +351,7 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 		}
 	}
 
-	// Verify examples/ contains the exact 24 expected files (<id>.pjpd.json and <id>.ja.pjpd.json).
+	// Verify examples/ contains the exact 30 expected files (<id>.pjpd.json and <id>.ja.pjpd.json).
 	files := exampleFiles(t, root)
 	gotNames := make([]string, 0, len(files))
 	for _, f := range files {
@@ -520,7 +520,7 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 				for _, k := range enKeys {
 					enItem, _ := enM[k].(map[string]any)
 					jaItem, _ := jaM[k].(map[string]any)
-					for _, prop := range []string{"color", "dark", "fill", "fillDark", "line", "width", "start", "end", "round", "iconKey", "icon"} {
+					for _, prop := range []string{"color", "dark", "fill", "fillDark", "line", "width", "start", "end", "round", "shape", "style", "iconKey", "icon"} {
 						if !reflect.DeepEqual(enItem[prop], jaItem[prop]) {
 							t.Fatalf("%s.%s.%s mismatch: en=%#v ja=%#v", mapKey, k, prop, enItem[prop], jaItem[prop])
 						}
@@ -572,7 +572,7 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 			for i := range enNodes {
 				enN, _ := enNodes[i].(map[string]any)
 				jaN, _ := jaNodes[i].(map[string]any)
-				for _, prop := range []string{"id", "kind", "group", "status", "iconKey", "icon", "detailFormat"} {
+				for _, prop := range []string{"id", "kind", "shape", "group", "status", "iconKey", "icon", "detailFormat"} {
 					if enN[prop] != jaN[prop] {
 						t.Fatalf("nodes[%d] (%v) %s mismatch: en=%#v ja=%#v", i, enN["id"], prop, enN[prop], jaN[prop])
 					}

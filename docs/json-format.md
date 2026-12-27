@@ -2,7 +2,7 @@
 
 日本語版は [json-format.ja.md](json-format.ja.md) にあります。
 
-Bilingual examples live in [`examples/`](../examples/) — each sample has an English `<id>.pjpd.json` and a Japanese `<id>.ja.pjpd.json` (24 files total):
+Bilingual examples live in [`examples/`](../examples/) — each sample has an English `<id>.pjpd.json` and a Japanese `<id>.ja.pjpd.json` (30 files total):
 - `ecommerce-layers.pjpd.json` / `ecommerce-layers.ja.pjpd.json` — 4-layer E-Commerce Platform (13 nodes, 4 groups, 21 edges)
 - `webapp-layers.pjpd.json` / `webapp-layers.ja.pjpd.json` — 3-layer Web App
 - `webapp.pjpd.json` / `webapp.ja.pjpd.json` — Basic Web App (`layout: "lr"`)
@@ -14,6 +14,9 @@ Bilingual examples live in [`examples/`](../examples/) — each sample has an En
 - `gcp-vaultwarden.pjpd.json` / `gcp-vaultwarden.ja.pjpd.json` — A fictional self-hosted Vaultwarden architecture on Google Cloud in a compact 2D layout (`layout: "keep"`), with nested project / region / VPC boundaries, monthly cost badges, an HTML cost breakdown table, walkthrough steps, MIT fallback SVGs and `gcp/*` `iconKey` identifiers
 - `matrix-gcp.pjpd.json` / `matrix-gcp.ja.pjpd.json` — A fictional self-hosted Matrix (Tuwunel) architecture on Google Cloud in a compact 2D layout, with OIDC login, mobile push notification paths, IAP SSH, monthly cost estimates, MIT fallback SVGs and `gcp/*` `iconKey` identifiers
 - `k8s-platform.pjpd.json` / `k8s-platform.ja.pjpd.json` — A fictional Kubernetes application platform (`Cluster › Namespace / Control Plane`) in a compact 2D layout, with Ingress, API + HPA, async queue workers + CronJob, PostgreSQL StatefulSet + PVC, least-privilege RBAC, default-deny NetworkPolicy, YAML `code` descriptions, MIT fallback SVGs and `k8s/*` `iconKey` identifiers
+- `uml-swimlane-order.pjpd.json` / `uml-swimlane-order.ja.pjpd.json` — A fictional E-Commerce order fulfillment UML activity diagram with 4 vertical swimlanes (`style: "swimlane"`), using `initial`, `final`, `flow-final`, `action`, `diamond`, `bar`, `send`, `receive` and `note` shapes
+- `uml-activity-release.pjpd.json` / `uml-activity-release.ja.pjpd.json` — A fictional software release approval pipeline UML activity diagram arranged as a central happy-path vertical spine with a left-wing retry & safety guard (`flow-final`) and a right-wing Fork/Join (`bar`) parallel rollout
+- `uml-state-deployment.pjpd.json` / `uml-state-deployment.ja.pjpd.json` — A fictional cloud service deployment UML state machine diagram with composite states (`style: "composite"`), `state` compartments (`entry / do / exit`), choice pseudostates (`diamond`), and `initial` / `final` / `flow-final` endpoints
 
 The **Samples** dropdown of the editor lists them all: the page carries `webapp.pjpd.json` and `webapp.ja.pjpd.json` and reads the language-matched file of the others from GitHub when chosen (see the [README](../README.md#samples)).
 
@@ -213,6 +216,7 @@ Groups can sit inside groups, as an AWS account holds a region, a region a VPC, 
 | `label` | Display title (defaults to `id`). |
 | `sub` | Subtitle text (supports `\n` line breaks). |
 | `kind` | Key in `kinds` (defaults to first kind). Unknown kinds fail validation. |
+| `shape` | Optional node shape override (`"rect"`, `"round"`, `"action"`, `"diamond"`, `"initial"`, `"final"`, `"flow-final"`, `"bar"`, `"send"`, `"receive"`, `"note"`, `"state"`). Overrides `kinds.<k>.shape` and `round` (see [Kinds](#kinds)). |
 | `group` | Group `id` used by the automatic layouts (`"lr"`, `"tb"`, `"tree"`). After layout, membership is determined geometrically by node center. |
 | `x`, `y` | Coordinates (required when `layout: "keep"`). |
 | `w`, `h` | Dimensions (defaults to `170` × `60`). |
@@ -332,14 +336,15 @@ An edge can be a shorthand tuple `[from, to, label?, dashed?]` or an object:
 | `dark` | `color` for the dark theme (default: `color`). |
 | `fill` | The fill inside the frame (default: the fill of a group). |
 | `fillDark` | `fill` for the dark theme (default: the dark theme's fill of a group, so that a light `fill` does not glare). |
-| `line` | `"solid"`, `"dashed"` (default, as a group without a kind) or `"dotted"`. |
+| `line` | `"solid"`, `"dashed"` (default for `"box"`, as a group without a kind) or `"dotted"`. Defaults to `"solid"` when `style` is `"swimlane"` or `"composite"`. |
+| `style` | Optional boundary visual style: `"box"` (default rounded `rx=10` frame), `"swimlane"` (UML activity partition: sharp `rx=0` corners, 34px header bar with bottom separator line and centered title), or `"composite"` (UML composite state: larger `rx=16` rounded corners, top-rounded header bar with bottom separator line). Omitted from Export JSON when `"box"`. |
 | `icon` | An icon at the top left, left of the title: SVG markup or a `data:image/…` URI, drawn only as an image, as the icons of nodes (see [Icons and official icon packs](#icons-icon-iconkey)). |
 | `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/vpc"` or `"k8s/ns"`), resolved against a locally loaded icon pack with fallback to `icon` (see [Icons and official icon packs](#icons-icon-iconkey)). |
 
 - **In the editor**
-  - The side panel of a group picks its kind (or none).
-  - A selected group keeps the accent color on its frame.
-  - The legend lists the group kinds that the view draws.
+  - The side panel of a group picks its kind (or none), and when a kind is assigned, edits that kind's `style` (`box` / `swimlane` / `composite`).
+  - A selected group keeps the accent color on its frame (and separator line for `"swimlane"` and `"composite"`).
+  - The legend lists the group kinds that the view draws, with matching swatches for `"box"`, `"swimlane"` and `"composite"`.
 - **Layouts and labels**
   - A kind with an icon widens the room that the layouts leave for the group's title, and edge labels keep clear of the icon as of the title.
 
@@ -638,11 +643,36 @@ When filtering layers, nodes not belonging to the active layer that are endpoint
 ```json
 "kinds": {
   "svc": { "name": "Service", "color": "#e0eaff", "dark": "#1e3157" },
-  "store": { "name": "Storage", "color": "#fbf3dc", "dark": "#3f3418", "round": true, "iconKey": "gcp/cloud-storage", "icon": "<svg viewBox=\"0 0 16 16\">…</svg>" }
+  "store": { "name": "Storage", "color": "#fbf3dc", "dark": "#3f3418", "round": true, "iconKey": "gcp/cloud-storage", "icon": "<svg viewBox=\"0 0 16 16\">…</svg>" },
+  "step": { "name": "Action", "color": "#e0eaff", "dark": "#1e3157", "shape": "action" },
+  "decision": { "name": "Decision", "color": "#fef3c7", "dark": "#453312", "shape": "diamond" },
+  "state": { "name": "State", "color": "#e0eaff", "dark": "#1e3157", "shape": "state" }
 }
 ```
 
 Built-in kinds when `kinds` is omitted: `actor`, `entry`, `service`, `job`, `db` (`round: true`), `ai`, `unused`, `ext`. A kind's `icon` / `iconKey` applies to every node of that kind unless overridden on the node (see [Icons and official icon packs](#icons-icon-iconkey)).
+
+### Node shapes (`kinds.<k>.shape`, `nodes[].shape`)
+
+Both `kinds.<k>.shape` and per-node `nodes[].shape` accept any of 12 shapes (resolution order: `node.shape` → `kinds[node.kind].shape` → `kinds[node.kind].round ? "round" : "rect"`):
+
+| `shape` | Look & UML role |
+| --- | --- |
+| `"rect"` | Default rounded rectangle (`rx=8`). |
+| `"round"` | Pill-corner rectangle (`rx=18`, equivalent to `round: true`). |
+| `"action"` | UML Activity Action with larger rounded corners (`rx=22`). |
+| `"diamond"` | UML Decision / Merge / Choice diamond (◇). Edges snap precisely to the four slanted edges and vertices (`|dx|/(w/2) + |dy|/(h/2) = 1`). |
+| `"initial"` | UML Initial Node / Initial Pseudostate (●). Label is drawn centered above the circle; edges snap to the circle circumference (`r = min(w, h)/2`). |
+| `"final"` | UML Activity Final / Final State (◉, bullseye double circle). Label is drawn centered below the circle; edges snap to the circle circumference. |
+| `"flow-final"` | UML Flow Final / abnormal halt (⊗, circle with ×). Label is drawn centered below the circle; edges snap to the circle circumference. |
+| `"bar"` | UML Fork / Join synchronization bar with high-contrast centered text. |
+| `"send"` | UML Send Signal pentagon pointed on the right (▶). |
+| `"receive"` | UML Accept Event pentagon notched on the left (▷). |
+| `"note"` | UML Note / Comment card with folded top-right dog-ear corner and left-aligned multiline text. |
+| `"state"` | UML State box (`rx=14`) with a horizontal divider under the title and left-aligned `sub` lines (`entry / …`, `do / …`, `exit / …`). |
+
+- **Backward compatibility**: Diagrams that omit `shape` (and `groupKinds.<k>.style`) keep identical state, fingerprints, rendering, legend defaults and exported JSON (no default `"rect"` or `"box"` keys are added).
+- **Editing & exports**: Select a node to override its individual `shape` or edit its kind's `shape` in the side panel (undoable with `Ctrl+Z`). The legend draws matching UML swatches, Export Image renders all shapes consistently, and Export Diff reports shape and group style changes.
 
 ## Frame & Aligned Exports
 
@@ -662,8 +692,9 @@ When loading embedded or user-supplied JSON, the editor validates:
 - `edgeKinds` is an object of objects with valid colors, `line` `"solid"`, `"dashed"` or `"dotted"`, `width` from 0.5 to 6 and `start` / `end` marks, and edge `kind`s are keys of it
 - Node `badges` is an array of non-empty strings or `{ "text", "color" }` with a valid color
 - Node and kind `icon` is SVG markup or a `data:image/…` URI, and `iconKey` (on `nodes`, `kinds` and `groupKinds`) matches `"<provider>/<name>"` (`^[a-z0-9][a-z0-9_-]{0,31}/[a-z0-9][a-z0-9._-]{0,95}$`)
+- `kinds.<k>.shape` and `nodes[].shape` (when set) are one of the 12 supported shape names (`"rect"`, `"round"`, `"action"`, `"diamond"`, `"initial"`, `"final"`, `"flow-final"`, `"bar"`, `"send"`, `"receive"`, `"note"`, `"state"`)
 - `legend` is `true` or `false`
-- `groupKinds` is an object of objects with valid colors, `line` `"solid"`, `"dashed"` or `"dotted"` and an `icon` as above, and group `kind`s are keys of it
+- `groupKinds` is an object of objects with valid colors, `line` `"solid"`, `"dashed"` or `"dotted"`, `style` `"box"`, `"swimlane"` or `"composite"`, and an `icon` as above, and group `kind`s are keys of it
 - Group `parent` names another existing group, and following `parent` never comes back to the group
 - `steps` is an array of objects with non-empty, unique `id`s, string `title` and `text`, and `nodes` / `edges` arrays that refer to existing node and edge `id`s
 - `layerPos` is an object whose keys are defined layer `id`s, with numbers `x` / `y` on nodes, numbers `x` / `y` (and `w` / `h` greater than 0) on groups, and a `pts` array of `{ "x", "y" }` on edges

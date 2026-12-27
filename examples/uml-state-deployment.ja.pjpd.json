@@ -1,0 +1,58 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-state-deployment",
+  "title": "架空の UML 状態マシン図: デプロイメント状態遷移 (複合状態)",
+  "source": {"repo":"example/deploy-controller","commit":"0123abc","files":["controller/fsm.go","docs/deployment-states.md"],"note":"複合状態 (composite) と entry/do/exit 区切り線付き状態ボックス (state)・選択擬似状態 (diamond)・開始/終了/異常停止ノードで構成した架空の状態マシン図"},
+  "legend": true,
+  "kinds": {"initial":{"name":"初期擬似状態","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"終了状態","color":"#047857","dark":"#34d399","shape":"final"},"halted":{"name":"異常停止 (手動介入)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"state":{"name":"状態 (entry/do/exit)","color":"#e0eaff","dark":"#1e3157","shape":"state"},"liveState":{"name":"本番稼働状態","color":"#dcfce7","dark":"#163d27","shape":"state"},"warnState":{"name":"復旧・切り戻し状態","color":"#fee2e2","dark":"#4a2424","shape":"state"},"choice":{"name":"選択擬似状態","color":"#fef3c7","dark":"#453312","shape":"diamond"},"note":{"name":"状態不変条件","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"compRollout":{"name":"複合状態: ローリング展開","color":"#2563eb","dark":"#60a5fa","fill":"#f8fbff","fillDark":"#111a28","line":"solid","style":"composite"},"compServing":{"name":"複合状態: 本番稼働","color":"#047857","dark":"#34d399","fill":"#f3fdf8","fillDark":"#0f241c","line":"solid","style":"composite"},"compRecovery":{"name":"複合状態: 復旧・切り戻し","color":"#be123c","dark":"#fb7185","fill":"#fff5f7","fillDark":"#2a1219","line":"solid","style":"composite"}},
+  "edgeKinds": {"transition":{"name":"通常遷移","color":"#047857","dark":"#34d399","line":"solid","width":2,"end":"arrow"},"fault":{"name":"障害・ロールバック","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.7,"end":"arrow"},"retry":{"name":"復旧後リトライ","color":"#d97706","dark":"#fbbf24","line":"dashed","width":1.6,"end":"arrow"},"annot":{"name":"不変条件リンク","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"lifecycle","label":"通常ライフサイクル","color":"#047857"},
+    {"id":"recovery","label":"ロールバック・復旧","color":"#dc2626"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"g-rollout","label":"ローリング展開中 (Rolling Out)","kind":"compRollout","x":300,"y":30,"w":555,"h":310},
+    {"id":"g-serving","label":"本番稼働中 (Active Serving)","kind":"compServing","x":925,"y":30,"w":265,"h":310},
+    {"id":"g-recovery","label":"切り戻し・復旧中 (Recovery)","kind":"compRecovery","x":300,"y":420,"w":555,"h":200}
+  ],
+  "nodes": [
+    {"id":"s-init","label":"デプロイ要求","kind":"initial","x":114,"y":64,"w":32,"h":32,"layers":["lifecycle"]},
+    {"id":"s-queued","label":"待機中 (Queued)","sub":"entry / ジョブ登録\ndo / 実行スロット待機\nexit / デプロイロック取得","kind":"state","x":25,"y":146,"w":210,"h":92,"layers":["lifecycle","recovery"],"detail":"環境の排他ロックが空くまで FIFO 順でデプロイジョブを待機させます。"},
+    {"id":"s-ro-init","label":"","kind":"initial","x":320,"y":114,"w":22,"h":22,"layers":["lifecycle"]},
+    {"id":"s-staging","label":"プロビジョニング","sub":"entry / イメージ取得\ndo / カナリア起動\nexit / ターゲット登録","kind":"state","x":382,"y":82,"w":205,"h":92,"layers":["lifecycle"],"detail":"検証済みコンテナダイジェストを取得し、ロードバランサ配下にカナリア環境を起動します。"},
+    {"id":"s-probing","label":"ヘルス検証中","sub":"entry / 通信 10% 振分\ndo / レイテンシ計測\nexit / 検証レポート出力","kind":"state","x":382,"y":216,"w":205,"h":92,"layers":["lifecycle","recovery"],"detail":"{\"canaryWeight\": 10, \"probeIntervalSec\": 15, \"minHealthySamples\": 6}","detailFormat":"code"},
+    {"id":"s-choice-health","label":"SLO 正常?","kind":"choice","x":698,"y":228,"w":130,"h":68,"layers":["lifecycle","recovery"]},
+    {"id":"s-active","label":"トラフィック処理中","sub":"entry / 通信 100% 切替\ndo / リクエスト処理\nexit / ドレイン開始","kind":"liveState","x":950,"y":82,"w":215,"h":92,"layers":["lifecycle","recovery"],"detail":"新リビジョンが本番トラフィックの 100% を処理しながら継続的に SLO を監視します。"},
+    {"id":"s-draining","label":"ドレイン中","sub":"entry / 受付停止\ndo / 処理中完了待ち (30s)\nexit / テレメトリ送信","kind":"liveState","x":950,"y":216,"w":215,"h":92,"layers":["lifecycle"],"detail":"処理中リクエストの完了を待ってから計算リソースを安全に解放します。"},
+    {"id":"s-final","label":"退役完了","kind":"final","x":1042,"y":420,"w":32,"h":32,"layers":["lifecycle"]},
+    {"id":"s-rollback","label":"ロールバック中","sub":"entry / 旧リビジョン復元\ndo / ベースライン検証\nexit / ロック解放","kind":"warnState","x":330,"y":496,"w":215,"h":92,"layers":["recovery"],"detail":"直前の安定リビジョンへ即時切り戻しを行い、ベースラインの正常性を検証します。"},
+    {"id":"s-choice-rb","label":"復旧成功?","kind":"choice","x":685,"y":508,"w":140,"h":68,"layers":["recovery"]},
+    {"id":"s-halted","label":"異常停止 (手動介入)","kind":"halted","x":739,"y":664,"w":32,"h":32,"layers":["recovery"]},
+    {"id":"s-note","label":"状態不変条件","sub":"1 環境につき排他ロックは 1 つ\n5xx > 1% または p99 > 500ms で\n60 秒以内に自動ロールバック","kind":"note","x":25,"y":494,"w":215,"h":94,"layers":["recovery"]}
+  ],
+  "edges": [
+    {"id":"e-init","from":"s-init","to":"s-queued","kind":"transition","layers":["lifecycle"]},
+    {"id":"e-start-ro","from":"s-queued","to":"s-staging","label":"展開開始","kind":"transition","layers":["lifecycle"],"pts":[{"x":356,"y":192},{"x":356,"y":137}]},
+    {"id":"e-ro-init","from":"s-ro-init","to":"s-staging","kind":"transition","layers":["lifecycle"],"pts":[{"x":362,"y":119}]},
+    {"id":"e-ready","from":"s-staging","to":"s-probing","label":"起動確認OK","kind":"transition","layers":["lifecycle"],"pts":[{"x":485,"y":195}]},
+    {"id":"e-eval","from":"s-probing","to":"s-choice-health","label":"検証完了","kind":"transition","layers":["lifecycle","recovery"]},
+    {"id":"e-promote","from":"s-choice-health","to":"s-active","label":"[正常]","kind":"transition","layers":["lifecycle"],"pts":[{"x":763,"y":200},{"x":1058,"y":200}]},
+    {"id":"e-retire","from":"s-active","to":"s-draining","label":"世代交代","kind":"transition","layers":["lifecycle"],"pts":[{"x":1086,"y":195}]},
+    {"id":"e-final","from":"s-draining","to":"s-final","label":"ドレイン完了","kind":"transition","layers":["lifecycle"]},
+    {"id":"e-degraded","from":"s-choice-health","to":"s-rollback","label":"[劣化検知]","kind":"fault","layers":["recovery"],"pts":[{"x":763,"y":408},{"x":424,"y":408}]},
+    {"id":"e-runtime-fault","from":"s-active","to":"s-rollback","label":"稼働アラート","kind":"fault","layers":["recovery"],"pts":[{"x":1030,"y":186},{"x":873,"y":186},{"x":873,"y":470},{"x":452,"y":470}]},
+    {"id":"e-check-rb","from":"s-rollback","to":"s-choice-rb","label":"ベースライン確認","kind":"fault","layers":["recovery"]},
+    {"id":"e-requeue","from":"s-choice-rb","to":"s-queued","label":"[復旧 / 再投入]","kind":"retry","layers":["recovery"],"pts":[{"x":755,"y":454},{"x":130,"y":454}]},
+    {"id":"e-halt","from":"s-choice-rb","to":"s-halted","label":"[失敗 / エスカレーション]","kind":"fault","layers":["recovery"]},
+    {"id":"e-note","from":"s-note","to":"s-rollback","kind":"annot","layers":["recovery"],"pts":[{"x":285,"y":542}]}
+  ],
+  "steps": [
+    {"id":"s1-queue","title":"1. 待機状態と排他ロック取得","text":"デプロイ要求は初期擬似状態 (●) から待機中状態に入り、スロットが空くと exit アクションでロックを取得して展開へ進みます。","nodes":["s-init","s-queued"],"edges":["e-init"]},
+    {"id":"s2-rollout","title":"2. 複合状態: ローリング展開中","text":"ローリング展開の複合状態内でプロビジョニングと 10% カナリアのヘルス検証を行い、選択擬似状態 (◇) で SLO を判定します。","nodes":["s-ro-init","s-staging","s-probing","s-choice-health"],"edges":["e-start-ro","e-ro-init","e-ready","e-eval"]},
+    {"id":"s3-serving","title":"3. 複合状態: 本番稼働と退役","text":"検証が正常であれば本番稼働の複合状態へ昇格して 100% 処理を行い、世代交代時にドレインを経て終了状態 (◉) へ遷移します。","nodes":["s-active","s-draining","s-final"],"edges":["e-promote","e-retire","e-final"]},
+    {"id":"s4-recovery","title":"4. 複合状態: 切り戻し・異常停止","text":"カナリア劣化や稼働アラート時は切り戻し・復旧の複合状態へ移り、ベースライン復旧後は再投入、復旧不能時は異常停止 (⊗) へエスカレーションします。","nodes":["s-rollback","s-choice-rb","s-halted","s-note"],"edges":["e-degraded","e-runtime-fault","e-check-rb","e-requeue","e-halt","e-note"]}
+  ]
+}

@@ -200,22 +200,26 @@ aside .lp-own{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:
 .legend{margin-top:18px;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:12px;line-height:1.7}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:4px}
 .sw-line{vertical-align:-4px;margin-right:4px}
-.node rect.body{stroke:var(--groupline);stroke-width:1.2}
+.node .body{stroke:var(--uml-stroke,var(--groupline));stroke-width:var(--uml-sw,1.2)}
 .node text{fill:var(--ink);pointer-events:none}
 .node .sub{fill:var(--muted);font-size:11px}
-.node.sel rect.body{stroke:var(--accent);stroke-width:2.5}
+.node .uml-deco{pointer-events:none}
+.node .uml-div{stroke:var(--groupline);stroke-width:1;opacity:.85}
+.node.sel .body{stroke:var(--accent);stroke-width:2.5}
+.node.sel .uml-div{stroke:var(--accent)}
 .node .dmark{pointer-events:none}
 .node .dmark path{fill:var(--panel);stroke:var(--accent);stroke-width:1.2;stroke-linejoin:round}
 .node .dmark path.dm-ink{fill:none;stroke-width:1}
-.node.src rect.body{stroke:var(--accent);stroke-width:3;stroke-dasharray:5 3}
-.node.st-new rect.body{stroke:var(--s-new);stroke-width:2.5}
-.node.st-change rect.body{stroke:var(--s-change);stroke-width:2.5}
+.node.src .body{stroke:var(--accent);stroke-width:3;stroke-dasharray:5 3}
+.node.st-new .body{stroke:var(--s-new);stroke-width:2.5}
+.node.st-change .body{stroke:var(--s-change);stroke-width:2.5}
 .node.st-remove{opacity:.5}
-.node.st-remove rect.body{stroke:var(--s-remove);stroke-width:2.5;stroke-dasharray:6 4}
+.node.st-remove .body{stroke:var(--s-remove);stroke-width:2.5;stroke-dasharray:6 4}
 .grp rect.gbody{fill:var(--group);stroke:var(--groupline);stroke-dasharray:4 3}
 .grp text{fill:var(--muted);font-weight:700;font-size:12px}
 .grp.sel rect.gbody{stroke:var(--accent);stroke-width:2}
-.grp text,.grp image.gicon{pointer-events:none}
+.grp.sel line.gsep{stroke:var(--accent)!important;stroke-width:2}
+.grp text,.grp image.gicon,.grp line.gsep{pointer-events:none}
 .grp rect.gbody{pointer-events:none}
 .grp .ghead{fill:var(--groupline);fill-opacity:.14;cursor:move}
 .grp .ghead:hover{fill-opacity:.28}
@@ -350,8 +354,8 @@ svg#cv.panning{cursor:grabbing}
 .lchk input{margin:0}
 .node.lv-dim,.edge.lv-dim,.grp.lv-dim{opacity:.12;pointer-events:none}
 .node.lv-context{opacity:.88}
-.node.lv-context rect.body{stroke:var(--ctx);stroke-width:1.8;stroke-dasharray:4 3}
-.node.lv-context rect.ctx-halo{fill:none;stroke:var(--ctx);stroke-width:1.2;stroke-dasharray:4 3;opacity:.65;pointer-events:none}
+.node.lv-context .body{stroke:var(--ctx);stroke-width:1.8;stroke-dasharray:4 3}
+.node.lv-context .ctx-halo{fill:none;stroke:var(--ctx);stroke-width:1.2;stroke-dasharray:4 3;opacity:.65;pointer-events:none}
 .node.lv-context rect.ctx-tag{fill:var(--ctx-bg);stroke:var(--ctx);stroke-width:1;pointer-events:none}
 .node.lv-context text.ctx-tag-t{fill:var(--ctx);font-size:9px;font-weight:700;pointer-events:none}
 /* Steps (after the layer rules, so that an endpoint box outside the shown steps fades too): the current step's boxes and
@@ -655,7 +659,10 @@ const I18N={
       'aws-iam':'AWS アカウントと IAM の権限 (入れ子の境界)',
       'gcp-vaultwarden':'Google Cloud の Vaultwarden 構成と月額試算',
       'matrix-gcp':'Google Cloud の Matrix チャット基盤と月額試算',
-      'k8s-platform':'Kubernetes アプリ基盤 (RBAC・NetworkPolicy)'
+      'k8s-platform':'Kubernetes アプリ基盤 (RBAC・NetworkPolicy)',
+      'uml-swimlane-order':'UML アクティビティ図: EC 注文処理 (スイムレーン)',
+      'uml-activity-release':'UML アクティビティ図: リリース承認パイプライン (縦スパイン)',
+      'uml-state-deployment':'UML 状態マシン図: デプロイメント状態遷移 (複合状態)'
     },
     hintIdle:'空いた所のドラッグで範囲選択 (Shift で追加) / 右ドラッグ・中ボタン・Space+ドラッグでスクロール / ホイールで拡大縮小 / JSON ファイルをドロップで読込',
     hintConnectSrc:'線の元のノードを押す (Esc でやめる)',
@@ -678,6 +685,8 @@ const I18N={
     hashNoGzip:'このブラウザは gzip を戻せません (DecompressionStream がありません)。gzip せずに base64url にした JSON を渡してください',
     hashUtf8:'URL の #load= の中身が UTF-8 ではありません',
     kinds:{actor:'利用者',entry:'入口',service:'サービス',job:'ジョブ・ワーカー',db:'データ',ai:'外部 API・検索',unused:'使われていない',ext:'外部・その他'},
+    shapes:{rect:'長方形 (rect)',round:'角丸 (round)',action:'アクション (action)',diamond:'条件分岐 ◇ (diamond)',initial:'開始 ● (initial)',final:'終了 ◉ (final)','flow-final':'フロー終了 ⊗ (flow-final)',bar:'同期バー (bar)',send:'シグナル送信 ▶ (send)',receive:'イベント受信 ▷ (receive)',note:'注釈 (note)',state:'状態ボックス (state)'},
+    groupStyles:{box:'標準枠 (box)',swimlane:'スイムレーン (swimlane)',composite:'複合状態 (composite)'},
     status:{keep:'そのまま',new:'新しく足す',change:'変える',remove:'なくす'},
     badge:{new:'新',change:'変',remove:'消'},
     ctxTag:'端点',
@@ -706,8 +715,8 @@ const I18N={
     actWrap:'グループで囲む (G)', actBulkDup:'まとめて複製', actBulkDel:'まとめて消す',
     multiHint:'どれか 1 つをドラッグすると全部が動く。Shift+クリックで足す・外す',
     nodeTitle:'ノード', edgeTitle:(a,b)=>`線: ${a} → ${b}`, groupTitle:'グループ',
-    fLabel:'名前', fSub:'補足 (改行で複数行)', fKind:'種類', fStatus:'印', fNoteNode:'メモ (したいこと・理由)', fNote:'メモ',
-    fEdgeLabel:'ラベル', fDashed:'破線 (直接ではない・任意の流れ)', fEdgeKind:'種類', edgeKindNone:'(なし)', fGroupKind:'種類 (境界)',
+    fLabel:'名前', fSub:'補足 (改行で複数行)', fKind:'種類', fShape:'形状 (ノード個別)', shapeInherit:s=>`(種類の既定: ${s})`, fKindShape:k=>`種類「${k}」の形状`, fStatus:'印', fNoteNode:'メモ (したいこと・理由)', fNote:'メモ',
+    fEdgeLabel:'ラベル', fDashed:'破線 (直接ではない・任意の流れ)', fEdgeKind:'種類', edgeKindNone:'(なし)', fGroupKind:'種類 (境界)', fGroupStyle:k=>`境界「${k}」のスタイル`,
     fBadges:'札 (、か , で区切る)', badgesHint:'箱の下端に小さな札で出す (例: 暗号化、公開、MFA)。色は図の JSON の badges で付ける。',
     actConnectFrom:'ここから線を引く', actDup:'複製', actDel:'消す', actRev:'向きを逆に', actStraight:'関節を全部外す',
     actGroupDup:'中の箱ごと複製', actGroupDel:'グループだけ消す (中の箱は残る)',
@@ -792,10 +801,10 @@ const I18N={
     diffOutGroup:'(グループの外)', diffNote:' — メモ: ', diffBaseLayer:'共通',
     diffSecLayers:'レイヤー', diffSecAddN:'足したノード', diffSecDelN:'図から消したノード', diffSecMarkN:'印を付けたノード',
     diffSecChgN:'中身や置き場所を変えたノード・メモ', diffSecAddE:'足した線', diffSecDelE:'図から消した線',
-    diffSecChgE:'変えた線・印を付けた線', diffSecGroups:'グループ', diffSecAfter:'### 変更後のグループの中身',
-    diffAdded:'足した: ', diffDeleted:'消した: ', diffKind:'種類: ', diffPlace:'置き場所: ', diffLayer:'レイヤー: ',
+    diffSecChgE:'変えた線・印を付けた線', diffSecGroups:'グループ', diffSecKinds:'ノードの種類', diffSecGroupKinds:'境界の種類', diffSecAfter:'### 変更後のグループの中身',
+    diffAdded:'足した: ', diffDeleted:'消した: ', diffKind:'種類: ', diffShape:'形状: ', diffPlace:'置き場所: ', diffLayer:'レイヤー: ',
     diffDashed:' [破線]', diffNameChg:(a,b)=>`名前「${a}」→「${b}」`, diffColorChg:(a,b)=>`色 ${a||'なし'}→${b||'なし'}`,
-    diffSubChg:(a,b)=>`補足 「${a}」→「${b}」`, diffKindChg:(a,b)=>`種類 ${a}→${b}`, diffPlaceChg:(a,b)=>`置き場所 ${a}→${b}`, diffParentChg:(a,b)=>`外の枠 ${a}→${b}`,
+    diffSubChg:(a,b)=>`補足 「${a}」→「${b}」`, diffKindChg:(a,b)=>`種類 ${a}→${b}`, diffShapeChg:(a,b)=>`形状 ${a}→${b}`, diffShapeInherit:'(種類から継承)', diffStyleChg:(a,b)=>`スタイル ${a}→${b}`, diffPlaceChg:(a,b)=>`置き場所 ${a}→${b}`, diffParentChg:(a,b)=>`外の枠 ${a}→${b}`,
     diffLayerChg:(a,b)=>`レイヤー ${a}→${b}`, diffEndChg:(a,b)=>`向き/つなぎ先 ${a} → ${b}`,
     diffLabelChg:(a,b)=>`ラベル「${a}」→「${b}」`, diffToDash:'破線に', diffToSolid:'実線に', diffStatus:s=>`印: ${s}`,
     diffEmptyGroup:'(空)', diffSep:'、',
@@ -819,6 +828,8 @@ const I18N={
     errNoId:(w,i)=>`${w}の ${i} 番目に id がありません`,
     errDupId:(w,id)=>`${w}の id 「${id}」が重なっています`,
     errKindUnknown:(id,k,ks)=>`箱「${id}」の種類「${k}」は kinds にありません (使える種類: ${ks})`,
+    errKindShape:(k,v)=>`種類「${k}」の shape は ${NODE_SHAPES.map(s=>'"'+s+'"').join('・')} のどれかにしてください (今は ${v})`,
+    errNodeShape:(id,v)=>`箱「${id}」の shape は ${NODE_SHAPES.map(s=>'"'+s+'"').join('・')} のどれかにしてください (今は ${v})`,
     errGroupUnknown:(id,g)=>`箱「${id}」の group「${g}」は groups にありません`,
     errDetailType:(w,id)=>`${w}「${id}」の detail (説明) は文字列にしてください`,
     errDetailFormat:(w,id,v)=>`${w}「${id}」の detailFormat は "text"・"html"・"code" のどれかにしてください (今は ${v})`,
@@ -838,6 +849,7 @@ const I18N={
     errGroupKindObj:k=>`境界の種類「${k}」は { … } のオブジェクトにしてください`,
     errGroupKindColor:(k,f,v)=>`境界の種類「${k}」の ${f}「${v}」が色として読めません`,
     errGroupKindLine:(k,v)=>`境界の種類「${k}」の line は "solid"・"dashed"・"dotted" のどれかにしてください (今は ${v})`,
+    errGroupKindStyle:(k,v)=>`境界の種類「${k}」の style は ${GROUP_STYLES.map(s=>'"'+s+'"').join('・')} のどれかにしてください (今は ${v})`,
     errGroupKindUnknown:(id,k,ks)=>`グループ「${id}」の種類「${k}」は groupKinds にありません (使える種類: ${ks||'なし'})`,
     errGroupParentUnknown:(id,g)=>`グループ「${id}」の parent「${g}」は groups にありません`,
     errGroupParentSelf:id=>`グループ「${id}」の parent が自分自身です`,
@@ -939,7 +951,10 @@ const I18N={
       'aws-iam':'AWS Account and IAM Permissions (Nested Boundaries)',
       'gcp-vaultwarden':'Vaultwarden on Google Cloud (With Cost Breakdown)',
       'matrix-gcp':'Matrix on Google Cloud (With Cost Breakdown)',
-      'k8s-platform':'Kubernetes App Platform (RBAC & NetworkPolicy)'
+      'k8s-platform':'Kubernetes App Platform (RBAC & NetworkPolicy)',
+      'uml-swimlane-order':'UML Activity: E-Commerce Order Fulfillment (Swimlanes)',
+      'uml-activity-release':'UML Activity: Release Approval Pipeline (Vertical Spine)',
+      'uml-state-deployment':'UML State Machine: Service Deployment Lifecycle (Composite States)'
     },
     hintIdle:'Drag empty space to select (Shift to add) / Right-drag, middle-drag or Space+drag to pan / Wheel to zoom / Drop JSON file to open',
     hintConnectSrc:'Click source node (Esc to cancel)',
@@ -962,6 +977,8 @@ const I18N={
     hashNoGzip:'This browser cannot gunzip (no DecompressionStream). Pass the JSON as base64url without gzip',
     hashUtf8:'The #load= value in the URL is not UTF-8',
     kinds:{actor:'Actor',entry:'Entry / Gateway',service:'Service',job:'Job / Worker',db:'Data / Storage',ai:'External API / Search',unused:'Unused / Aux',ext:'External'},
+    shapes:{rect:'Rectangle (rect)',round:'Rounded (round)',action:'Action (action)',diamond:'Decision ◇ (diamond)',initial:'Initial ● (initial)',final:'Final ◉ (final)','flow-final':'Flow Final ⊗ (flow-final)',bar:'Fork / Join Bar (bar)',send:'Send Signal ▶ (send)',receive:'Receive Event ▷ (receive)',note:'Note (note)',state:'State Box (state)'},
+    groupStyles:{box:'Box (box)',swimlane:'Swimlane (swimlane)',composite:'Composite State (composite)'},
     status:{keep:'Keep',new:'Add',change:'Change',remove:'Remove'},
     badge:{new:'+',change:'~',remove:'×'},
     ctxTag:'END',
@@ -992,8 +1009,8 @@ const I18N={
     actWrap:'Wrap in group (G)', actBulkDup:'Duplicate all', actBulkDel:'Delete all',
     multiHint:'Drag any selected node to move all. Shift+click to toggle.',
     nodeTitle:'Node', edgeTitle:(a,b)=>`Edge: ${a} → ${b}`, groupTitle:'Group',
-    fLabel:'Label', fSub:'Subtitle (multiline)', fKind:'Kind', fStatus:'Status', fNoteNode:'Note (intent / rationale)', fNote:'Note',
-    fEdgeLabel:'Label', fDashed:'Dashed (indirect / optional flow)', fEdgeKind:'Kind', edgeKindNone:'(none)', fGroupKind:'Kind (boundary)',
+    fLabel:'Label', fSub:'Subtitle (multiline)', fKind:'Kind', fShape:'Shape (node override)', shapeInherit:s=>`(inherit kind: ${s})`, fKindShape:k=>`Shape of kind "${k}"`, fStatus:'Status', fNoteNode:'Note (intent / rationale)', fNote:'Note',
+    fEdgeLabel:'Label', fDashed:'Dashed (indirect / optional flow)', fEdgeKind:'Kind', edgeKindNone:'(none)', fGroupKind:'Kind (boundary)', fGroupStyle:k=>`Style of boundary "${k}"`,
     fBadges:'Badges (separate with commas)', badgesHint:'Shown as small tags along the bottom of the box (e.g. encrypted, public, MFA). Colors come from "badges" in the diagram JSON.',
     actConnectFrom:'Connect from here', actDup:'Duplicate', actDel:'Delete', actRev:'Reverse', actStraight:'Remove all bends',
     actGroupDup:'Duplicate with nodes', actGroupDel:'Delete group only (keep nodes)',
@@ -1078,10 +1095,10 @@ const I18N={
     diffOutGroup:'(outside groups)', diffNote:' — Note: ', diffBaseLayer:'Base',
     diffSecLayers:'Layers', diffSecAddN:'Added Nodes', diffSecDelN:'Removed Nodes', diffSecMarkN:'Marked Nodes',
     diffSecChgN:'Modified Nodes & Notes', diffSecAddE:'Added Edges', diffSecDelE:'Removed Edges',
-    diffSecChgE:'Modified & Marked Edges', diffSecGroups:'Groups', diffSecAfter:'### Groups After Changes',
-    diffAdded:'Added: ', diffDeleted:'Removed: ', diffKind:'Kind: ', diffPlace:'Group: ', diffLayer:'Layers: ',
+    diffSecChgE:'Modified & Marked Edges', diffSecGroups:'Groups', diffSecKinds:'Node Kinds', diffSecGroupKinds:'Group Kinds', diffSecAfter:'### Groups After Changes',
+    diffAdded:'Added: ', diffDeleted:'Removed: ', diffKind:'Kind: ', diffShape:'Shape: ', diffPlace:'Group: ', diffLayer:'Layers: ',
     diffDashed:' [dashed]', diffNameChg:(a,b)=>`Name "${a}" → "${b}"`, diffColorChg:(a,b)=>`Color ${a||'none'} → ${b||'none'}`,
-    diffSubChg:(a,b)=>`Subtitle "${a}" → "${b}"`, diffKindChg:(a,b)=>`Kind ${a} → ${b}`, diffPlaceChg:(a,b)=>`Group ${a} → ${b}`, diffParentChg:(a,b)=>`Outer group ${a} → ${b}`,
+    diffSubChg:(a,b)=>`Subtitle "${a}" → "${b}"`, diffKindChg:(a,b)=>`Kind ${a} → ${b}`, diffShapeChg:(a,b)=>`Shape ${a} → ${b}`, diffShapeInherit:'(inherit kind)', diffStyleChg:(a,b)=>`Style ${a} → ${b}`, diffPlaceChg:(a,b)=>`Group ${a} → ${b}`, diffParentChg:(a,b)=>`Outer group ${a} → ${b}`,
     diffLayerChg:(a,b)=>`Layers ${a} → ${b}`, diffEndChg:(a,b)=>`Endpoints ${a} → ${b}`,
     diffLabelChg:(a,b)=>`Label "${a}" → "${b}"`, diffToDash:'to dashed', diffToSolid:'to solid', diffStatus:s=>`Status: ${s}`,
     diffEmptyGroup:'(empty)', diffSep:', ',
@@ -1105,6 +1122,8 @@ const I18N={
     errNoId:(w,i)=>`${w} item #${i} is missing "id"`,
     errDupId:(w,id)=>`Duplicate ${w} id "${id}"`,
     errKindUnknown:(id,k,ks)=>`Node "${id}": kind "${k}" is not defined in "kinds" (available: ${ks})`,
+    errKindShape:(k,v)=>`Kind "${k}": "shape" must be one of ${NODE_SHAPES.map(s=>'"'+s+'"').join(', ')} (got ${v})`,
+    errNodeShape:(id,v)=>`Node "${id}": "shape" must be one of ${NODE_SHAPES.map(s=>'"'+s+'"').join(', ')} (got ${v})`,
     errGroupUnknown:(id,g)=>`Node "${id}": group "${g}" is not defined in "groups"`,
     errDetailType:(w,id)=>`${w} "${id}": "detail" (description) must be a string`,
     errDetailFormat:(w,id,v)=>`${w} "${id}": "detailFormat" must be "text", "html" or "code" (got ${v})`,
@@ -1124,6 +1143,7 @@ const I18N={
     errGroupKindObj:k=>`Group kind "${k}" must be an object { … }`,
     errGroupKindColor:(k,f,v)=>`Group kind "${k}": invalid CSS color "${v}" in "${f}"`,
     errGroupKindLine:(k,v)=>`Group kind "${k}": "line" must be "solid", "dashed" or "dotted" (got ${v})`,
+    errGroupKindStyle:(k,v)=>`Group kind "${k}": "style" must be one of ${GROUP_STYLES.map(s=>'"'+s+'"').join(', ')} (got ${v})`,
     errGroupKindUnknown:(id,k,ks)=>`Group "${id}": kind "${k}" is not defined in "groupKinds" (available: ${ks||'none'})`,
     errGroupParentUnknown:(id,g)=>`Group "${id}": parent "${g}" is not defined in "groups"`,
     errGroupParentSelf:id=>`Group "${id}": "parent" is the group itself`,
@@ -1277,7 +1297,10 @@ const SAMPLES=[
   {id:'aws-iam',autoRoute:true},
   {id:'gcp-vaultwarden'},
   {id:'matrix-gcp'},
-  {id:'k8s-platform'}
+  {id:'k8s-platform'},
+  {id:'uml-swimlane-order'},
+  {id:'uml-activity-release'},
+  {id:'uml-state-deployment'}
 ];
 
 // ---- Diagram data & schema ----
@@ -1348,12 +1371,20 @@ function readData(){
   STANDALONE=false;
   try{return JSON.parse(t)}catch(e){throw [T('errParse',e.message)]}
 }
-// errs (optional) gets the errors of the kinds' icons; the other fields fall back to defaults as before.
+// ---- Node shapes (kinds.<k>.shape, nodes[].shape) & group styles (groupKinds.<k>.style) ----
+const NODE_SHAPES=['rect','round','action','diamond','initial','final','flow-final','bar','send','receive','note','state'];
+const GROUP_STYLES=['box','swimlane','composite'];
+const kindShape=k=>(k&&k.shape&&NODE_SHAPES.includes(k.shape))?k.shape:(k&&k.round?'round':'rect');
+const nodeShape=n=>(n&&n.shape&&NODE_SHAPES.includes(n.shape))?n.shape:kindShape(KINDS[n&&n.kind]);
+const shapeName=s=>(I18N[LANG].shapes&&I18N[LANG].shapes[s])||s;
+const groupStyleName=s=>(I18N[LANG].groupStyles&&I18N[LANG].groupStyles[s])||s;
+// errs (optional) gets the errors of the kinds' icons and shapes; the other fields fall back to defaults as before.
 function makeKinds(raw,errs){
   const custom=!!(raw&&typeof raw==='object'&&Object.keys(raw).length);
   const src=custom?raw:DEFAULT_KINDS, out={};
   Object.entries(src).forEach(([k,v])=>{v=v||{};out[k]={name:custom?String(v.name??k):(I18N[LANG].kinds[k]||k),custom,v:'--k-'+k.replace(/[^A-Za-z0-9_-]/g,'_'),
     color:okColor(v.color)?v.color:'#eef2f7',dark:okColor(v.dark)?v.dark:okColor(v.color)?v.color:'#2a3340',round:!!v.round};
+    if(v.shape!=null&&v.shape!==''){if(NODE_SHAPES.includes(v.shape))out[k].shape=v.shape;else if(errs)errs.push(T('errKindShape',k,JSON.stringify(v.shape)))}
     if(v.icon!=null&&v.icon!==''){if(okIcon(v.icon))out[k].icon=v.icon;else if(errs)errs.push(T('errIcon',T('whatKind'),k))}
     if(v.iconKey!=null){if(okIconKey(v.iconKey))out[k].iconKey=v.iconKey;else if(errs)errs.push(T('errIconKey',T('whatKind'),k))}});
   return out;
@@ -1425,7 +1456,11 @@ function makeGroupKinds(raw,errs){
   if(typeof raw!=='object'||Array.isArray(raw)){err('errGroupKindsObj');return out}
   Object.entries(raw).forEach(([k,v])=>{
     if(!v||typeof v!=='object'||Array.isArray(v)){err('errGroupKindObj',k);return}
-    const r={name:String(v.name??k),color:null,dark:null,fill:null,fillDark:null,line:'dashed'};
+    let st='box';
+    if(v.style!=null&&v.style!==''){if(GROUP_STYLES.includes(v.style))st=v.style;else err('errGroupKindStyle',k,JSON.stringify(v.style))}
+    const defLine=(st==='swimlane'||st==='composite')?'solid':'dashed';
+    const r={name:String(v.name??k),color:null,dark:null,fill:null,fillDark:null,line:defLine};
+    if(st!=='box')r.style=st;
     ['color','dark','fill','fillDark'].forEach(f=>{if(v[f]==null||v[f]==='')return;if(okColor(v[f]))r[f]=String(v[f]);else err('errGroupKindColor',k,f,String(v[f]))});
     if(v.line!=null){if(EDGE_LINES.includes(v.line))r.line=v.line;else err('errGroupKindLine',k,JSON.stringify(v.line))}
     if(v.icon!=null&&v.icon!==''){if(okIcon(v.icon))r.icon=v.icon;else err('errIcon',T('whatGroupKind'),k)}
@@ -1435,10 +1470,12 @@ function makeGroupKinds(raw,errs){
   return out;
 }
 const groupKindOf=g=>g&&g.kind&&GROUP_KINDS[g.kind]||null;
+const groupStyleOf=g=>{const k=groupKindOf(g);return(k&&k.style&&GROUP_STYLES.includes(k.style))?k.style:'box'};
+const groupHeadH=g=>{const st=groupStyleOf(g);return st==='swimlane'?34:st==='composite'?30:28};
 // The icon of a group's kind (null without one), drawn GICON px wide at the top left; the title moves right of it.
 const GICON=16, GICON_GAP=4;
 const groupIconHref=g=>{const k=groupKindOf(g);return k?iconHref(resolvedIconOf(k)):null};
-const groupTitleX=g=>g.x+10+(groupIconHref(g)?GICON+GICON_GAP:0);
+const groupTitleX=g=>g.x+(groupStyleOf(g)==='composite'?14:10)+(groupIconHref(g)?GICON+GICON_GAP:0);
 // How a group of kind k is drawn: the color of its frame and title (null: the theme's), its fill (null: the theme's), dash
 // and width (a dotted frame is drawn as round dots at least 2px wide, so that they read).
 function groupKindLook(k,dark){
@@ -1564,6 +1601,7 @@ function normalize(d,kinds,opt={}){
   const nodes=d.nodes.map(n=>{const id=String(n.id??'');const r={id,label:String(n.label??n.id??''),sub:String(n.sub??''),kind:String(n.kind??Object.keys(kinds)[0]),
     x:n.x,y:n.y,w:isNum(n.w)?n.w:W,h:isNum(n.h)?n.h:H,group:n.group==null?null:String(n.group),
     status:isStatus(n.status)?n.status:'keep',note:String(n.note??'')};
+    if(n.shape!=null&&n.shape!==''){if(NODE_SHAPES.includes(n.shape))r.shape=n.shape;else errs.push(T('errNodeShape',id,JSON.stringify(n.shape)))}
     const ls=normItemLayers(n.layers,T('whatNode'),id,lIds,errs);if(ls)r.layers=ls;
     const lp=normLayerPos(n.layerPos,T('whatNode'),id,lIds,errs,'n');if(lp)r.layerPos=lp;normDetail(n,r,id,errs);
     if(n.icon!=null&&n.icon!==''){if(okIcon(n.icon))r.icon=n.icon;else errs.push(T('errIcon',T('whatNode'),id))}
@@ -1946,6 +1984,45 @@ function rootsOf(d){return Array.isArray(d.roots)?[...new Set(d.roots.map(String
 // S: the diagram being edited, its items at the positions of the view on screen (see "Per-layer positions"); MAT: what
 // takes them back out to the shared positions and layerPos (null while the view draws the shared positions).
 let DATA, KINDS, EDGE_KINDS={}, GROUP_KINDS={}, INITIAL, META, KEY, VIEW_KEY, BASE, S=null, savedBase='', MAT=null;
+let INITIAL_KIND_BASE={}, INITIAL_GK_BASE={}, kindStyleRev=0;
+function captureKindBase(){
+  INITIAL_KIND_BASE=Object.fromEntries(Object.entries(KINDS).map(([k,v])=>[k,{shape:v.shape,round:!!v.round}]));
+  INITIAL_GK_BASE=Object.fromEntries(Object.entries(GROUP_KINDS).map(([k,v])=>[k,{style:v.style}]));
+}
+function syncKindsFromState(){
+  Object.entries(INITIAL_KIND_BASE).forEach(([k,base])=>{
+    const tk=KINDS[k];if(!tk)return;
+    const ov=S&&S.kindShapes&&S.kindShapes[k];
+    if(ov&&NODE_SHAPES.includes(ov)){tk.shape=ov;tk.round=ov==='round'}
+    else{if(base.shape!==undefined)tk.shape=base.shape;else delete tk.shape;tk.round=!!base.round}
+  });
+  Object.entries(INITIAL_GK_BASE).forEach(([k,base])=>{
+    const gk=GROUP_KINDS[k];if(!gk)return;
+    const ov=S&&S.groupKindStyles&&S.groupKindStyles[k];
+    if(ov&&GROUP_STYLES.includes(ov)){if(ov==='box')delete gk.style;else gk.style=ov}
+    else{if(base.style!==undefined)gk.style=base.style;else delete gk.style}
+  });
+  kindStyleRev++;
+}
+function setKindShape(k,sh){
+  if(!KINDS[k]||!NODE_SHAPES.includes(sh)||kindShape(KINDS[k])===sh)return;
+  push();
+  const base=INITIAL_KIND_BASE[k]||{round:false}, baseSh=base.shape||(base.round?'round':'rect');
+  if(sh===baseSh){if(S.kindShapes){delete S.kindShapes[k];if(!Object.keys(S.kindShapes).length)delete S.kindShapes}}
+  else{S.kindShapes=S.kindShapes||{};S.kindShapes[k]=sh}
+  syncKindsFromState();
+  if(autoRoute)routeView(S,curLv());
+  renderAll();
+}
+function setGroupKindStyle(k,st){
+  if(!GROUP_KINDS[k]||!GROUP_STYLES.includes(st)||(GROUP_KINDS[k].style||'box')===st)return;
+  push();
+  const base=INITIAL_GK_BASE[k]||{}, baseSt=base.style||'box';
+  if(st===baseSt){if(S.groupKindStyles){delete S.groupKindStyles[k];if(!Object.keys(S.groupKindStyles).length)delete S.groupKindStyles}}
+  else{S.groupKindStyles=S.groupKindStyles||{};S.groupKindStyles[k]=st}
+  syncKindsFromState();
+  renderAll();
+}
 const kindsStyleEl=document.createElement('style');
 kindsStyleEl.id='kinds-style';
 document.head.appendChild(kindsStyleEl);
@@ -1965,6 +2042,7 @@ try{
 }catch(e){showLoadError(e);throw new Error('Failed to load diagram JSON')}
 
 META=metaOf(DATA);
+captureKindBase();
 kindsStyleEl.textContent=kindsCss(KINDS);
 KEY=storageKeyFor(META);
 VIEW_KEY=KEY+':view';
@@ -1997,6 +2075,7 @@ function loadSavedState(){
   }
   if(!S)S=clone(INITIAL);
   if(!Array.isArray(S.layers))S.layers=[];
+  syncKindsFromState();
 }
 loadSavedState();
 if(STANDALONE&&savedBase===BASE&&JSON.stringify(S)===JSON.stringify(withLayers(clone(INITIAL)))){
@@ -2014,15 +2093,15 @@ function newId(p){const used=new Set([...S.nodes,...S.edges,...S.groups].map(o=>
 function push(){hist.push(JSON.stringify(canonical())); if(hist.length>200)hist.shift()}
 // A step of the history is the state as JSON, or, for a reload of the file (desktop app), the state together with the diagram
 // it belongs to (its kinds, title, diff baseline, …), all of which the reload replaced.
-function docStep(){return {state:JSON.stringify(canonical()),DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,META,KEY,VIEW_KEY,BASE,savedBase,docRev}}
+function docStep(){return {state:JSON.stringify(canonical()),DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,INITIAL_KIND_BASE,INITIAL_GK_BASE,META,KEY,VIEW_KEY,BASE,savedBase,docRev}}
 function restoreDocStep(h){
-  ({DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,META,KEY,VIEW_KEY,BASE,savedBase,docRev}=h);
+  ({DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,INITIAL_KIND_BASE,INITIAL_GK_BASE,META,KEY,VIEW_KEY,BASE,savedBase,docRev}=h);
   S=JSON.parse(h.state);kindsStyleEl.textContent=kindsCss(KINDS);
   updateTitle();updateSampleSelect();updateIconPackUi();
 }
 // Not while something is pressed: a release without a move takes back the step of its press, and would take another one.
 function undo(){if(!hist.length||drag)return; const h=hist.pop(); if(typeof h==='string')S=JSON.parse(h);else restoreDocStep(h); if(!Array.isArray(S.layers))S.layers=[];
-  syncLayerView();
+  syncKindsFromState();syncLayerView();
   if(sel&&sel.t==='m')setNodes(new Set([...multi].filter(nodeById))); else if(sel&&!find(sel))sel=null; renderAll()}
 let multi=new Set();
 function selNodes(){return sel&&sel.t==='m'?multi:sel&&sel.t==='n'?new Set([sel.id]):new Set()}
@@ -2036,18 +2115,74 @@ function cssv(v){return getComputedStyle(document.documentElement).getPropertyVa
 function toWorld(ev){const r=cv.getBoundingClientRect();return {x:(ev.clientX-r.left)/view.k+view.x,y:(ev.clientY-r.top)/view.k+view.y}}
 function applyView(){const r=cv.getBoundingClientRect();cv.setAttribute('viewBox',`${view.x} ${view.y} ${r.width/view.k} ${r.height/view.k}`)}
 // Fits what the view draws (what the layer filter hides does not count).
+function nodeExternalLabelBox(n){
+  const sh=nodeShape(n);
+  if(sh!=='initial'&&sh!=='final'&&sh!=='flow-final')return null;
+  const cx=n.x+n.w/2, cy=n.y+n.h/2, r=Math.min(n.w,n.h)/2;
+  const lines=(n.sub||'').split('\n').filter(Boolean), all=[];
+  if(n.label)all.push({t:n.label,f:'700 12px '+IMG_FONT});
+  lines.forEach(l=>all.push({t:l,f:LBL_FONT}));
+  if(!all.length)return null;
+  let maxHalf=0;
+  all.forEach(x=>{const m=textExtent(x.t,x.f);maxHalf=Math.max(maxHalf,m.l,m.r)});
+  if(sh==='initial'){
+    const y1=cy-r-4, y0=cy-r-8-(all.length-1)*14-12;
+    return{x0:cx-maxHalf,y0,x1:cx+maxHalf,y1};
+  }
+  const y0=cy+r+3, y1=cy+r+15+(all.length-1)*14+5;
+  return{x0:cx-maxHalf,y0,x1:cx+maxHalf,y1};
+}
+function nodeBounds(n){
+  const b={x0:n.x,y0:n.y,x1:n.x+n.w,y1:n.y+n.h}, ext=nodeExternalLabelBox(n);
+  if(ext){b.x0=Math.min(b.x0,ext.x0);b.y0=Math.min(b.y0,ext.y0);b.x1=Math.max(b.x1,ext.x1);b.y1=Math.max(b.y1,ext.y1)}
+  return b;
+}
 function fit(){
   syncPos();
-  const lv=curLv(),d=drawnOf(S,lv),xs=[],ys=[];[...d.nodes,...d.groups].forEach(o=>{xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)});
+  const lv=curLv(),d=drawnOf(S,lv),xs=[],ys=[];
+  d.nodes.forEach(n=>{const b=nodeBounds(n);xs.push(b.x0,b.x1);ys.push(b.y0,b.y1)});
+  d.groups.forEach(o=>{xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)});
   if(!xs.length){view={x:0,y:0,k:1};applyView();return}
   const pad=40,b=withLabels({x0:Math.min(...xs)-pad,y0:Math.min(...ys)-pad,x1:Math.max(...xs)+pad,y1:Math.max(...ys)+pad},S,8,lv);
   const r=cv.getBoundingClientRect(),minx=b.x0,miny=b.y0,w=b.x1-minx,h=b.y1-miny;
   view.k=Math.min(r.width/w,r.height/h,1.4); view.x=minx-(r.width/view.k-w)/2; view.y=miny-(r.height/view.k-h)/2; applyView();
 }
-function border(n,px,py){const cx=n.x+n.w/2,cy=n.y+n.h/2,dx=px-cx,dy=py-cy;if(!dx&&!dy)return{x:cx,y:cy};
-  const s=Math.min(dx?(n.w/2)/Math.abs(dx):Infinity,dy?(n.h/2)/Math.abs(dy):Infinity);return{x:cx+dx*s,y:cy+dy*s}}
+function border(n,px,py){
+  const cx=n.x+n.w/2,cy=n.y+n.h/2,dx=px-cx,dy=py-cy;
+  if(!dx&&!dy)return{x:cx,y:cy};
+  const sh=nodeShape(n);
+  if(sh==='diamond'){
+    const hw=n.w/2,hh=n.h/2,d=(hw?Math.abs(dx)/hw:0)+(hh?Math.abs(dy)/hh:0);
+    const t=d?1/d:0;
+    return{x:cx+dx*t,y:cy+dy*t};
+  }
+  if(sh==='initial'||sh==='final'||sh==='flow-final'){
+    const r=Math.min(n.w,n.h)/2,d=Math.hypot(dx,dy);
+    return{x:cx+dx/d*r,y:cy+dy/d*r};
+  }
+  const s=Math.min(dx?(n.w/2)/Math.abs(dx):Infinity,dy?(n.h/2)/Math.abs(dy):Infinity);
+  return{x:cx+dx*s,y:cy+dy*s};
+}
 function attachPort(n,q,hasPts){
+  const sh=nodeShape(n);
   if(hasPts){
+    const cx=n.x+n.w/2,cy=n.y+n.h/2;
+    if(sh==='diamond'){
+      const hw=n.w/2,hh=n.h/2,inY=q.y>=n.y&&q.y<=n.y+n.h,inX=q.x>=n.x&&q.x<=n.x+n.w;
+      if(inY&&q.x<n.x){const off=hw*(1-Math.abs(q.y-cy)/hh);return{x:cx-off,y:q.y}}
+      if(inY&&q.x>n.x+n.w){const off=hw*(1-Math.abs(q.y-cy)/hh);return{x:cx+off,y:q.y}}
+      if(inX&&q.y<n.y){const off=hh*(1-Math.abs(q.x-cx)/hw);return{x:q.x,y:cy-off}}
+      if(inX&&q.y>n.y+n.h){const off=hh*(1-Math.abs(q.x-cx)/hw);return{x:q.x,y:cy+off}}
+      return border(n,q.x,q.y);
+    }
+    if(sh==='initial'||sh==='final'||sh==='flow-final'){
+      const r=Math.min(n.w,n.h)/2,ay=Math.abs(q.y-cy),ax=Math.abs(q.x-cx);
+      if(ay<=r&&q.x<cx-r)return{x:cx-Math.sqrt(Math.max(0,r*r-ay*ay)),y:q.y};
+      if(ay<=r&&q.x>cx+r)return{x:cx+Math.sqrt(Math.max(0,r*r-ay*ay)),y:q.y};
+      if(ax<=r&&q.y<cy-r)return{x:q.x,y:cy-Math.sqrt(Math.max(0,r*r-ax*ax))};
+      if(ax<=r&&q.y>cy+r)return{x:q.x,y:cy+Math.sqrt(Math.max(0,r*r-ax*ax))};
+      return border(n,q.x,q.y);
+    }
     const inY=q.y>=n.y&&q.y<=n.y+n.h, inX=q.x>=n.x&&q.x<=n.x+n.w;
     if(inY&&q.x<n.x)return{x:n.x,y:q.y};
     if(inY&&q.x>n.x+n.w)return{x:n.x+n.w,y:q.y};
@@ -2258,13 +2393,19 @@ function placeLabel(poly,ext,own,env){
 function edgeLabelPositions(items,nodes,groups,slide){
   const hard=nodes.map(n=>({x0:n.x,y0:n.y,x1:n.x+n.w,y1:n.y+n.h,n:1})), soft=[], segs=[], heads=[], tails=[];
   const area={x0:Infinity,y0:Infinity,x1:-Infinity,y1:-Infinity}, grow=(x0,y0,x1,y1)=>{area.x0=Math.min(area.x0,x0-30);area.y0=Math.min(area.y0,y0-30);area.x1=Math.max(area.x1,x1+30);area.y1=Math.max(area.y1,y1+30)};
-  nodes.forEach(n=>grow(n.x,n.y,n.x+n.w,n.y+n.h));
+  nodes.forEach(n=>{const b=nodeBounds(n);grow(b.x0,b.y0,b.x1,b.y1);const ext=nodeExternalLabelBox(n);if(ext)hard.push({...ext,n:0})});
   (groups||[]).forEach(g=>{
     grow(g.x,g.y,g.x+g.w,g.y+g.h);
-    soft.push({x0:g.x,y0:g.y,x1:g.x+g.w,y1:g.y+28});
-    const tx=groupTitleX(g);
-    if(tx>g.x+10)hard.push({x0:g.x+8-LBL_PAD,y0:g.y+6-LBL_PAD,x1:g.x+8+GICON+LBL_PAD,y1:g.y+6+GICON+LBL_PAD,n:0});
-    if(g.label){const t=textExtent(g.label,GTITLE_FONT);hard.push({x0:tx-LBL_PAD,y0:g.y+18-t.a,x1:tx+t.l+t.r-LBL_PAD,y1:g.y+18+t.d,n:0})}
+    const hh=groupHeadH(g), st=groupStyleOf(g);
+    soft.push({x0:g.x,y0:g.y,x1:g.x+g.w,y1:g.y+hh});
+    if(st==='swimlane'){
+      if(g.label){const t=textExtent(g.label,GTITLE_FONT), cx=g.x+g.w/2, ty=g.y+21;
+        hard.push({x0:cx-t.l,y0:ty-t.a,x1:cx+t.r,y1:ty+t.d,n:0})}
+    }else{
+      const tx=groupTitleX(g), ix=st==='composite'?g.x+12:g.x+8, iy=st==='composite'?g.y+7:g.y+6, ty=st==='composite'?g.y+19:g.y+18;
+      if(groupIconHref(g))hard.push({x0:ix-LBL_PAD,y0:iy-LBL_PAD,x1:ix+GICON+LBL_PAD,y1:iy+GICON+LBL_PAD,n:0});
+      if(g.label){const t=textExtent(g.label,GTITLE_FONT);hard.push({x0:tx-LBL_PAD,y0:ty-t.a,x1:tx+t.l+t.r-LBL_PAD,y1:ty+t.d,n:0})}
+    }
   });
   const polys=items.map(it=>straightPoly(it.poly));
   polys.forEach((poly,i)=>{for(let k=0;k<poly.length-1;k++){const a=poly[k],b=poly[k+1];
@@ -2468,7 +2609,7 @@ function routeEdges(st,sides){
       const cx=n.x+n.w/2, cy=n.y+n.h/2;
       for(let i=0;i<groups.length;i++){
         const g=groups[i];
-        if(cx>g.x&&cx<g.x+g.w&&cy>g.y&&cy<g.y+g.h&&n.y-(g.y+28)<ARROW_MIN)return false;
+        if(cx>g.x&&cx<g.x+g.w&&cy>g.y&&cy<g.y+g.h&&n.y-(g.y+groupHeadH(g))<ARROW_MIN)return false;
       }
     }
     return true;
@@ -3279,12 +3420,18 @@ const BADGE_FONT='700 10px '+IMG_FONT, BADGE_H=14, BADGE_GAP=4, BADGE_PAD=5, BAD
 // the layer dots), centered, in as many rows as they need (the first row on top, the last along the bottom), and the text
 // moves up above them.
 function nodeParts(n,href){
-  const P={icon:null,tx:n.x+n.w/2,ty:n.y+n.h/2,markX:n.x+6,badges:[]};
-  let x0=n.x+6;const x1=n.x+n.w-6;
-  if(href){const s=Math.max(12,Math.min(28,n.h-20));P.icon={x:n.x+8,y:n.y+(n.h-s)/2,s,href};x0=n.x+s+14;P.markX=n.x+s+12;P.tx=(x0+x1)/2}
+  const sh=nodeShape(n), P={icon:null,tx:n.x+n.w/2,ty:n.y+n.h/2,markX:n.x+6,badges:[]};
+  let x0=n.x+6, x1=n.x+n.w-6;
+  if(sh==='action'){x0=n.x+12;x1=n.x+n.w-12;P.markX=n.x+12}
+  else if(sh==='send'){const tip=Math.min(18,n.w*0.22,n.h*0.45);x1=n.x+n.w-Math.round(tip*0.7)-4;P.tx=n.x+(n.w-tip*0.7)/2}
+  else if(sh==='receive'){const notch=Math.min(18,n.w*0.22,n.h*0.45);x0=n.x+Math.round(notch*0.8)+6;P.markX=x0;P.tx=(x0+x1)/2}
+  if(href&&sh!=='initial'&&sh!=='final'&&sh!=='flow-final'&&sh!=='bar'&&sh!=='state'){
+    const s=Math.max(12,Math.min(28,n.h-20)), ix=sh==='receive'?x0:n.x+8;
+    P.icon={x:ix,y:n.y+(n.h-s)/2,s,href};x0=ix+s+6;P.markX=ix+s+4;P.tx=(x0+x1)/2;
+  }
   const bs=n.badges||[];
   if(bs.length){
-    const bx0=n.layers&&n.layers.length?Math.max(x0,n.x+12+10*n.layers.length):x0, room=Math.max(20,x1-bx0);
+    const bx0=n.layers&&n.layers.length&&sh!=='state'?Math.max(x0,n.x+12+10*n.layers.length):x0, room=Math.max(20,x1-bx0);
     const pills=bs.map(b=>{const t=badgeText(b),m=textExtent(t,BADGE_FONT);return{t,fill:badgeColor(b),w:Math.ceil(m.l+m.r-2*LBL_PAD)+2*BADGE_PAD}});
     const rows=[[]];let used=0;
     pills.forEach(p=>{const r=rows[rows.length-1];if(r.length&&used+BADGE_GAP+p.w>room){rows.push([p]);used=p.w}else{used+=(r.length?BADGE_GAP:0)+p.w;r.push(p)}});
@@ -3293,6 +3440,35 @@ function nodeParts(n,href){
     P.ty=n.y+(n.h-rows.length*BADGE_ROW-2)/2;
   }
   return P;
+}
+// Outer silhouette [tag, attrs] of node n expanded by pad px (0 = body, 3 = ctx-halo, 6 = sv-hl).
+function shapeSpec(n,pad=0){
+  const sh=nodeShape(n), x=n.x, y=n.y, w=n.w, h=n.h, cx=x+w/2, cy=y+h/2;
+  if(sh==='rect'||sh==='round'){
+    const rx=(sh==='round'?18:8)+(pad===3?2:pad);
+    return ['rect',{x:x-pad,y:y-pad,width:w+2*pad,height:h+2*pad,rx}];
+  }
+  if(sh==='action')return ['rect',{x:x-pad,y:y-pad,width:w+2*pad,height:h+2*pad,rx:22+pad}];
+  if(sh==='state')return ['rect',{x:x-pad,y:y-pad,width:w+2*pad,height:h+2*pad,rx:14+pad}];
+  if(sh==='bar')return ['rect',{x:x-pad,y:y-pad,width:w+2*pad,height:h+2*pad,rx:Math.min(4,h/2)+pad}];
+  if(sh==='diamond')return ['polygon',{points:`${cx},${y-pad} ${x+w+pad},${cy} ${cx},${y+h+pad} ${x-pad},${cy}`}];
+  if(sh==='initial'||sh==='final'||sh==='flow-final')return ['circle',{cx,cy,r:Math.min(w,h)/2+pad}];
+  if(sh==='send'){
+    const tip=Math.min(18,w*0.22,h*0.45), tx=x+w-tip+pad*0.5;
+    return ['polygon',{points:`${x-pad},${y-pad} ${tx},${y-pad} ${x+w+pad},${cy} ${tx},${y+h+pad} ${x-pad},${y+h+pad}`}];
+  }
+  if(sh==='receive'){
+    const notch=Math.min(18,w*0.22,h*0.45), nx=x+notch-pad*0.5;
+    return ['polygon',{points:`${x-pad},${y-pad} ${x+w+pad},${y-pad} ${x+w+pad},${y+h+pad} ${x-pad},${y+h+pad} ${nx},${cy}`}];
+  }
+  if(sh==='note'){
+    const f=Math.min(14,w*0.18,h*0.35), fx=Math.min(x+w+pad-2,x+w-f+pad*0.5), fy=Math.max(y-pad+2,y+f-pad*0.5);
+    return ['path',{d:`M${x-pad},${y-pad} H${fx} L${x+w+pad},${fy} V${y+h+pad} H${x-pad} Z`}];
+  }
+  return ['rect',{x:x-pad,y:y-pad,width:w+2*pad,height:h+2*pad,rx:8+pad}];
+}
+function groupHeadPath(g,hh,r){
+  return `M${g.x},${g.y+hh} V${g.y+r} A${r},${r} 0 0 1 ${g.x+r},${g.y} H${g.x+g.w-r} A${r},${r} 0 0 1 ${g.x+g.w},${g.y+r} V${g.y+hh} Z`;
 }
 function render(){
   syncPos();
@@ -3317,18 +3493,39 @@ function render(){
   const sf=stepFocus(S,stepView);
   groupsInDrawOrder(S.groups).forEach(g=>{
     const gv=vis.groups.get(g.id)||'normal';if(gv==='hide')return;
-    const gSel=sel&&sel.t==='g'&&sel.id===g.id, gs=sf&&gv!=='dim'&&!gSel?sf.g.get(g.id):'', k=groupKindOf(g);
-    const G=el('g',{class:'grp'+(gSel?' sel':'')+(gv==='dim'?' lv-dim':'')+(gs==='dim'?' sv-dim':'')+(k?' gk':'')},gL);
-    const body=el('rect',{class:'gbody',x:g.x,y:g.y,width:g.w,height:g.h,rx:10},G);
-    const head=el('rect',{class:'ghead','data-g':g.id,x:g.x,y:g.y,width:g.w,height:28,rx:10},G);
-    const t=el('text',{x:groupTitleX(g),y:g.y+18},G);t.textContent=g.label;
+    const gSel=sel&&sel.t==='g'&&sel.id===g.id, gs=sf&&gv!=='dim'&&!gSel?sf.g.get(g.id):'', k=groupKindOf(g), st=groupStyleOf(g);
+    const G=el('g',{class:'grp'+(gSel?' sel':'')+(gv==='dim'?' lv-dim':'')+(gs==='dim'?' sv-dim':'')+(k?' gk':'')+(st!=='box'?' gs-'+st:'')},gL);
+    const rx=st==='swimlane'?0:st==='composite'?16:10, hh=groupHeadH(g);
+    const body=el('rect',{class:'gbody',x:g.x,y:g.y,width:g.w,height:g.h,rx},G);
+    const head=st==='composite'
+      ?el('path',{class:'ghead','data-g':g.id,d:groupHeadPath(g,hh,Math.min(16,g.w/2,hh))},G)
+      :el('rect',{class:'ghead','data-g':g.id,x:g.x,y:g.y,width:g.w,height:hh,rx},G);
+    const href=k?iconHref(resolvedIconOf(k)):null;
+    let sep=null;
+    if(st==='swimlane'||st==='composite'){
+      sep=el('line',{class:'gsep',x1:g.x,y1:g.y+hh,x2:g.x+g.w,y2:g.y+hh,stroke:cssv('--groupline'),'stroke-width':1.5},G);
+    }
+    let t;
+    if(st==='swimlane'){
+      let tx=g.x+g.w/2;
+      if(href){
+        const tw=g.label?textExtent(g.label,GTITLE_FONT):{l:0,r:0}, lblW=g.label?Math.max(0,tw.l+tw.r-2*LBL_PAD):0;
+        const tot=GICON+(lblW?GICON_GAP+lblW:0), x0=g.x+(g.w-tot)/2;
+        el('image',{class:'gicon',href,x:x0,y:g.y+Math.round((hh-GICON)/2),width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'},G);
+        tx=x0+GICON+GICON_GAP+lblW/2;
+      }
+      t=el('text',{x:tx,y:g.y+21,'text-anchor':'middle'},G);t.textContent=g.label;
+    }else{
+      t=el('text',{x:groupTitleX(g),y:st==='composite'?g.y+19:g.y+18},G);t.textContent=g.label;
+      if(href)el('image',{class:'gicon',href,x:g.x+(st==='composite'?12:8),y:g.y+(st==='composite'?7:6),width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'},G);
+    }
     // A group of a kind: its frame, fill and title in the kind's colors (a selected group keeps the accent frame), its icon.
     if(k){const L=groupKindLook(k,pal.dark),bs=[];
       if(!gSel){if(L.stroke)bs.push('stroke:'+L.stroke);bs.push('stroke-width:'+L.width)}
       bs.push('stroke-dasharray:'+(L.dash||'none'));if(L.cap)bs.push('stroke-linecap:'+L.cap);if(L.fill)bs.push('fill:'+L.fill);
       body.setAttribute('style',bs.join(';'));
       if(L.stroke){head.setAttribute('style','fill:'+L.stroke);t.setAttribute('style','fill:'+L.stroke)}
-      const href=iconHref(resolvedIconOf(k));if(href)el('image',{class:'gicon',href,x:g.x+8,y:g.y+6,width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'},G);
+      if(sep&&!gSel){if(L.stroke)sep.setAttribute('stroke',L.stroke);sep.setAttribute('stroke-width',L.width)}
     }
     el('rect',{class:'rz',x:g.x+g.w-10,y:g.y+g.h-10,width:10,height:10,rx:2,'data-rz':g.id},G);
   });
@@ -3373,37 +3570,138 @@ function render(){
     pts.forEach((p,i)=>el('rect',{class:'bh','data-bend':i,'data-eid':id,x:p.x-5,y:p.y-5,width:10,height:10,rx:2},hL));
     [['from',p1],['to',p2]].forEach(([end,p])=>el('circle',{class:'eh','data-end':end,'data-eid':id,cx:p.x,cy:p.y,r:7},hL))});
   if(drag&&drag.kind==='marq'){const r=marqRect(drag);el('rect',{class:'marq',x:r.x,y:r.y,width:r.w,height:r.h},cv)}
-  const bdMap=I18N[LANG].badge, ctxTxt=T('ctxTag');
+  const bdMap=I18N[LANG].badge, ctxTxt=T('ctxTag'), inkCol=cssv('--ink'), panelCol=cssv('--panel');
   S.nodes.forEach(n=>{
     const nv=vis.nodes.get(n.id)||'normal';if(nv==='hide')return;
+    const sh=nodeShape(n), kObj=KINDS[n.kind]||Object.values(KINDS)[0], fillCol=cssv(kObj.v);
     let cls=`node st-${n.status}`;if(SN.has(n.id))cls+=' sel';if(connectSrc===n.id||(drag&&drag.kind==='end'&&drag.hover===n.id))cls+=' src';
     if(nv==='dim')cls+=' lv-dim';else if(nv==='context')cls+=' lv-context';
     // Selected nodes are not faded by the steps.
     const ns=sf&&nv!=='dim'?sf.n.get(n.id)||'dim':'', sv=ns==='dim'&&SN.has(n.id)?'':ns;
     if(sv)cls+=' sv-'+sv;
+    if(sh!=='rect'&&sh!=='round')cls+=' sh-'+sh;
     const G=el('g',{class:cls,'data-n':n.id,style:'cursor:move'},nL);
-    const rx=KINDS[n.kind]?.round?18:8;
-    if(sv==='cur')el('rect',{class:'sv-hl',x:n.x-6,y:n.y-6,width:n.w+12,height:n.h+12,rx:rx+6},G);
-    if(nv==='context')el('rect',{class:'ctx-halo',x:n.x-3,y:n.y-3,width:n.w+6,height:n.h+6,rx:rx+2},G);
-    el('rect',{class:'body',x:n.x,y:n.y,width:n.w,height:n.h,rx,fill:cssv((KINDS[n.kind]||Object.values(KINDS)[0]).v)},G);
-    const P=nodeParts(n,nodeIconHref(n));
-    // An icon is drawn as an image only (see iconHref): it never becomes part of this page.
-    if(P.icon)el('image',{class:'nicon',href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'},G);
-    const lines=(n.sub||'').split('\n').filter(Boolean), total=1+lines.length, cy=P.ty-(total-1)*8;
-    const t=el('text',{x:P.tx,y:cy+4,'text-anchor':'middle','font-weight':700},G);t.textContent=n.label;
-    lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:P.tx,y:cy+4+16*(i+1),'text-anchor':'middle'},G);s.textContent=l});
-    P.badges.forEach(b=>{el('rect',{class:'bdg',x:b.x,y:b.y,width:b.w,height:BADGE_H,rx:BADGE_H/2,style:`fill:${b.fill}`},G);
-      const bt=el('text',{class:'bdg',x:b.x+b.w/2,y:b.y+10,'text-anchor':'middle',style:`fill:${b.ink};font-size:10px;font-weight:700`},G);bt.textContent=b.t});
+    const cx=n.x+n.w/2, cy=n.y+n.h/2, lines=(n.sub||'').split('\n').filter(Boolean);
+    const href=nodeIconHref(n), P=nodeParts(n,href);
+    const stCol={new:cssv('--s-new'),change:cssv('--s-change'),remove:cssv('--s-remove')}[n.status];
     const badge={new:[bdMap.new,'--s-new'],change:[bdMap.change,'--s-change'],remove:[bdMap.remove,'--s-remove']}[n.status];
-    if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
-    if(n.note){const m=el('text',{x:P.markX,y:n.y+14,'font-size':11},G);m.textContent='💬'}
-    // The description mark: a page (📄) drawn as SVG, so it looks the same on every OS and follows the theme.
-    if(hasDetail(n)){const x=P.markX+(n.note?16:0),y=n.y+4,m=el('g',{class:'dmark'},G);
-      el('path',{d:`M${x} ${y}h7l3 3v9h-10z`},m);el('path',{class:'dm-ink',d:`M${x+7} ${y}v3h3M${x+2} ${y+6.5}h6M${x+2} ${y+9}h6`},m)}
-    if(n.layers&&n.layers.length){n.layers.forEach((lid,i)=>{const l=lMap.get(lid);
-      el('circle',{cx:n.x+10+i*10,cy:n.y+n.h-9,r:3.5,fill:(l&&l.color)||cssv('--muted'),stroke:cssv('--panel'),'stroke-width':1,'pointer-events':'none'},G)})}
-    if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
-      const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    const drawDmark=(dx,dy)=>{const m=el('g',{class:'dmark'},G);
+      el('path',{d:`M${dx} ${dy}h7l3 3v9h-10z`},m);el('path',{class:'dm-ink',d:`M${dx+7} ${dy}v3h3M${dx+2} ${dy+6.5}h6M${dx+2} ${dy+9}h6`},m)};
+    const drawBadges=()=>P.badges.forEach(b=>{el('rect',{class:'bdg',x:b.x,y:b.y,width:b.w,height:BADGE_H,rx:BADGE_H/2,style:`fill:${b.fill}`},G);
+      const bt=el('text',{class:'bdg',x:b.x+b.w/2,y:b.y+10,'text-anchor':'middle',style:`fill:${b.ink};font-size:10px;font-weight:700`},G);bt.textContent=b.t});
+    const drawDots=(xAt,yAt,r=3.5)=>{if(n.layers&&n.layers.length)n.layers.forEach((lid,i)=>{const l=lMap.get(lid);
+      el('circle',{cx:xAt(i),cy:yAt(i),r,fill:(l&&l.color)||cssv('--muted'),stroke:panelCol,'stroke-width':1,'pointer-events':'none'},G)})};
+    if(sv==='cur'){const [ht,ha]=shapeSpec(n,6);el(ht,{class:'sv-hl',...ha},G)}
+    if(nv==='context'){const [ct,ca]=shapeSpec(n,3);el(ct,{class:'ctx-halo',...ca},G)}
+    if(sh==='rect'||sh==='round'){
+      const rx=sh==='round'?18:8;
+      el('rect',{class:'body',x:n.x,y:n.y,width:n.w,height:n.h,rx,fill:fillCol},G);
+      if(P.icon)el('image',{class:'nicon',href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'},G);
+      const total=1+lines.length, ty0=P.ty-(total-1)*8;
+      const t=el('text',{x:P.tx,y:ty0+4,'text-anchor':'middle','font-weight':700},G);t.textContent=n.label;
+      lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:P.tx,y:ty0+4+16*(i+1),'text-anchor':'middle'},G);s.textContent=l});
+      drawBadges();
+      if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(n.note){const m=el('text',{x:P.markX,y:n.y+14,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(P.markX+(n.note?16:0),n.y+4);
+      drawDots(i=>n.x+10+i*10,()=>n.y+n.h-9);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+      return;
+    }
+    const [bt,ba]=shapeSpec(n,0), umlCol=kObj.custom?fillCol:inkCol;
+    if(sh==='initial'||sh==='final'||sh==='flow-final'){
+      const r=Math.min(n.w,n.h)/2;
+      if(sh==='initial'){
+        el(bt,{class:'body',...ba,fill:umlCol,style:`--uml-stroke:${umlCol}`},G);
+      }else{
+        el(bt,{class:'body',...ba,fill:panelCol,style:`--uml-stroke:${umlCol};--uml-sw:2`},G);
+        const decoCol=stCol||umlCol;
+        if(sh==='final')el('circle',{class:'uml-deco',cx,cy,r:Math.max(3,Math.round(r*0.58*10)/10),fill:decoCol},G);
+        else{const d=Math.round(r*0.68*10)/10;el('path',{class:'uml-deco',d:`M${cx-d},${cy-d} L${cx+d},${cy+d} M${cx+d},${cy-d} L${cx-d},${cy+d}`,fill:'none',stroke:decoCol,'stroke-width':2,'stroke-linecap':'round'},G)}
+      }
+      const all=[];if(n.label)all.push({t:n.label,bold:true});lines.forEach(l=>all.push({t:l,bold:false}));
+      all.forEach((it,i)=>{
+        const ty=sh==='initial'?cy-r-8-(all.length-1-i)*14:cy+r+15+i*14;
+        const te=el('text',{x:cx,y:ty,'text-anchor':'middle',...(it.bold?{'font-weight':700,'font-size':12}:{class:'sub'})},G);te.textContent=it.t;
+      });
+      if(badge){el('circle',{cx:cx+r+2,cy:cy-r,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:cx+r+2,y:cy-r+4,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(n.note){const m=el('text',{x:cx-r-14,y:cy+4,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(cx+r+3,cy-r);
+      drawDots(i=>cx+r+5+i*8,()=>cy+r-3,3);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:cx+r+4,y:cy+r-12,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:cx+r+18,y:cy+r-2,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }else if(sh==='bar'){
+      const tInk=inkOn(umlCol);
+      el(bt,{class:'body',...ba,fill:umlCol,style:`--uml-stroke:${umlCol}`},G);
+      const total=(n.label?1:0)+lines.length, step=13, ty0=cy-(total-1)*step/2;
+      if(n.label){const t=el('text',{x:cx,y:ty0+4,'text-anchor':'middle','font-weight':700,'font-size':n.h<24?10.5:11.5,style:`fill:${tInk}`},G);t.textContent=n.label}
+      lines.forEach((l,i)=>{const s=el('text',{x:cx,y:ty0+4+step*(i+(n.label?1:0)),'text-anchor':'middle','font-size':10,style:`fill:${tInk};opacity:.9`},G);s.textContent=l});
+      if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(n.note){const m=el('text',{x:n.x+6,y:n.h<20?n.y-3:cy+4,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(n.x+n.w-14,n.h<20?n.y-13:cy-6);
+      drawDots(i=>n.x+(n.note&&n.h>=20?24:10)+i*9,()=>n.h<20?n.y+n.h+5:cy,3);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }else if(sh==='note'){
+      const f=Math.min(14,n.w*0.18,n.h*0.35);
+      el(bt,{class:'body',...ba,fill:fillCol},G);
+      el('path',{class:'uml-deco',d:`M${n.x+n.w-f},${n.y} V${n.y+f} H${n.x+n.w} Z`,fill:pal.dark?'rgba(255,255,255,0.12)':'rgba(15,23,42,0.08)',stroke:cssv('--groupline'),'stroke-width':1,'stroke-linejoin':'round'},G);
+      if(P.icon)el('image',{class:'nicon',href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'},G);
+      const tx=P.icon?P.icon.x+P.icon.s+6:n.x+10, total=(n.label?1:0)+lines.length, step=15, topY=Math.max(n.y+16,P.ty-(total-1)*step/2+4);
+      if(n.label){const t=el('text',{x:tx,y:topY,'text-anchor':'start','font-weight':700,'font-size':12},G);t.textContent=n.label}
+      lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:tx,y:topY+step*(i+(n.label?1:0)),'text-anchor':'start'},G);s.textContent=l});
+      drawBadges();
+      if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(hasDetail(n))drawDmark(n.x+n.w-14,n.y+n.h-15);
+      if(n.note){const m=el('text',{x:n.x+n.w-(hasDetail(n)?30:18),y:n.y+n.h-5,'font-size':11},G);m.textContent='💬'}
+      drawDots(i=>n.x+10+i*10,()=>n.y+n.h-7,3);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }else if(sh==='state'){
+      const hdrH=n.h>=54?26:Math.max(20,Math.round(n.h*0.42));
+      el(bt,{class:'body',...ba,fill:fillCol},G);
+      el('line',{class:'uml-deco uml-div',x1:n.x,y1:n.y+hdrH,x2:n.x+n.w,y2:n.y+hdrH},G);
+      if(href)el('image',{class:'nicon',href,x:n.x+10,y:n.y+Math.round((hdrH-14)/2),width:14,height:14,preserveAspectRatio:'xMidYMid meet'},G);
+      const t=el('text',{x:cx,y:n.y+Math.round(hdrH/2)+4,'text-anchor':'middle','font-weight':700},G);t.textContent=n.label;
+      lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:n.x+12,y:n.y+hdrH+16+15*i,'text-anchor':'start'},G);s.textContent=l});
+      drawBadges();
+      if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      const mx=n.x+8+(href?18:0);
+      if(n.note){const m=el('text',{x:mx,y:n.y+Math.round(hdrH/2)+4,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(mx+(n.note?16:0),n.y+Math.round((hdrH-12)/2));
+      drawDots(i=>n.x+n.w-10-i*10,()=>n.y+n.h-8,3);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }else if(sh==='diamond'){
+      el(bt,{class:'body',...ba,fill:fillCol},G);
+      const total=1+lines.length, step=14, ty0=P.ty-(total-1)*step/2;
+      const t=el('text',{x:cx,y:ty0+4,'text-anchor':'middle','font-weight':700,'font-size':12},G);t.textContent=n.label;
+      lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:cx,y:ty0+4+step*(i+1),'text-anchor':'middle'},G);s.textContent=l});
+      drawBadges();
+      if(badge){el('circle',{cx:n.x+n.w-8,cy:n.y+8,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-8,y:n.y+12,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(n.note){const m=el('text',{x:cx-n.w*0.24-12,y:n.y+14,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(cx+n.w*0.24,n.y+4);
+      const dLen=(n.layers||[]).length;
+      drawDots(i=>n.h>=56?cx-(dLen-1)*4.5+i*9:cx+n.w*0.28+i*9,()=>n.h>=56?n.y+n.h-10:n.y+n.h-8,3);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }else{
+      // action, send, receive
+      el(bt,{class:'body',...ba,fill:fillCol},G);
+      if(P.icon)el('image',{class:'nicon',href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'},G);
+      const total=1+lines.length, ty0=P.ty-(total-1)*8;
+      const t=el('text',{x:P.tx,y:ty0+4,'text-anchor':'middle','font-weight':700},G);t.textContent=n.label;
+      lines.forEach((l,i)=>{const s=el('text',{class:'sub',x:P.tx,y:ty0+4+16*(i+1),'text-anchor':'middle'},G);s.textContent=l});
+      drawBadges();
+      if(badge){el('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:cssv(badge[1])},G);const b=el('text',{class:'badge',x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle'},G);b.textContent=badge[0]}
+      if(n.note){const m=el('text',{x:P.markX,y:n.y+14,'font-size':11},G);m.textContent='💬'}
+      if(hasDetail(n))drawDmark(P.markX+(n.note?16:0),n.y+4);
+      const dotX0=sh==='action'?n.x+16:sh==='receive'?n.x+Math.round(Math.min(18,n.w*0.22,n.h*0.45)*0.8)+8:n.x+10;
+      drawDots(i=>dotX0+i*10,()=>n.y+n.h-9);
+      if(nv==='context'){el('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4},G);
+        const ct=el('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle'},G);ct.textContent=ctxTxt}
+    }
   });
   applyView(); save(); renderLegend();
   const hintText=connectMode?(connectSrc?T('hintConnectDst'):T('hintConnectSrc')):T('hintIdle');
@@ -3415,6 +3713,13 @@ function render(){
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function optStatus(cur){return Object.entries(statusMap()).map(([k,v])=>`<option value="${k}"${k===cur?' selected':''}>${esc(v)}</option>`).join('')}
 function optKinds(cur){return Object.entries(KINDS).map(([k,v])=>`<option value="${esc(k)}"${k===cur?' selected':''}>${esc(kindName(k,v))}</option>`).join('')}
+function optShapes(cur){return NODE_SHAPES.map(s=>`<option value="${s}"${s===cur?' selected':''}>${esc(shapeName(s))}</option>`).join('')}
+function optGroupStyles(cur){return GROUP_STYLES.map(s=>`<option value="${s}"${s===cur?' selected':''}>${esc(groupStyleName(s))}</option>`).join('')}
+function groupStyleHtml(o){
+  const k=o.kind&&GROUP_KINDS[o.kind];if(!k)return '';
+  const cur=k.style||'box';
+  return `<label>${esc(T('fGroupStyle',k.name))}</label><select data-gk-style="${esc(o.kind)}">${optGroupStyles(cur)}</select>`;
+}
 // The description editor of a node or an edge (edge: o is an edge): the format, the text and what the format does.
 const fmtOf=o=>o.detailFormat==='html'||o.detailFormat==='code'?o.detailFormat:'text';
 const fmtKey=(o,base)=>base+{text:'Text',html:'Html',code:'Code'}[fmtOf(o)];
@@ -3471,10 +3776,13 @@ function renderPanel(){
   const o=find(sel);
   if(!o){panel.innerHTML=`<h2>${esc(T('helpTitle'))}</h2><div style="color:var(--muted);line-height:1.7">${T('helpHtml')}</div>${legend()}`;return}
   if(sel.t==='n'){
+    const kObj=KINDS[o.kind], kSh=kindShape(kObj), kLabel=kindName(o.kind,kObj);
     panel.innerHTML=`<h2>${esc(T('nodeTitle'))}</h2>
     <label>${esc(T('fLabel'))}</label><input type="text" data-f="label" value="${esc(o.label)}">
     <label>${esc(T('fSub'))}</label><textarea data-f="sub">${esc(o.sub)}</textarea>
     <label>${esc(T('fKind'))}</label><select data-f="kind">${optKinds(o.kind)}</select>
+    <label>${esc(T('fShape'))}</label><select data-f="shape"><option value=""${o.shape?'':' selected'}>${esc(T('shapeInherit',shapeName(kSh)))}</option>${optShapes(o.shape||'')}</select>
+    <label>${esc(T('fKindShape',kLabel))}</label><select data-kind-shape="${esc(o.kind)}">${optShapes(kSh)}</select>
     <label>${esc(T('fStatus'))}</label><select data-f="status">${optStatus(o.status)}</select>
     ${badgesHtml(o)}
     ${layerCheckHtml(o.layers)}${posItemHtml('n',o)}
@@ -3496,7 +3804,7 @@ function renderPanel(){
     <div class="row"><button data-act="rev">${esc(T('actRev'))}</button><button data-act="del">${esc(T('actDel'))}</button></div>${legend()}`;
   }else{
     panel.innerHTML=`<h2>${esc(T('groupTitle'))}</h2>
-    <label>${esc(T('fLabel'))}</label><input type="text" data-f="label" value="${esc(o.label)}">${groupKindHtml(o)}
+    <label>${esc(T('fLabel'))}</label><input type="text" data-f="label" value="${esc(o.label)}">${groupKindHtml(o)}${groupStyleHtml(o)}
     <label>${esc(T('fNote'))}</label><textarea data-f="note">${esc(o.note)}</textarea>${posItemHtml('g',o)}
     <div class="row"><button data-act="dup">${esc(T('actGroupDup'))}</button><button data-act="del">${esc(T('actGroupDel'))}</button></div>
     <div style="color:var(--muted);margin-top:8px;font-size:12px">${esc(T('groupHint'))}</div>${legend()}`;
@@ -3510,7 +3818,10 @@ function legend(){
   // line drawn like the edges of that kind.
   const swNote=(t,ks)=>Object.values(ks).map(k=>`<br><svg class="sw-line" width="${LG_SW}" height="16" viewBox="0 0 ${LG_SW} 16" aria-hidden="true">${legendSwatch({t,kind:k},0,0,p)}</svg>${esc(k.name)}`).join('');
   const ekNote=swNote('e',EDGE_KINDS), gkNote=swNote('g',GROUP_KINDS).replace(/^<br>/,'');
-  return `<div class="legend">${gkNote?gkNote+'<br>':''}${Object.entries(KINDS).map(([key,k])=>`<span class="sw" style="background:var(${k.v})"></span>${esc(kindName(key,k))}`).join('<br>')}${ekNote}
+  const nkNote=Object.entries(KINDS).map(([key,k])=>{const sh=kindShape(k);
+    return (sh!=='rect'&&sh!=='round')?`<svg class="sw-line" width="${LG_SW}" height="16" viewBox="0 0 ${LG_SW} 16" aria-hidden="true">${legendSwatch({t:'n',kind:k},0,0,p)}</svg>${esc(kindName(key,k))}`
+      :`<span class="sw" style="background:var(${k.v})"></span>${esc(kindName(key,k))}`}).join('<br>');
+  return `<div class="legend">${gkNote?gkNote+'<br>':''}${nkNote}${ekNote}
   <br><span class="sw" style="border:2px solid var(--s-new)"></span>${esc(st.new)} <span class="sw" style="border:2px solid var(--s-change)"></span>${esc(st.change)} <span class="sw" style="border:2px dashed var(--s-remove)"></span>${esc(st.remove)}${ctxNote}${stepNote}
   </div>`;
 }
@@ -3676,17 +3987,21 @@ function setField(o,f,t){
   if(f==='badges'){const b=parseBadges(t.value,badgesAtFocus||o.badges);if(b)o.badges=b;else delete o.badges;return}
   o[f]=t.type==='checkbox'?t.checked:t.value;
   if(f==='kind'&&sel&&(sel.t==='e'||sel.t==='g')&&!o.kind)delete o.kind;
+  if(f==='shape'&&sel&&sel.t==='n'&&!o.shape)delete o.shape;
 }
 function afterField(f,o){
   if(f==='detail'||f==='detailFormat'){tidyDetail(o);syncDetailEditor(o)}
-  // A mark at the start of a line changes its route (see startMarked).
-  if(f==='kind'&&sel&&sel.t==='e'&&autoRoute)routeView(S,curLv());
+  // A mark at the start of a line or a shape change (diamond/circle port attachment) changes its route.
+  if(((f==='kind'&&sel&&sel.t==='e')||(f==='shape'&&sel&&sel.t==='n'))&&autoRoute)routeView(S,curLv());
   render();
+  if(f==='kind'&&sel&&(sel.t==='n'||sel.t==='g'))renderPanel();
   if(f==='label'||f==='detail'||f==='detailFormat')renderDetail();
 }
 panel.addEventListener('input',e=>{const f=e.target.dataset.f,o=find(sel);if(!f||!o)return;pushFieldSnap();setField(o,f,e.target);afterField(f,o)});
 panel.addEventListener('change',e=>{const b=e.target.dataset.bulk;
   if(b){if(!e.target.value)return;push();multi.forEach(id=>{const n=nodeById(id);if(n)n[b]=e.target.value});render();return}
+  if(e.target.dataset.kindShape){setKindShape(e.target.dataset.kindShape,e.target.value);return}
+  if(e.target.dataset.gkStyle){setGroupKindStyle(e.target.dataset.gkStyle,e.target.value);return}
   if(e.target.dataset.layer){toggleItemLayer(find(sel),e.target.dataset.layer,e.target.checked);return}
   if(e.target.dataset.bulkLayer){toggleBulkLayer(e.target.dataset.bulkLayer);return}
   const f=e.target.dataset.f,o=find(sel);if(!f||!o)return;pushFieldSnap();setField(o,f,e.target);afterField(f,o)});
@@ -3894,12 +4209,23 @@ function diffText(){
       const o=iL[l.id],d=[];if(o.label!==l.label)d.push(T('diffNameChg',o.label,l.label));
       if((o.color||'')!==(l.color||''))d.push(T('diffColorChg',o.color,l.color));return `- ${o.label} (${l.id}): ${d.join(sep)}`})];
   sec(T('diffSecLayers'),ls);
-  sec(T('diffSecAddN'),S.nodes.filter(n=>!iN[n.id]).map(n=>`- **${n.label}**${sub(n)} — ${T('diffKind')}${kindName(n.kind,KINDS[n.kind])}${sep}${T('diffPlace')}${placeOf(n,S)}${n.layers&&n.layers.length?`${sep}${T('diffLayer')}${lName(S,n.layers)}`:''}${hasDetail(n)?sep+T('diffHasDetail'):''}${n.badges?sep+T('diffBadges',bdTxt(n.badges)):''}${note(n)}`));
+  const ksDiff=Object.entries(S.kindShapes||{}).map(([k,sh])=>{
+    const base=INITIAL_KIND_BASE[k]||{round:false}, oldSh=base.shape||(base.round?'round':'rect');
+    return oldSh===sh?'':`- **${kindName(k,KINDS[k])}** (${k}): ${T('diffShapeChg',shapeName(oldSh),shapeName(sh))}`;
+  }).filter(Boolean);
+  sec(T('diffSecKinds'),ksDiff);
+  const gksDiff=Object.entries(S.groupKindStyles||{}).map(([k,st])=>{
+    const base=INITIAL_GK_BASE[k]||{}, oldSt=base.style||'box', nmGk=GROUP_KINDS[k]?.name??k;
+    return oldSt===st?'':`- **${nmGk}** (${k}): ${T('diffStyleChg',groupStyleName(oldSt),groupStyleName(st))}`;
+  }).filter(Boolean);
+  sec(T('diffSecGroupKinds'),gksDiff);
+  sec(T('diffSecAddN'),S.nodes.filter(n=>!iN[n.id]).map(n=>`- **${n.label}**${sub(n)} — ${T('diffKind')}${kindName(n.kind,KINDS[n.kind])}${n.shape?`${sep}${T('diffShape')}${shapeName(n.shape)}`:''}${sep}${T('diffPlace')}${placeOf(n,S)}${n.layers&&n.layers.length?`${sep}${T('diffLayer')}${lName(S,n.layers)}`:''}${hasDetail(n)?sep+T('diffHasDetail'):''}${n.badges?sep+T('diffBadges',bdTxt(n.badges)):''}${note(n)}`));
   sec(T('diffSecDelN'),I.nodes.filter(n=>!cN[n.id]).map(n=>`- ${n.label}`));
   sec(T('diffSecMarkN'),S.nodes.filter(n=>iN[n.id]&&n.status!=='keep').map(n=>`- [${statusName(n.status)}] **${n.label}**${note(n)}`));
   const ch=[];S.nodes.filter(n=>iN[n.id]).forEach(n=>{const o=iN[n.id],d=[];
     if(o.label!==n.label)d.push(T('diffNameChg',o.label,n.label));if(o.sub!==n.sub)d.push(T('diffSubChg',o.sub,n.sub));
     if(o.kind!==n.kind)d.push(T('diffKindChg',kindName(o.kind,KINDS[o.kind]),kindName(n.kind,KINDS[n.kind])));
+    if((o.shape||'')!==(n.shape||''))d.push(T('diffShapeChg',o.shape?shapeName(o.shape):T('diffShapeInherit'),n.shape?shapeName(n.shape):T('diffShapeInherit')));
     const g0=placeOf(o,I),g1=placeOf(n,S);if(g0!==g1)d.push(T('diffPlaceChg',g0,g1));
     // In a layer's positions, only where it does not just follow the change above.
     views.forEach(v=>{if(!v.I||!v.C)return;const a=placeOf(v.I.nodes.find(x=>x.id===n.id),v.I),b=placeOf(v.C.nodes.find(x=>x.id===n.id),v.C);
@@ -3984,9 +4310,35 @@ function exportData(opt={}){const C=canonical(),embed=!!opt.embedPackIcons,o={ed
   };
   if(META.frame)o.frame=META.frame;
   if(typeof META.legend==='boolean')o.legend=META.legend;
-  if(DATA.kinds&&typeof DATA.kinds==='object'&&Object.keys(DATA.kinds).length)o.kinds=embed?embedMap(DATA.kinds):DATA.kinds;
+  const hasKShapeEdits=!!(C.kindShapes&&Object.keys(C.kindShapes).length);
+  const hasGkStyleEdits=!!(C.groupKindStyles&&Object.keys(C.groupKindStyles).length);
+  const hasRawDefaultShape=!!(DATA.kinds&&Object.values(DATA.kinds).some(v=>v&&v.shape==='rect'&&!v.round));
+  const hasRawDefaultStyle=!!(DATA.groupKinds&&Object.values(DATA.groupKinds).some(v=>v&&v.style==='box'));
+  if((DATA.kinds&&typeof DATA.kinds==='object'&&Object.keys(DATA.kinds).length)||hasKShapeEdits){
+    let ks=DATA.kinds&&typeof DATA.kinds==='object'&&Object.keys(DATA.kinds).length?(embed||hasKShapeEdits||hasRawDefaultShape?clone(DATA.kinds):DATA.kinds)
+      :Object.fromEntries(Object.entries(DEFAULT_KINDS).map(([k,v])=>[k,{name:kindName(k,KINDS[k]),color:v.color,dark:v.dark,...(v.round?{round:true}:{})}]));
+    if(hasRawDefaultShape)Object.values(ks).forEach(v=>{if(v&&v.shape==='rect'&&!v.round)delete v.shape});
+    if(hasKShapeEdits){
+      Object.entries(C.kindShapes).forEach(([k,sh])=>{
+        if(!ks[k]||typeof ks[k]!=='object')return;
+        if(sh==='rect'){delete ks[k].shape;delete ks[k].round}
+        else{ks[k].shape=sh;if(sh!=='round')delete ks[k].round}
+      });
+    }
+    o.kinds=embed?embedMap(ks):ks;
+  }
   if(DATA.edgeKinds&&typeof DATA.edgeKinds==='object'&&!Array.isArray(DATA.edgeKinds)&&Object.keys(DATA.edgeKinds).length)o.edgeKinds=DATA.edgeKinds;
-  if(DATA.groupKinds&&typeof DATA.groupKinds==='object'&&!Array.isArray(DATA.groupKinds)&&Object.keys(DATA.groupKinds).length)o.groupKinds=embed?embedMap(DATA.groupKinds):DATA.groupKinds;
+  if(DATA.groupKinds&&typeof DATA.groupKinds==='object'&&!Array.isArray(DATA.groupKinds)&&Object.keys(DATA.groupKinds).length){
+    let gks=embed||hasGkStyleEdits||hasRawDefaultStyle?clone(DATA.groupKinds):DATA.groupKinds;
+    if(hasRawDefaultStyle)Object.values(gks).forEach(v=>{if(v&&v.style==='box')delete v.style});
+    if(hasGkStyleEdits){
+      Object.entries(C.groupKindStyles).forEach(([k,st])=>{
+        if(!gks[k]||typeof gks[k]!=='object')return;
+        if(st==='box')delete gks[k].style;else gks[k].style=st;
+      });
+    }
+    o.groupKinds=embed?embedMap(gks):gks;
+  }
   if(C.layers&&C.layers.length)o.layers=C.layers;
   const r={...o,layout:'keep'},ids=new Set(C.nodes.map(n=>n.id)),roots=(META.roots||[]).filter(id=>ids.has(id));
   if(C.direction==='tb')r.direction='tb';
@@ -4008,6 +4360,7 @@ function loadDocument(rawData,opt={}){
     activeSample=null;activeSampleLang='';
     S=st;
     if(!Array.isArray(S.layers))S.layers=[];
+    syncKindsFromState();
     syncLayerView();
     stepView.cur=0;
     sel=null;multi=new Set();
@@ -4039,6 +4392,7 @@ function loadDocument(rawData,opt={}){
   KINDS=newKinds;
   INITIAL=newInitial;
   META=metaOf(DATA);
+  captureKindBase();
   kindsStyleEl.textContent=kindsCss(KINDS);
   KEY=storageKeyFor(META);
   VIEW_KEY=KEY+':view';
@@ -4061,6 +4415,7 @@ function loadDocument(rawData,opt={}){
   }else{
     S=clone(INITIAL);
     if(!Array.isArray(S.layers))S.layers=[];
+    syncKindsFromState();
     savedBase=BASE;
     notice.hidden=true;
   }
@@ -4098,14 +4453,14 @@ function someInView(){
   const r=cv.getBoundingClientRect(),x1=view.x+r.width/view.k,y1=view.y+r.height/view.k,d=drawnOf(S,curLv());
   return [...d.nodes,...d.groups].some(o=>o.x<x1&&o.x+o.w>view.x&&o.y<y1&&o.y+o.h>view.y);
 }
-// The field of the side panel that has the focus, and gives it back after the panel was drawn again: without it, what is typed
-// next would reach the editor's shortcuts.
+// The field (or button) of the side panel that has the focus, and gives it back after the panel was drawn again: without it, what
+// is typed next would reach the editor's shortcuts.
 function panelField(){
-  const t=document.activeElement;if(!panel.contains(t)||!t.dataset.f)return null;
-  return {f:t.dataset.f,from:t.selectionStart,to:t.selectionEnd};
+  const t=document.activeElement,a=panel.contains(t)&&[...t.attributes].find(x=>x.name.startsWith('data-'));if(!a)return null;
+  return {at:`[${a.name}="${CSS.escape(a.value)}"]`,from:t.selectionStart,to:t.selectionEnd};
 }
 function refocusPanelField(field){
-  const t=field&&panel.querySelector(`[data-f="${field.f}"]`);if(!t)return;
+  const t=field&&panel.querySelector(field.at);if(!t)return;
   t.focus({preventScroll:true});
   try{t.setSelectionRange(field.from,field.to)}catch(e){} // a checkbox or a select has no text selection
 }
@@ -4158,7 +4513,9 @@ function withLabels(b,st,air,lv){
 // Frame of an image without its own frame: the boxes, groups and bends that view lv draws with a 30px margin, grown where
 // an edge label would be cut.
 function contentBox(st,lv){
-  const d=drawnOf(st,lv),xs=[],ys=[];[...d.nodes,...d.groups].forEach(o=>{xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)});
+  const d=drawnOf(st,lv),xs=[],ys=[];
+  d.nodes.forEach(n=>{const b=nodeBounds(n);xs.push(b.x0,b.x1);ys.push(b.y0,b.y1)});
+  d.groups.forEach(o=>{xs.push(o.x,o.x+o.w);ys.push(o.y,o.y+o.h)});
   d.edges.forEach(e=>(e.pts||[]).forEach(p=>{xs.push(p.x);ys.push(p.y)}));
   if(!xs.length)return{x:0,y:0,w:400,h:300};
   const P=30,b=withLabels({x0:Math.min(...xs)-P,y0:Math.min(...ys)-P,x1:Math.max(...xs)+P,y1:Math.max(...ys)+P},st,8,lv);
@@ -4196,18 +4553,45 @@ const svgTag=(t,a,body)=>`<${t}${Object.entries(a).map(([k,v])=>` ${k}="${xmlEsc
 // The sample of a legend item (LG_SW × 14) at (x, y) in palette p: a box of the kind (with its icon), a line of the kind
 // (with its marks), a layer dot or a status border.
 function legendSwatch(it,x,y,p){
-  if(it.t==='n'){const k=it.kind,href=iconHref(resolvedIconOf(k));
-    return svgTag('rect',{x:x+4,y:y+1,width:28,height:14,rx:k.round?7:3,fill:p.dark?k.dark:k.color,stroke:p.groupline,'stroke-width':1})
-      +(href?svgTag('image',{href,x:x+11,y:y+2,width:12,height:12,preserveAspectRatio:'xMidYMid meet'}):'')}
+  if(it.t==='n'){
+    const k=it.kind, sh=kindShape(k), fill=p.dark?k.dark:k.color, umlCol=k.custom?fill:p.text, href=iconHref(resolvedIconOf(k));
+    if(sh==='rect'||sh==='round'){
+      return svgTag('rect',{x:x+4,y:y+1,width:28,height:14,rx:sh==='round'?7:3,fill,stroke:p.groupline,'stroke-width':1})
+        +(href?svgTag('image',{href,x:x+11,y:y+2,width:12,height:12,preserveAspectRatio:'xMidYMid meet'}):'');
+    }
+    if(sh==='action'){
+      return svgTag('rect',{x:x+4,y:y+1,width:28,height:14,rx:7,fill,stroke:p.groupline,'stroke-width':1.2})
+        +(href?svgTag('image',{href,x:x+11,y:y+2,width:12,height:12,preserveAspectRatio:'xMidYMid meet'}):'');
+    }
+    if(sh==='diamond'){
+      return svgTag('polygon',{points:`${x+18},${y+1} ${x+30},${y+8} ${x+18},${y+15} ${x+6},${y+8}`,fill,stroke:p.groupline,'stroke-width':1.1});
+    }
+    if(sh==='initial')return svgTag('circle',{cx:x+18,cy:y+8,r:5.5,fill:umlCol});
+    if(sh==='final')return svgTag('circle',{cx:x+18,cy:y+8,r:6,fill:p.bg,stroke:umlCol,'stroke-width':1.4})+svgTag('circle',{cx:x+18,cy:y+8,r:3.4,fill:umlCol});
+    if(sh==='flow-final')return svgTag('circle',{cx:x+18,cy:y+8,r:6,fill:p.bg,stroke:umlCol,'stroke-width':1.4})
+      +svgTag('path',{d:`M${x+14},${y+4} L${x+22},${y+12} M${x+22},${y+4} L${x+14},${y+12}`,fill:'none',stroke:umlCol,'stroke-width':1.4,'stroke-linecap':'round'});
+    if(sh==='bar')return svgTag('rect',{x:x+4,y:y+4.5,width:28,height:7,rx:2,fill:umlCol});
+    if(sh==='send')return svgTag('polygon',{points:`${x+4},${y+1} ${x+26},${y+1} ${x+32},${y+8} ${x+26},${y+15} ${x+4},${y+15}`,fill,stroke:p.groupline,'stroke-width':1});
+    if(sh==='receive')return svgTag('polygon',{points:`${x+4},${y+1} ${x+32},${y+1} ${x+32},${y+15} ${x+4},${y+15} ${x+10},${y+8}`,fill,stroke:p.groupline,'stroke-width':1});
+    if(sh==='note')return svgTag('path',{d:`M${x+5},${y+1} H${x+26} L${x+31},${y+6} V${y+15} H${x+5} Z`,fill,stroke:p.groupline,'stroke-width':1})
+      +svgTag('path',{d:`M${x+26},${y+1} V${y+6} H${x+31}`,fill:'none',stroke:p.groupline,'stroke-width':1});
+    if(sh==='state')return svgTag('rect',{x:x+4,y:y+1,width:28,height:14,rx:4.5,fill,stroke:p.groupline,'stroke-width':1})
+      +svgTag('line',{x1:x+4,y1:y+6,x2:x+32,y2:y+6,stroke:p.groupline,'stroke-width':0.9});
+  }
   if(it.t==='e'){const k=it.kind,L=edgeKindLook({status:'keep'},k,{pal:{edge:p.edge,dark:p.dark}}),s=Math.min(12,L.size),cy=y+8;
     const a={x1:x+1,y1:cy,x2:x+LG_SW-1,y2:cy,stroke:L.color,'stroke-width':L.width};if(L.dash)a['stroke-dasharray']=L.dash;if(L.cap)a['stroke-linecap']=L.cap;
     const mark=(m,px,dir)=>{if(m==='none')return '';const [t,sa]=markShape(m,L.color);
       return `<g transform="translate(${px},${cy}) scale(${dir*s/10},${s/10}) translate(${-MARKS[m].rx},-5)">${svgTag(t,sa)}</g>`};
     return svgTag('line',a)+mark(L.start,x+1,-1)+mark(L.end,x+LG_SW-1,1)}
-  if(it.t==='g'){const k=it.kind,L=groupKindLook(k,p.dark),href=iconHref(resolvedIconOf(k));
-    const a={x:x+4,y:y+1,width:28,height:14,rx:3,fill:L.fill||p.group,stroke:L.stroke||p.groupline,'stroke-width':L.width};
+  if(it.t==='g'){const k=it.kind,L=groupKindLook(k,p.dark),href=iconHref(resolvedIconOf(k)),st=k.style||'box';
+    const rx=st==='swimlane'?0:st==='composite'?5:3;
+    const a={x:x+4,y:y+1,width:28,height:14,rx,fill:L.fill||p.group,stroke:L.stroke||p.groupline,'stroke-width':L.width};
     if(L.dash)a['stroke-dasharray']=L.dash;if(L.cap)a['stroke-linecap']=L.cap;
-    return svgTag('rect',a)+(href?svgTag('image',{href,x:x+7,y:y+3,width:10,height:10,preserveAspectRatio:'xMidYMid meet'}):'')}
+    let extra='';
+    if(st==='swimlane')extra=svgTag('rect',{x:x+4,y:y+1,width:28,height:5,fill:L.stroke||p.groupline,'fill-opacity':0.18})
+      +svgTag('line',{x1:x+4,y1:y+6,x2:x+32,y2:y+6,stroke:L.stroke||p.groupline,'stroke-width':1});
+    else if(st==='composite')extra=svgTag('line',{x1:x+4,y1:y+6,x2:x+32,y2:y+6,stroke:L.stroke||p.groupline,'stroke-width':0.9});
+    return svgTag('rect',a)+extra+(href?svgTag('image',{href,x:x+7,y:y+3,width:10,height:10,preserveAspectRatio:'xMidYMid meet'}):'')}
   if(it.t==='l')return svgTag('circle',{cx:x+LG_SW/2,cy:y+8,r:4.5,fill:it.color});
   const col=p[it.k];
   return svgTag('rect',{x:x+4,y:y+1,width:28,height:14,rx:3,fill:'none',stroke:col,'stroke-width':2,...(it.k==='remove'?{'stroke-dasharray':'4 3'}:{})});
@@ -4270,14 +4654,30 @@ function imageSvg(st,fr,opt,sv,legend){
   o.push(tag('rect',{x:of.x,y:of.y,width:of.w,height:of.h,fill:'#ffffff'}));
   groupsInDrawOrder(st.groups).forEach(g=>{const gv=vis.groups.get(g.id)||'normal';if(gv==='hide')return;
     const ga=gv==='dim'?{class:'grp lv-dim',opacity:0.12}:sf&&sf.g.get(g.id)==='dim'?{class:'grp sv-dim',opacity:0.4}:{class:'grp'};
-    const k=groupKindOf(g),L=k?groupKindLook(k,false):null,href=k?iconHref(resolvedIconOf(k)):null;
-    const ba={x:g.x,y:g.y,width:g.w,height:g.h,rx:10,fill:L&&L.fill||C.group,stroke:L&&L.stroke||C.groupline};
+    const k=groupKindOf(g),L=k?groupKindLook(k,false):null,href=k?iconHref(resolvedIconOf(k)):null,gst=groupStyleOf(g);
+    const rx=gst==='swimlane'?0:gst==='composite'?16:10, hh=groupHeadH(g);
+    const strokeCol=L&&L.stroke||C.groupline, strokeW=L?L.width:1.5;
+    const ba={x:g.x,y:g.y,width:g.w,height:g.h,rx,fill:L&&L.fill||C.group,stroke:strokeCol};
     if(!L)ba['stroke-dasharray']='4 3';else{ba['stroke-width']=L.width;if(L.dash)ba['stroke-dasharray']=L.dash;if(L.cap)ba['stroke-linecap']=L.cap}
-    o.push(tag('g',ga,
-    tag('rect',ba)+
-    tag('rect',{x:g.x,y:g.y,width:g.w,height:28,rx:10,fill:L&&L.stroke||C.groupline,'fill-opacity':0.14})+
-    (href?tag('image',{href,x:g.x+8,y:g.y+6,width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'}):'')+
-    tag('text',{x:groupTitleX(g),y:g.y+18,fill:L&&L.stroke||C.muted,'font-size':12,'font-weight':700},xe(g.label))))});
+    const headStr=gst==='composite'
+      ?tag('path',{d:groupHeadPath(g,hh,Math.min(16,g.w/2,hh)),fill:strokeCol,'fill-opacity':0.14})
+      :tag('rect',{x:g.x,y:g.y,width:g.w,height:hh,rx,fill:strokeCol,'fill-opacity':0.14});
+    const sepStr=(gst==='swimlane'||gst==='composite')?tag('line',{x1:g.x,y1:g.y+hh,x2:g.x+g.w,y2:g.y+hh,stroke:strokeCol,'stroke-width':strokeW}):'';
+    let titleStr='';
+    if(gst==='swimlane'){
+      let tx=g.x+g.w/2;
+      if(href){
+        const tw=g.label?textExtent(g.label,GTITLE_FONT):{l:0,r:0}, lblW=g.label?Math.max(0,tw.l+tw.r-2*LBL_PAD):0;
+        const tot=GICON+(lblW?GICON_GAP+lblW:0), x0=g.x+(g.w-tot)/2;
+        titleStr+=tag('image',{href,x:x0,y:g.y+Math.round((hh-GICON)/2),width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'});
+        tx=x0+GICON+GICON_GAP+lblW/2;
+      }
+      titleStr+=tag('text',{x:tx,y:g.y+21,'text-anchor':'middle',fill:L&&L.stroke||C.muted,'font-size':12,'font-weight':700},xe(g.label));
+    }else{
+      titleStr=(href?tag('image',{href,x:g.x+(gst==='composite'?12:8),y:g.y+(gst==='composite'?7:6),width:GICON,height:GICON,preserveAspectRatio:'xMidYMid meet'}):'')+
+        tag('text',{x:groupTitleX(g),y:gst==='composite'?g.y+19:g.y+18,fill:L&&L.stroke||C.muted,'font-size':12,'font-weight':700},xe(g.label));
+    }
+    o.push(tag('g',ga,tag('rect',ba)+headStr+sepStr+titleStr))});
   const imgEdges=[];
   st.edges.forEach(e=>{const ev=vis.edges.get(e.id)||'normal';if(ev==='hide')return;
     const a=nb(e.from),b=nb(e.to);if(!a||!b)return;
@@ -4304,28 +4704,114 @@ function imageSvg(st,fr,opt,sv,legend){
     const ea=ev==='dim'?{class:'edge lv-dim','data-e':e.id,opacity:0.12}:es==='dim'?{class:'edge sv-dim','data-e':e.id,opacity:0.2}:{class:'edge'+(es?' sv-'+es:''),'data-e':e.id};
     o.push(tag('g',ea,body))});
   st.nodes.forEach(n=>{const nv=vis.nodes.get(n.id)||'normal';if(nv==='hide')return;
-    const k=KINDS[n.kind]||Object.values(KINDS)[0],s=n.status,rx=k.round?18:8,ns=sf&&nv!=='dim'?sf.n.get(n.id)||'dim':'';
-    let body='';
-    if(ns==='cur')body+=tag('rect',{class:'sv-hl',x:n.x-6,y:n.y-6,width:n.w+12,height:n.h+12,rx:rx+6,fill:C.stepHl,'fill-opacity':0.42,stroke:C.step,'stroke-width':2});
-    if(nv==='context')body+=tag('rect',{class:'ctx-halo',x:n.x-3,y:n.y-3,width:n.w+6,height:n.h+6,rx:rx+2,fill:'none',stroke:C.ctx,'stroke-width':1.2,'stroke-dasharray':'4 3',opacity:0.65});
-    const ra={x:n.x,y:n.y,width:n.w,height:n.h,rx,fill:k.color,stroke:stColor(s)||(nv==='context'?C.ctx:C.groupline),'stroke-width':s!=='keep'?2.5:nv==='context'?1.8:1.2};
-    if(s==='remove')ra['stroke-dasharray']='6 4';else if(nv==='context')ra['stroke-dasharray']='4 3';
-    body+=tag('rect',ra);
-    const P=nodeParts(n,nodeIconHref(n));
-    if(P.icon)body+=tag('image',{href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'});
-    const lines=(n.sub||'').split('\n').filter(Boolean),cy=P.ty-lines.length*8;
-    body+=tag('text',{x:P.tx,y:cy+4,'text-anchor':'middle','font-weight':700,fill:C.ink},xe(n.label));
-    lines.forEach((l,i)=>{body+=tag('text',{x:P.tx,y:cy+4+16*(i+1),'text-anchor':'middle',fill:C.muted,'font-size':11},xe(l))});
-    P.badges.forEach(b=>{body+=tag('rect',{class:'bdg',x:b.x,y:b.y,width:b.w,height:BADGE_H,rx:BADGE_H/2,fill:b.fill})
-      +tag('text',{class:'bdg',x:b.x+b.w/2,y:b.y+10,'text-anchor':'middle',fill:b.ink,'font-size':10,'font-weight':700},xe(b.t))});
-    const badge=bdMap[s];
-    if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
-    if(n.layers&&n.layers.length){n.layers.forEach((lid,i)=>{const l=lMap.get(lid);
-      body+=tag('circle',{cx:n.x+10+i*10,cy:n.y+n.h-9,r:3.5,fill:(l&&l.color)||C.muted,stroke:'#ffffff','stroke-width':1})})}
-    if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
-      tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
-    const na={class:'node'+(nv==='dim'?' lv-dim':nv==='context'?' lv-context':'')+(ns?' sv-'+ns:''),'data-n':n.id};
+    const k=KINDS[n.kind]||Object.values(KINDS)[0],s=n.status,sh=nodeShape(n),ns=sf&&nv!=='dim'?sf.n.get(n.id)||'dim':'';
+    const cx=n.x+n.w/2, cy=n.y+n.h/2, lines=(n.sub||'').split('\n').filter(Boolean), href=nodeIconHref(n), P=nodeParts(n,href);
+    const badge=bdMap[s], na={class:'node'+(nv==='dim'?' lv-dim':nv==='context'?' lv-context':'')+(ns?' sv-'+ns:''),'data-n':n.id};
     if(nv==='dim')na.opacity=0.12;else if(ns==='dim')na.opacity=0.2;else if(s==='remove')na.opacity=0.5;else if(nv==='context')na.opacity=0.88;
+    let body='';
+    if(ns==='cur'){const [ht,ha]=shapeSpec(n,6);body+=tag(ht,{class:'sv-hl',...ha,fill:C.stepHl,'fill-opacity':0.42,stroke:C.step,'stroke-width':2})}
+    if(nv==='context'){const [ct,ca]=shapeSpec(n,3);body+=tag(ct,{class:'ctx-halo',...ca,fill:'none',stroke:C.ctx,'stroke-width':1.2,'stroke-dasharray':'4 3',opacity:0.65})}
+    const drawBadges=()=>P.badges.map(b=>tag('rect',{class:'bdg',x:b.x,y:b.y,width:b.w,height:BADGE_H,rx:BADGE_H/2,fill:b.fill})
+      +tag('text',{class:'bdg',x:b.x+b.w/2,y:b.y+10,'text-anchor':'middle',fill:b.ink,'font-size':10,'font-weight':700},xe(b.t))).join('');
+    const drawDots=(xAt,yAt,r=3.5)=>(n.layers&&n.layers.length)?n.layers.map((lid,i)=>{const l=lMap.get(lid);
+      return tag('circle',{cx:xAt(i),cy:yAt(i),r,fill:(l&&l.color)||C.muted,stroke:'#ffffff','stroke-width':1})}).join(''):'';
+    if(sh==='rect'||sh==='round'){
+      const rx=sh==='round'?18:8;
+      const ra={x:n.x,y:n.y,width:n.w,height:n.h,rx,fill:k.color,stroke:stColor(s)||(nv==='context'?C.ctx:C.groupline),'stroke-width':s!=='keep'?2.5:nv==='context'?1.8:1.2};
+      if(s==='remove')ra['stroke-dasharray']='6 4';else if(nv==='context')ra['stroke-dasharray']='4 3';
+      body+=tag('rect',ra);
+      if(P.icon)body+=tag('image',{href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'});
+      const ty0=P.ty-lines.length*8;
+      body+=tag('text',{x:P.tx,y:ty0+4,'text-anchor':'middle','font-weight':700,fill:C.ink},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:P.tx,y:ty0+4+16*(i+1),'text-anchor':'middle',fill:C.muted,'font-size':11},xe(l))});
+      body+=drawBadges();
+      if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      body+=drawDots(i=>n.x+10+i*10,()=>n.y+n.h-9);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+      o.push(tag('g',na,body));return;
+    }
+    const [bt,ba]=shapeSpec(n,0), umlCol=k.custom?k.color:C.ink;
+    const strokeOf=(def,defW=1.2)=>{const a={stroke:stColor(s)||(nv==='context'?C.ctx:def),'stroke-width':s!=='keep'?2.5:nv==='context'?1.8:defW};
+      if(s==='remove')a['stroke-dasharray']='6 4';else if(nv==='context')a['stroke-dasharray']='4 3';return a};
+    if(sh==='initial'||sh==='final'||sh==='flow-final'){
+      const r=Math.min(n.w,n.h)/2;
+      if(sh==='initial'){
+        body+=tag(bt,{...ba,fill:umlCol,...strokeOf(umlCol,1.2)});
+      }else{
+        body+=tag(bt,{...ba,fill:'#ffffff',...strokeOf(umlCol,2)});
+        const decoCol=stColor(s)||umlCol;
+        if(sh==='final')body+=tag('circle',{cx,cy,r:Math.max(3,Math.round(r*0.58*10)/10),fill:decoCol});
+        else{const d=Math.round(r*0.68*10)/10;body+=tag('path',{d:`M${cx-d},${cy-d} L${cx+d},${cy+d} M${cx+d},${cy-d} L${cx-d},${cy+d}`,fill:'none',stroke:decoCol,'stroke-width':2,'stroke-linecap':'round'})}
+      }
+      const all=[];if(n.label)all.push({t:n.label,bold:true});lines.forEach(l=>all.push({t:l,bold:false}));
+      all.forEach((it,i)=>{
+        const ty=sh==='initial'?cy-r-8-(all.length-1-i)*14:cy+r+15+i*14;
+        body+=tag('text',{x:cx,y:ty,'text-anchor':'middle',...(it.bold?{'font-weight':700,'font-size':12,fill:C.ink}:{fill:C.muted,'font-size':11})},xe(it.t));
+      });
+      if(badge)body+=tag('circle',{cx:cx+r+2,cy:cy-r,r:9,fill:stColor(s)})+tag('text',{x:cx+r+2,y:cy-r+4,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      body+=drawDots(i=>cx+r+5+i*8,()=>cy+r-3,3);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:cx+r+4,y:cy+r-12,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:cx+r+18,y:cy+r-2,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }else if(sh==='bar'){
+      const tInk=inkOn(umlCol);
+      body+=tag(bt,{...ba,fill:umlCol,...strokeOf(umlCol,1.2)});
+      const total=(n.label?1:0)+lines.length, step=13, ty0=cy-(total-1)*step/2;
+      if(n.label)body+=tag('text',{x:cx,y:ty0+4,'text-anchor':'middle','font-weight':700,'font-size':n.h<24?10.5:11.5,fill:tInk},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:cx,y:ty0+4+step*(i+(n.label?1:0)),'text-anchor':'middle','font-size':10,fill:tInk,opacity:0.9},xe(l))});
+      if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      body+=drawDots(i=>n.x+10+i*9,()=>n.h<20?n.y+n.h+5:cy,3);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }else if(sh==='note'){
+      const f=Math.min(14,n.w*0.18,n.h*0.35);
+      body+=tag(bt,{...ba,fill:k.color,...strokeOf(C.groupline,1.2)});
+      body+=tag('path',{d:`M${n.x+n.w-f},${n.y} V${n.y+f} H${n.x+n.w} Z`,fill:'rgba(15,23,42,0.08)',stroke:stColor(s)||C.groupline,'stroke-width':1,'stroke-linejoin':'round'});
+      if(P.icon)body+=tag('image',{href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'});
+      const tx=P.icon?P.icon.x+P.icon.s+6:n.x+10, total=(n.label?1:0)+lines.length, step=15, topY=Math.max(n.y+16,P.ty-(total-1)*step/2+4);
+      if(n.label)body+=tag('text',{x:tx,y:topY,'text-anchor':'start','font-weight':700,'font-size':12,fill:C.ink},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:tx,y:topY+step*(i+(n.label?1:0)),'text-anchor':'start',fill:C.muted,'font-size':11},xe(l))});
+      body+=drawBadges();
+      if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      body+=drawDots(i=>n.x+10+i*10,()=>n.y+n.h-7,3);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }else if(sh==='state'){
+      const hdrH=n.h>=54?26:Math.max(20,Math.round(n.h*0.42));
+      body+=tag(bt,{...ba,fill:k.color,...strokeOf(C.groupline,1.2)});
+      body+=tag('line',{x1:n.x,y1:n.y+hdrH,x2:n.x+n.w,y2:n.y+hdrH,stroke:stColor(s)||(nv==='context'?C.ctx:C.groupline),'stroke-width':1,opacity:0.85});
+      if(href)body+=tag('image',{href,x:n.x+10,y:n.y+Math.round((hdrH-14)/2),width:14,height:14,preserveAspectRatio:'xMidYMid meet'});
+      body+=tag('text',{x:cx,y:n.y+Math.round(hdrH/2)+4,'text-anchor':'middle','font-weight':700,fill:C.ink},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:n.x+12,y:n.y+hdrH+16+15*i,'text-anchor':'start',fill:C.muted,'font-size':11},xe(l))});
+      body+=drawBadges();
+      if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      body+=drawDots(i=>n.x+n.w-10-i*10,()=>n.y+n.h-8,3);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }else if(sh==='diamond'){
+      body+=tag(bt,{...ba,fill:k.color,...strokeOf(C.groupline,1.2)});
+      const total=1+lines.length, step=14, ty0=P.ty-(total-1)*step/2;
+      body+=tag('text',{x:cx,y:ty0+4,'text-anchor':'middle','font-weight':700,'font-size':12,fill:C.ink},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:cx,y:ty0+4+step*(i+1),'text-anchor':'middle',fill:C.muted,'font-size':11},xe(l))});
+      body+=drawBadges();
+      if(badge)body+=tag('circle',{cx:n.x+n.w-8,cy:n.y+8,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-8,y:n.y+12,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      const dLen=(n.layers||[]).length;
+      body+=drawDots(i=>n.h>=56?cx-(dLen-1)*4.5+i*9:cx+n.w*0.28+i*9,()=>n.h>=56?n.y+n.h-10:n.y+n.h-8,3);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }else{
+      body+=tag(bt,{...ba,fill:k.color,...strokeOf(C.groupline,1.2)});
+      if(P.icon)body+=tag('image',{href:P.icon.href,x:P.icon.x,y:P.icon.y,width:P.icon.s,height:P.icon.s,preserveAspectRatio:'xMidYMid meet'});
+      const ty0=P.ty-lines.length*8;
+      body+=tag('text',{x:P.tx,y:ty0+4,'text-anchor':'middle','font-weight':700,fill:C.ink},xe(n.label));
+      lines.forEach((l,i)=>{body+=tag('text',{x:P.tx,y:ty0+4+16*(i+1),'text-anchor':'middle',fill:C.muted,'font-size':11},xe(l))});
+      body+=drawBadges();
+      if(badge)body+=tag('circle',{cx:n.x+n.w-2,cy:n.y+2,r:9,fill:stColor(s)})+tag('text',{x:n.x+n.w-2,y:n.y+6,'text-anchor':'middle',fill:'#ffffff','font-size':10,'font-weight':700},xe(badge));
+      const dotX0=sh==='action'?n.x+16:sh==='receive'?n.x+Math.round(Math.min(18,n.w*0.22,n.h*0.45)*0.8)+8:n.x+10;
+      body+=drawDots(i=>dotX0+i*10,()=>n.y+n.h-9);
+      if(nv==='context'){body+=tag('rect',{class:'ctx-tag',x:n.x+n.w-31,y:n.y+n.h-11,width:28,height:14,rx:4,fill:C.ctxBg,stroke:C.ctx,'stroke-width':1})+
+        tag('text',{class:'ctx-tag-t',x:n.x+n.w-17,y:n.y+n.h-1,'text-anchor':'middle',fill:C.ctx,'font-size':9,'font-weight':700},xe(ctxTxt))}
+    }
     o.push(tag('g',na,body))});
   if(LG)o.push(`<g class="legend" transform="translate(${LG.x},${LG.y})" font-size="11">${LG.L.body}</g>`);
   o.push('</svg>');
@@ -4948,7 +5434,7 @@ document.getElementById('bDiff').onclick=()=>openModal(T('modalDiffTitle'),diffT
 document.getElementById('bJson').onclick=()=>openModal(T('modalJsonTitle'),JSON.stringify(exportData(),null,1),'json');
 document.getElementById('bLoad').onclick=()=>openModal(T('modalLoadTitle'),'','load');
 // confirm() is the browser's; in the desktop app Tauri puts one in its place that answers with a promise.
-document.getElementById('bReset').onclick=async()=>{if(!await confirm(T('resetConfirm')))return;push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncLayerView();sel=null;renderAll();fit()};
+document.getElementById('bReset').onclick=async()=>{if(!await confirm(T('resetConfirm')))return;push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncKindsFromState();syncLayerView();sel=null;renderAll();fit()};
 document.getElementById('sSample').addEventListener('change',e=>{
   const id=e.target.value,item=SAMPLES.find(x=>x.id===id);if(!item||sampleBusy)return;
   sampleLoad=(async()=>{
@@ -4971,7 +5457,7 @@ function setNoticeText(){
 function showNotice(kind){noticeKind=kind;setNoticeText();notice.hidden=false}
 function closeNotice(){notice.hidden=true;savedBase=BASE;save()}
 if(savedBase!==BASE)showNotice('stale');
-document.getElementById('nRestart').onclick=()=>{push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncLayerView();sel=null;multi=new Set();closeNotice();renderAll();fit();takeUrlStep(true)};
+document.getElementById('nRestart').onclick=()=>{push();S=clone(INITIAL);if(!Array.isArray(S.layers))S.layers=[];syncKindsFromState();syncLayerView();sel=null;multi=new Set();closeNotice();renderAll();fit();takeUrlStep(true)};
 document.getElementById('nKeep').onclick=()=>{closeNotice();takeUrlStep(false)};
 
 // ---- Open a diagram passed in the URL fragment (never sent to a server) ----
@@ -5207,7 +5693,7 @@ function renderLegend(){
   bLegend.classList.toggle('on',on);bLegend.setAttribute('aria-pressed',String(on));
   legendBox.hidden=!items.length;
   if(!items.length){legendKey='';return}
-  const p=legendPal(), key=JSON.stringify([items.map(it=>[it.t,it.k,it.name,it.color||'']),p,LANG,packRev]);
+  const p=legendPal(), key=JSON.stringify([items.map(it=>[it.t,it.k,it.name,it.color||'',it.t==='n'?kindShape(it.kind):it.t==='g'?(it.kind.style||'box'):'']),p,LANG,packRev,kindStyleRev]);
   if(key===legendKey&&legendKinds&&legendKinds[0]===KINDS&&legendKinds[1]===EDGE_KINDS&&legendKinds[2]===GROUP_KINDS)return;
   legendKey=key;legendKinds=[KINDS,EDGE_KINDS,GROUP_KINDS];
   document.getElementById('legendTitle').textContent=T('legendTitle');
@@ -6350,8 +6836,12 @@ if(DESKTOP){
     return x.rev===y.rev&&sameData(JSON.parse(x.st),JSON.parse(y.st));
   }
   const unsavedEdits=()=>desktopDoc.dirty&&!sameSnap(snapNow(),desktopDoc.savedSnap);
-  // All that a diagram JSON d with the state st says, to tell a file that was only written in another form.
-  const docParts=(d,st)=>[withLayers(clone(st)),metaOf(d),d.kinds||null,d.edgeKinds||null,d.groupKinds||null];
+  // All that a diagram JSON d (with the state st) says, to tell a file that was only written in another form.
+  const docParts=(d,st=sampleInitialState(d,false))=>[withLayers(clone(st)),metaOf(d),d.kinds||null,d.edgeKinds||null,d.groupKinds||null];
+  // INITIAL after a save -> the JSON that was written. (A shape or style of a kind that was edited in the panel is a part of the
+  // state, and only in the JSON a part of the kinds, so DATA does not tell.)
+  const written=new WeakMap();
+  const knownParts=()=>written.has(INITIAL)?docParts(written.get(INITIAL)):docParts(DATA,INITIAL);
 
   // The bar over the canvas. '': none; loaded: the change was loaded (goes away by itself); conflict: unsaved edits and an
   // outside change; unreadable, missing: nothing to load for now.
@@ -6416,8 +6906,8 @@ if(DESKTOP){
     const {known}=watched;
     if(known&&res.stamp.hash===known.hash){outside=null;return}
     try{
-      const raw=JSON.parse(res.content),st=sampleInitialState(raw,false);
-      if(known&&sameData(docParts(raw,st),docParts(DATA,INITIAL))){
+      const raw=JSON.parse(res.content),parts=docParts(raw);
+      if(known&&sameData(parts,knownParts())){
         // Only written in another form (by a formatter, say): nothing to load, and no edit is at stake.
         watched.known=res.stamp;outside=null;
         desktopDoc.savedSnap=snapOf(withLayers(clone(INITIAL)));desktopHooks.onSave();
@@ -6473,13 +6963,13 @@ if(DESKTOP){
   // holds). The answer has a function, done, for when the window goes on with that file: it makes what was written the saved
   // state. Edits made while the save ran stay unsaved ones.
   async function writeDiagram(path,known){
-    const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical());
+    const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical()),content=prettyJson(exportData());
     if(w)w.saves++;
     try{
-      const r=await DESKTOP.core.invoke('save_diagram_file',{path,content:prettyJson(exportData()),known});
+      const r=await DESKTOP.core.invoke('save_diagram_file',{path,content,known});
       return {...r,done(){
         if(rev!==docRev)return; // another diagram was opened meanwhile
-        INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
+        INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;written.set(INITIAL,JSON.parse(content));
         markSaved(snap);
       }};
     }finally{if(w){w.saves--;w.turn++}}

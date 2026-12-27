@@ -61,6 +61,41 @@
   const centerSpread = els => { const c = els.map(x => rectOf(x).top + rectOf(x).height / 2); return c.length ? Math.max(...c) - Math.min(...c) : 0; };
   const checkOrthoAndNoPen = (st) => {
     let nonOrtho = 0, pen = 0;
+    const hitShape = (p1, p2, dx, dy, x0, x1, y0, y1, n, isEnd) => {
+      if (isEnd) {
+        const sh = nodeShape(n);
+        if (sh === 'diamond') {
+          const cx = n.x + n.w / 2, cy = n.y + n.h / 2, hw = n.w / 2, hh = n.h / 2;
+          if (dy <= 0.5) {
+            const ay = Math.abs(p1.y - cy);
+            if (ay < hh - 0.5) { const sp = hw * (1 - ay / hh); return x1 > cx - sp + 0.5 && x0 < cx + sp - 0.5; }
+            return false;
+          }
+          if (dx <= 0.5) {
+            const ax = Math.abs(p1.x - cx);
+            if (ax < hw - 0.5) { const sp = hh * (1 - ax / hw); return y1 > cy - sp + 0.5 && y0 < cy + sp - 0.5; }
+            return false;
+          }
+          return false;
+        }
+        if (sh === 'initial' || sh === 'final' || sh === 'flow-final') {
+          const cx = n.x + n.w / 2, cy = n.y + n.h / 2, r = Math.min(n.w, n.h) / 2;
+          if (dy <= 0.5) {
+            const ay = Math.abs(p1.y - cy);
+            if (ay < r - 0.5) { const sp = Math.sqrt(r * r - ay * ay); return x1 > cx - sp + 0.5 && x0 < cx + sp - 0.5; }
+            return false;
+          }
+          if (dx <= 0.5) {
+            const ax = Math.abs(p1.x - cx);
+            if (ax < r - 0.5) { const sp = Math.sqrt(r * r - ax * ax); return y1 > cy - sp + 0.5 && y0 < cy + sp - 0.5; }
+            return false;
+          }
+          return false;
+        }
+      }
+      return (dy <= 0.5 && p1.y > n.y + 0.5 && p1.y < n.y + n.h - 0.5 && x1 > n.x + 0.5 && x0 < n.x + n.w - 0.5)
+        || (dx <= 0.5 && p1.x > n.x + 0.5 && p1.x < n.x + n.w - 0.5 && y1 > n.y + 0.5 && y0 < n.y + n.h - 0.5);
+    };
     st.edges.forEach(e => {
       const a = st.nodes.find(n => n.id === e.from), b = st.nodes.find(n => n.id === e.to);
       const poly = edgePoly(e, a, b, null);
@@ -69,8 +104,7 @@
         if (dx > 0.5 && dy > 0.5) nonOrtho++;
         const x0 = Math.min(p1.x, p2.x), x1 = Math.max(p1.x, p2.x), y0 = Math.min(p1.y, p2.y), y1 = Math.max(p1.y, p2.y);
         st.nodes.forEach(n => {
-          if (dy <= 0.5 && p1.y > n.y + 0.5 && p1.y < n.y + n.h - 0.5 && x1 > n.x + 0.5 && x0 < n.x + n.w - 0.5) pen++;
-          if (dx <= 0.5 && p1.x > n.x + 0.5 && p1.x < n.x + n.w - 0.5 && y1 > n.y + 0.5 && y0 < n.y + n.h - 0.5) pen++;
+          if (hitShape(p1, p2, dx, dy, x0, x1, y0, y1, n, n === a || n === b)) pen++;
         });
       }
     });
@@ -901,9 +935,11 @@
   function labels() {
     setLang('ja');
     const cases = window.LABEL_CASES || [];
-    eq('検査する図: examples の日英 24 枚と縦に並んだ図', cases.map(c => c.name).sort(),
+    eq('検査する図: examples の日英 30 枚と縦に並んだ図', cases.map(c => c.name).sort(),
       ['aws-iam', 'aws-iam.ja', 'ecommerce-layers', 'ecommerce-layers.ja', 'gcp-vaultwarden', 'gcp-vaultwarden.ja',
        'k8s-platform', 'k8s-platform.ja', 'label-column', 'matrix-gcp', 'matrix-gcp.ja', 'network-site', 'network-site.ja',
+       'uml-activity-release', 'uml-activity-release.ja', 'uml-state-deployment', 'uml-state-deployment.ja',
+       'uml-swimlane-order', 'uml-swimlane-order.ja',
        'webapp', 'webapp-after', 'webapp-after.ja', 'webapp-before', 'webapp-before.ja', 'webapp-layer-pos', 'webapp-layer-pos.ja',
        'webapp-layers', 'webapp-layers.ja', 'webapp-steps', 'webapp-steps.ja', 'webapp.ja']);
     cases.forEach(({ name, data }) => {
@@ -1260,7 +1296,7 @@
       ['system', false, 'light dark', 'system', ['system']]);
 
     // 3. Sample switcher
-    eq('Sample dropdown has 12 samples + placeholder', selSample.options.length, 13);
+    eq('Sample dropdown has 15 samples + placeholder', selSample.options.length, 16);
     eq('A sample without steps hides the step bar', document.getElementById('stepBar').hidden, true);
     await pick('webapp-steps');
     eq('Switching to webapp-steps shows its 6 steps in the step bar, at the whole diagram',
@@ -3172,7 +3208,7 @@
     const nb = id => nodeById(id), below = (a, b) => a.y + a.h <= b.y;
     eq('Opening the page asks nothing from the network', calls.length, 0);
     eq('The dropdown lists the samples, the default first', [...sel.options].map(o => o.value),
-      ['', 'webapp', 'webapp-layers', 'webapp-steps', 'webapp-layer-pos', 'webapp-before', 'webapp-after', 'ecommerce-layers', 'network-site', 'aws-iam', 'gcp-vaultwarden', 'matrix-gcp', 'k8s-platform']);
+      ['', 'webapp', 'webapp-layers', 'webapp-steps', 'webapp-layer-pos', 'webapp-before', 'webapp-after', 'ecommerce-layers', 'network-site', 'aws-iam', 'gcp-vaultwarden', 'matrix-gcp', 'k8s-platform', 'uml-swimlane-order', 'uml-activity-release', 'uml-state-deployment']);
     eq('…which correspond to the EN and JA pairs of examples/', SAMPLES.flatMap(s => [s.id, s.id + '.ja']).sort(), Object.keys(window.__examples || {}).sort());
     eq('Every sample starts with "editor" as Export JSON writes it, both EN and JA in the page too',
       [...Object.entries(window.__examples || {}), ['webapp.en (page)', SAMPLES[0].data.en], ['webapp.ja (page)', SAMPLES[0].data.ja]]
@@ -3240,11 +3276,11 @@
       [META.id, META.title, stepView.cur, sel.value, calls[calls.length - 1].url],
       ['example-k8s-platform', 'Sample Kubernetes App Platform (Web/API, Async Workers, Stateful DB, RBAC & NetworkPolicy)', 2, 'k8s-platform', RAWS + 'k8s-platform.pjpd.json']);
     eq('The names of the samples follow the language', [...sel.options].slice(-5).map(o => o.textContent), [
-      'Site Network (Tree Layout)',
-      'AWS Account and IAM Permissions (Nested Boundaries)',
-      'Vaultwarden on Google Cloud (With Cost Breakdown)',
       'Matrix on Google Cloud (With Cost Breakdown)',
-      'Kubernetes App Platform (RBAC & NetworkPolicy)'
+      'Kubernetes App Platform (RBAC & NetworkPolicy)',
+      'UML Activity: E-Commerce Order Fulfillment (Swimlanes)',
+      'UML Activity: Release Approval Pipeline (Vertical Spine)',
+      'UML State Machine: Service Deployment Lifecycle (Composite States)'
     ]);
     ok('The LOCAL ONLY tooltip says that choosing a sample reads a file from GitHub (en and ja)',
       I18N.en.safeBody.includes('choose a sample') && I18N.en.safeBody.includes('raw.githubusercontent.com') && I18N.ja.safeBody.includes('見本を選んだとき') && I18N.ja.safeBody.includes('raw.githubusercontent.com'),
@@ -4555,6 +4591,310 @@
       nodeDescOf('run').includes('gcp-core-run') && grpDescOf('g1').includes('gcp-legacy-vpc'), true);
   }
 
+  // UML node shapes (12), group styles (3), port attachment, rendering, legend, export, validation, panel editing, diff, and 3 bilingual samples.
+  async function umlShapes() {
+    setLang('ja');
+    const errsOf = d => {
+      try {
+        const errs = [], k = makeKinds(d.kinds, errs), ek = makeEdgeKinds(d.edgeKinds, errs), gk = makeGroupKinds(d.groupKinds, errs);
+        normalize(d, k, { edgeKinds: ek, groupKinds: gk, errs });
+        return [];
+      } catch (x) { return [].concat(x); }
+    };
+    const undo = () => { blur(); key('z', { ctrl: true }); };
+
+    // 1. Validation & backward compatibility
+    eq('12 node shapes and 3 group styles are supported', [NODE_SHAPES.length, GROUP_STYLES.length], [12, 3]);
+    ok('Invalid kind shape fails validation', errsOf({ kinds: { a: { shape: 'hexagon' } }, nodes: [{ id: 'n1', kind: 'a' }] }).some(m => m.includes('shape')));
+    ok('Invalid node shape fails validation', errsOf({ nodes: [{ id: 'n1', shape: 'cloud' }] }).some(m => m.includes('shape')));
+    ok('Invalid groupKind style fails validation', errsOf({ groupKinds: { g: { style: 'ribbon' } }, groups: [{ id: 'g1', kind: 'g' }], nodes: [{ id: 'n1' }] }).some(m => m.includes('style')));
+    setLang('en');
+    ok('Invalid shape/style validation errors translate to English',
+      errsOf({ kinds: { a: { shape: 'bad' } }, groupKinds: { g: { style: 'bad' } }, groups: [{ id: 'g1', kind: 'g' }], nodes: [{ id: 'n1', kind: 'a', shape: 'bad' }] }).filter(m => m.includes('must be one of')).length === 3);
+    setLang('ja');
+
+    // Backward compatibility: existing diagrams without shape/style keep exact keys, fingerprint, and default legend behavior
+    const plainDoc = { id: 'plain-compat', title: 'Plain', groups: [{ id: 'g1', label: 'G1', x: 10, y: 10, w: 220, h: 120 }], nodes: [{ id: 'a', label: 'A', kind: 'service', x: 30, y: 50 }, { id: 'b', label: 'B', kind: 'db', x: 300, y: 50 }], edges: [['a', 'b', 'ok']] };
+    loadDocument(clone(plainDoc), { mode: 'new', restoreSaved: false });
+    const plainEx = exportData();
+    eq('Plain diagram stores no shape/style keys and keeps legend off by default', [
+      'shape' in S.nodes[0], 'shape' in S.nodes[1], 'shape' in plainEx.nodes[0], 'kinds' in plainEx, 'groupKinds' in plainEx, legendDefaultOf(S),
+      nodeShape(nodeById('a')), nodeShape(nodeById('b'))
+    ], [false, false, false, false, false, false, 'rect', 'round']);
+
+    // Shape precedence: node.shape > KINDS[node.kind].shape > (KINDS[node.kind].round ? 'round' : 'rect')
+    const precDoc = {
+      id: 'prec-test', title: 'Prec', layout: 'keep',
+      kinds: {
+        kRound: { name: 'R', color: '#e0eaff', round: true },
+        kAct: { name: 'Act', color: '#dcfce7', round: true, shape: 'action' }
+      },
+      nodes: [
+        { id: 'n1', label: 'From round', kind: 'kRound', x: 0, y: 0 },
+        { id: 'n2', label: 'Kind shape beats round', kind: 'kAct', x: 200, y: 0 },
+        { id: 'n3', label: 'Node shape beats kind', kind: 'kAct', shape: 'diamond', x: 400, y: 0 },
+        { id: 'n4', label: 'Node rect overrides action', kind: 'kAct', shape: 'rect', x: 600, y: 0 }
+      ]
+    };
+    loadDocument(clone(precDoc), { mode: 'new', restoreSaved: false });
+    eq('Shape resolution order: node.shape > kind.shape > kind.round > rect',
+      ['n1', 'n2', 'n3', 'n4'].map(id => nodeShape(nodeById(id))),
+      ['round', 'action', 'diamond', 'rect']);
+
+    // 2. Port attachment: diamond Manhattan equation & circle radius (both border() and attachPort() with hasPts=true)
+    const dia = { id: 'd', kind: 'kAct', shape: 'diamond', x: 100, y: 100, w: 120, h: 80 }; // cx=160, cy=140, hw=60, hh=40
+    const diaErr = p => Math.abs(Math.abs(p.x - 160) / 60 + Math.abs(p.y - 140) / 40 - 1);
+    const diaPts = [
+      border(dia, 300, 140), border(dia, 0, 140), border(dia, 160, 0), border(dia, 160, 300),
+      border(dia, 220, 180), border(dia, 100, 100),
+      attachPort(dia, { x: 40, y: 120 }, true), attachPort(dia, { x: 260, y: 160 }, true),
+      attachPort(dia, { x: 190, y: 40 }, true), attachPort(dia, { x: 130, y: 240 }, true)
+    ];
+    ok('Diamond border() and attachPort(hasPts=true) land exactly on |dx|/hw + |dy|/hh = 1',
+      diaPts.every(p => diaErr(p) < 1e-6)
+      && Math.abs(attachPort(dia, { x: 40, y: 120 }, true).y - 120) < 1e-6
+      && Math.abs(attachPort(dia, { x: 190, y: 40 }, true).x - 190) < 1e-6,
+      JSON.stringify(diaPts));
+
+    for (const csh of ['initial', 'final', 'flow-final']) {
+      const circ = { id: 'c', kind: 'kAct', shape: csh, x: 100, y: 100, w: 40, h: 32 }; // cx=120, cy=116, r=16
+      const cPts = [
+        border(circ, 200, 200), border(circ, 200, 116), border(circ, 120, 20),
+        attachPort(circ, { x: 40, y: 124 }, true), attachPort(circ, { x: 128, y: 200 }, true)
+      ];
+      ok(`${csh}: border() and attachPort(hasPts=true) land on circle radius r = min(w,h)/2`,
+        cPts.every(p => Math.abs(Math.hypot(p.x - 120, p.y - 116) - 16) < 1e-6),
+        JSON.stringify(cPts));
+    }
+
+    const rectNode = { id: 'r', kind: 'kAct', shape: 'action', x: 100, y: 100, w: 160, h: 60 };
+    eq('Non-diamond/circle shapes keep exact rectangle port attachment',
+      [attachPort(rectNode, { x: 50, y: 120 }, true), attachPort(rectNode, { x: 140, y: 200 }, true)],
+      [{ x: 100, y: 120 }, { x: 140, y: 160 }]);
+
+    // 3. Full 12 shapes + 3 group styles rendering, themes, statuses, steps, legend, and SVG/PNG export
+    const allDoc = {
+      editor: EDITOR,
+      id: 'uml-all-shapes',
+      title: 'All UML Shapes & Group Styles',
+      layout: 'keep',
+      direction: 'tb',
+      legend: true,
+      kinds: {
+        kRect: { name: 'Rect', color: '#e0eaff', dark: '#1e3157' },
+        kRound: { name: 'Round', color: '#e0eaff', dark: '#1e3157', shape: 'round' },
+        kAction: { name: 'Action', color: '#dbeafe', dark: '#1e3a5f', shape: 'action' },
+        kDiamond: { name: 'Decision', color: '#fef3c7', dark: '#453312', shape: 'diamond' },
+        kInit: { name: 'Initial', color: '#1e293b', dark: '#e2e8f0', shape: 'initial' },
+        kFinal: { name: 'Final', color: '#047857', dark: '#34d399', shape: 'final' },
+        kFlowFinal: { name: 'Flow Final', color: '#dc2626', dark: '#f87171', shape: 'flow-final' },
+        kBar: { name: 'Sync Bar', color: '#334155', dark: '#cbd5e1', shape: 'bar' },
+        kSend: { name: 'Send', color: '#ede9fe', dark: '#31235c', shape: 'send' },
+        kRecv: { name: 'Receive', color: '#dcfce7', dark: '#163d27', shape: 'receive' },
+        kNote: { name: 'Note', color: '#fef9c3', dark: '#3b3413', shape: 'note' },
+        kState: { name: 'State', color: '#f1f5f9', dark: '#243041', shape: 'state' }
+      },
+      groupKinds: {
+        gBox: { name: 'Box Group', color: '#64748b', line: 'dashed', style: 'box' },
+        gLane: { name: 'Swimlane', color: '#2563eb', fill: '#f8fbff', fillDark: '#111a28', style: 'swimlane' },
+        gComp: { name: 'Composite', color: '#047857', fill: '#f3fdf8', fillDark: '#0f241c', style: 'composite' }
+      },
+      layers: [{ id: 'l1', label: 'Layer 1', color: '#2563eb' }],
+      groups: [
+        { id: 'grp-box', label: 'Box', kind: 'gBox', x: 20, y: 20, w: 230, h: 420 },
+        { id: 'grp-lane', label: 'Swimlane A', kind: 'gLane', x: 260, y: 20, w: 250, h: 420 },
+        { id: 'grp-comp', label: 'Composite S', kind: 'gComp', x: 530, y: 20, w: 260, h: 420 }
+      ],
+      nodes: [
+        { id: 'n-rect', label: 'Rect', kind: 'kRect', x: 45, y: 65, w: 180, h: 52, layers: ['l1'] },
+        { id: 'n-round', label: 'Round', kind: 'kRound', x: 45, y: 135, w: 180, h: 52 },
+        { id: 'n-action', label: 'Action', kind: 'kAction', x: 45, y: 205, w: 180, h: 52, detail: 'Action details', status: 'new' },
+        { id: 'n-note', label: 'Note Title', sub: 'Line 1\nLine 2', kind: 'kNote', x: 45, y: 275, w: 180, h: 76, detail: 'Note detail' },
+        { id: 'n-init', label: 'Start', kind: 'kInit', x: 369, y: 80, w: 32, h: 32, layers: ['l1'] },
+        { id: 'n-dia', label: 'Check?', kind: 'kDiamond', x: 315, y: 140, w: 140, h: 66, detail: 'Decision detail', status: 'change' },
+        { id: 'n-bar', label: 'Fork / Join', kind: 'kBar', x: 285, y: 230, w: 200, h: 24, layers: ['l1'] },
+        { id: 'n-send', label: 'Send Sig', kind: 'kSend', x: 295, y: 274, w: 180, h: 46 },
+        { id: 'n-recv', label: 'Recv Evt', kind: 'kRecv', x: 295, y: 334, w: 180, h: 46, status: 'remove' },
+        { id: 'n-state', label: 'Active', sub: 'entry / init()\ndo / work()\nexit / cleanup()', kind: 'kState', x: 560, y: 74, w: 200, h: 92, detail: 'State detail', layers: ['l1'] },
+        { id: 'n-final', label: 'Done', kind: 'kFinal', x: 600, y: 220, w: 32, h: 32 },
+        { id: 'n-ffinal', label: 'Abort', kind: 'kFlowFinal', x: 690, y: 220, w: 32, h: 32 }
+      ],
+      edges: [
+        { id: 'e1', from: 'n-init', to: 'n-dia' },
+        { id: 'e2', from: 'n-dia', to: 'n-bar', label: 'ok' },
+        { id: 'e3', from: 'n-state', to: 'n-final' },
+        { id: 'e4', from: 'n-state', to: 'n-ffinal' }
+      ],
+      steps: [{ id: 'st1', title: 'Step 1', text: 'Check diamond and state', nodes: ['n-dia', 'n-state', 'n-init', 'n-final'], edges: ['e1'] }]
+    };
+    loadDocument(clone(allDoc), { mode: 'new', restoreSaved: false });
+
+    // Verify all 12 node shapes in live SVG DOM
+    const nEl = id => document.querySelector(`#cv [data-n="${id}"]`);
+    eq('All 12 node shapes render their expected SVG body elements', [
+      nEl('n-rect').querySelector('rect.body').getAttribute('rx'),
+      nEl('n-round').querySelector('rect.body').getAttribute('rx'),
+      nEl('n-action').querySelector('rect.body').getAttribute('rx'),
+      nEl('n-state').querySelector('rect.body').getAttribute('rx'),
+      !!nEl('n-state').querySelector('line.uml-div'),
+      !!nEl('n-dia').querySelector('polygon.body'),
+      !!nEl('n-init').querySelector('circle.body'),
+      nEl('n-final').querySelectorAll('circle').length >= 2,
+      !!nEl('n-ffinal').querySelector('circle.body') && !!nEl('n-ffinal').querySelector('path.uml-deco'),
+      !!nEl('n-bar').querySelector('rect.body'),
+      !!nEl('n-send').querySelector('polygon.body'),
+      !!nEl('n-recv').querySelector('polygon.body'),
+      !!nEl('n-note').querySelector('path.body') && !!nEl('n-note').querySelector('path.uml-deco')
+    ], ['8', '18', '22', '14', true, true, true, true, true, true, true, true, true]);
+
+    // Verify external labels above initial and below final/flow-final
+    const initCirc = nEl('n-init').querySelector('circle.body'), initTxt = nEl('n-init').querySelector('text');
+    const finalCirc = nEl('n-final').querySelector('circle.body'), finalTxt = nEl('n-final').querySelector('text');
+    const ffCirc = nEl('n-ffinal').querySelector('circle.body'), ffTxt = nEl('n-ffinal').querySelector('text');
+    ok('Initial label is above circle; final & flow-final labels are below circles',
+      +initTxt.getAttribute('y') < +initCirc.getAttribute('cy') - +initCirc.getAttribute('r')
+      && +finalTxt.getAttribute('y') > +finalCirc.getAttribute('cy') + +finalCirc.getAttribute('r')
+      && +ffTxt.getAttribute('y') > +ffCirc.getAttribute('cy') + +ffCirc.getAttribute('r'));
+
+    // Verify note & state text alignment (left-aligned)
+    eq('Note and state subtitle lines are left-aligned (text-anchor=start)', [
+      nEl('n-note').querySelector('text').getAttribute('text-anchor'),
+      nEl('n-state').querySelector('text.sub').getAttribute('text-anchor')
+    ], ['start', 'start']);
+
+    // Verify all 3 group styles in live SVG DOM
+    const gWrap = id => document.querySelector(`#cv [data-g="${id}"]`).parentNode;
+    eq('All 3 group styles render expected rx, header height, separator, and title alignment', [
+      gWrap('grp-box').querySelector('rect.gbody').getAttribute('rx'),
+      gWrap('grp-box').querySelector('rect.ghead').getAttribute('height'),
+      !!gWrap('grp-box').querySelector('line.gsep'),
+      gWrap('grp-lane').querySelector('rect.gbody').getAttribute('rx'),
+      gWrap('grp-lane').querySelector('rect.ghead').getAttribute('height'),
+      !!gWrap('grp-lane').querySelector('line.gsep'),
+      gWrap('grp-lane').querySelector('text').getAttribute('text-anchor'),
+      gWrap('grp-comp').querySelector('rect.gbody').getAttribute('rx'),
+      gWrap('grp-comp').querySelector('path.ghead') !== null,
+      !!gWrap('grp-comp').querySelector('line.gsep')
+    ], ['10', '28', false, '0', '34', true, 'middle', '16', true, true]);
+
+    // Step highlight on UML shapes uses matching silhouettes (polygon for diamond, circle for initial/final)
+    goStep(1);
+    eq('Step highlight matches node silhouettes (diamond polygon, circle for initial/final)', [
+      !!nEl('n-dia').querySelector('polygon.sv-hl'),
+      !!nEl('n-init').querySelector('circle.sv-hl'),
+      !!nEl('n-final').querySelector('circle.sv-hl'),
+      !!nEl('n-state').querySelector('rect.sv-hl')
+    ], [true, true, true, true]);
+    goStep(0);
+
+    // Legend swatches contain UML shapes and group styles
+    ok('Legend box renders UML swatches (polygons, circles, dividers, swimlane/composite)',
+      document.querySelectorAll('#legendBody polygon').length >= 3
+      && document.querySelectorAll('#legendBody circle').length >= 4
+      && document.querySelectorAll('#legendBody line').length >= 3);
+
+    // Dark theme rendering + SVG & PNG export
+    setTheme('dark');
+    ok('Dark theme renders cleanly with high-contrast bar text',
+      nEl('n-bar').querySelector('text').getAttribute('style').includes('fill:#1e293b'));
+    setTheme('light');
+    ok('Light theme renders cleanly with high-contrast bar text',
+      nEl('n-bar').querySelector('text').getAttribute('style').includes('fill:#ffffff'));
+    setTheme('system');
+
+    const fr = contentBox(S), outSvg = imageSvg(S, fr, null, null, true), of = imageFrame(S, fr, null, true);
+    const svgDoc = new DOMParser().parseFromString(outSvg, 'image/svg+xml');
+    eq('Exported SVG parses cleanly and includes all UML shapes & group styles', [
+      svgDoc.querySelector('parsererror'),
+      svgDoc.querySelectorAll('polygon').length >= 6,
+      svgDoc.querySelectorAll('line').length >= 5,
+      svgDoc.querySelectorAll('g.legend').length
+    ], [null, true, true, 1]);
+    const pngLen = await svgToCanvas(outSvg, of.w, of.h).then(c => c.toDataURL('image/png').length, er => 'err:' + er.message);
+    ok('Exported PNG rasterizes cleanly with all 12 UML shapes & 3 group styles', typeof pngLen === 'number' && pngLen > 1000, String(pngLen));
+
+    // Export omits default style:"box" on gBox while preserving swimlane and composite
+    const allEx = exportData();
+    eq('exportData() omits default style:box and preserves swimlane/composite and kind shapes', [
+      'style' in allEx.groupKinds.gBox,
+      allEx.groupKinds.gLane.style,
+      allEx.groupKinds.gComp.style,
+      allEx.kinds.kDiamond.shape,
+      'shape' in allEx.kinds.kRect
+    ], [false, 'swimlane', 'composite', 'diamond', false]);
+
+    // 4. Side panel UI editing: node shape override, kind shape, groupKind style + Undo + Diff + Export JSON
+    sel = { t: 'n', id: 'n-rect' }; renderAll();
+    const nShapeSel = panel.querySelector('select[data-f="shape"]');
+    const kShapeSel = panel.querySelector('select[data-kind-shape="kRect"]');
+    ok('Node panel shows both node shape override and kind shape selects', !!nShapeSel && !!kShapeSel && nShapeSel.value === '' && kShapeSel.value === 'rect');
+
+    // Change node override shape to 'send'
+    nShapeSel.focus(); nShapeSel.value = 'send'; nShapeSel.dispatchEvent(new Event('change', { bubbles: true }));
+    eq('Changing node shape updates DOM, state, diffText, and exportData', [
+      nodeById('n-rect').shape,
+      !!nEl('n-rect').querySelector('polygon.body'),
+      exportData().nodes.find(x => x.id === 'n-rect').shape,
+      diffText().includes('形状 (種類から継承)→シグナル送信 ▶ (send)')
+    ], ['send', true, 'send', true]);
+
+    // Clear node override back to inherit
+    const nShapeSel2 = panel.querySelector('select[data-f="shape"]');
+    blur(); nShapeSel2.focus(); nShapeSel2.value = ''; nShapeSel2.dispatchEvent(new Event('change', { bubbles: true }));
+    eq('Resetting node shape to inherit removes shape key from state and exportData', [
+      'shape' in nodeById('n-rect'),
+      'shape' in exportData().nodes.find(x => x.id === 'n-rect')
+    ], [false, false]);
+    undo();
+    eq('Ctrl+Z restores node shape', nodeById('n-rect').shape, 'send');
+    undo();
+    eq('Second Ctrl+Z restores inherited node shape', 'shape' in nodeById('n-rect'), false);
+
+    // Change kind shape of kRect to 'action'
+    sel = { t: 'n', id: 'n-rect' }; renderAll();
+    const kSel = panel.querySelector('select[data-kind-shape="kRect"]');
+    kSel.value = 'action'; kSel.dispatchEvent(new Event('change', { bubbles: true }));
+    eq('Changing kind shape updates KINDS, DOM, diffText, and exportData', [
+      KINDS.kRect.shape,
+      nEl('n-rect').querySelector('rect.body').getAttribute('rx'),
+      exportData().kinds.kRect.shape,
+      diffText().includes('### ノードの種類') && diffText().includes('長方形 (rect)→アクション (action)')
+    ], ['action', '22', 'action', true]);
+    undo();
+    eq('Ctrl+Z reverts kind shape cleanly', [kindShape(KINDS.kRect), 'shape' in exportData().kinds.kRect], ['rect', false]);
+
+    // Change groupKind style via group panel
+    sel = { t: 'g', id: 'grp-box' }; renderAll();
+    const gkSel = panel.querySelector('select[data-gk-style="gBox"]');
+    ok('Group panel shows boundary style select when group has a kind', !!gkSel && gkSel.value === 'box');
+    gkSel.value = 'composite'; gkSel.dispatchEvent(new Event('change', { bubbles: true }));
+    eq('Changing groupKind style updates GROUP_KINDS, DOM, diffText, and exportData', [
+      GROUP_KINDS.gBox.style,
+      gWrap('grp-box').querySelector('rect.gbody').getAttribute('rx'),
+      !!gWrap('grp-box').querySelector('line.gsep'),
+      exportData().groupKinds.gBox.style,
+      diffText().includes('### 境界の種類') && diffText().includes('標準枠 (box)→複合状態 (composite)')
+    ], ['composite', '16', true, 'composite', true]);
+    undo();
+    eq('Ctrl+Z reverts groupKind style cleanly', [groupStyleOf(S.groups.find(g => g.id === 'grp-box')), 'style' in exportData().groupKinds.gBox], ['box', false]);
+
+    // 5. Verify all 3 new bilingual UML samples (EN and JA) load, render, route orthogonally, and export cleanly
+    for (const sid of ['uml-swimlane-order', 'uml-activity-release', 'uml-state-deployment']) {
+      for (const suffix of ['', '.ja']) {
+        const raw = window.__examples[sid + suffix];
+        ok(`Example ${sid}${suffix} is present`, !!raw);
+        loadDocument(clone(raw), { mode: 'new', restoreSaved: false });
+        const chk = checkOrthoAndNoPen(S);
+        const sFr = contentBox(S), sSvg = imageSvg(S, sFr, { all: true, lang: suffix ? 'ja' : 'en' }, null, true);
+        ok(`${sid}${suffix}: loads cleanly, routes orthogonally, has layers/steps/detail, and exports valid SVG`,
+          META.id === 'example-' + sid && S.layers.length >= 2 && S.steps && S.steps.length >= 4
+          && S.nodes.some(n => hasDetail(n)) && chk.nonOrtho === 0 && chk.pen === 0
+          && !new DOMParser().parseFromString(sSvg, 'image/svg+xml').querySelector('parsererror'),
+          JSON.stringify({ id: META.id, layers: S.layers.length, steps: S.steps?.length, ortho: chk }));
+      }
+    }
+  }
+
   // ---- The desktop app: the open file changes on disk ----
   // The desktop suites run with scripts/fake-tauri.js in place of the app: window.__desk holds its files (and what the page
   // asked for, in calls). They open scripts/fixtures/desktop.json as __desk.initial.
@@ -4733,7 +5073,31 @@
     __desk.write(file, JSON.stringify(JSON.parse(localStorage.getItem('pjpd:desktop-test')).state && { id: 'desktop-test', nodes: [{ id: 'db', label: 'small', kind: 'db' }] }));
     await deskUntil(() => labelOf('db') === 'small');
 
-    // 13. Samples and files of the examples folder are not watched
+    // 13. The shape of a kind, edited in the panel: a part of the state, and in the file a part of "kinds"
+    deskEdit(d => { d.groupKinds = { lane: { name: 'Lane', style: 'swimlane' } }; d.groups = [{ id: 'g', label: 'Lane', kind: 'lane', x: -40, y: -60, w: 400, h: 300 }]; });
+    await deskUntil(() => S.groups.length === 1);
+    const kindField = () => panel.querySelector('[data-kind-shape]'), dbShape = () => nodeShape(nodeById('db')), looks = () => [dbShape(), groupStyleOf(S.groups[0])];
+    clickNode('db');
+    const shapeWas = dbShape();
+    kindField().focus(); kindField().value = 'diamond'; kindField().dispatchEvent(new Event('change', { bubbles: true }));
+    key('s', { ctrl: true });
+    await deskUntil(() => !document.title.startsWith('*'));
+    eq('(set up: the shape of a kind was edited and saved)', [shapeWas, dbShape(), JSON.parse(__desk.text(file)).kinds.db.shape], ['round', 'diamond', 'diamond']);
+    await deskUntil(() => deskBar() === '', 7000);
+    steps = hist.length;
+    __desk.write(file, JSON.stringify(JSON.parse(__desk.text(file)), null, 4));
+    await deskLooks(3);
+    eq('Then too, a file that was only written in another form is not loaded again', [deskBar(), hist.length], ['', steps]);
+    kindField().focus();
+    deskEdit(d => { d.kinds.db.shape = 'note'; d.groupKinds.lane.style = 'composite'; });
+    ok('Shapes and styles that changed outside are loaded', await deskUntil(() => looks().join() === 'note,composite'), looks());
+    eq('The list of shapes keeps the focus', [document.activeElement === kindField(), kindField().value], [true, 'note']);
+    blur(); key('z', { ctrl: true });
+    eq('Ctrl+Z goes back to the edited shape', [looks(), kindField().value], [['diamond', 'swimlane'], 'diamond']);
+    key('z', { ctrl: true });
+    eq('… and the next one to the shape before the edit', looks(), [shapeWas, 'swimlane']);
+
+    // 14. Samples and files of the examples folder are not watched
     __desk.write('sample', JSON.stringify({ id: 'sample', title: 'A sample', nodes: [{ id: 'a', kind: 'service' }] }));
     await desktopHooks.loadSample({ id: 'sample' });
     asked = __desk.asked('check_diagram_file').length;
@@ -4964,7 +5328,7 @@
     ok('The file opens once it is there', await deskReady() && nodeById('db').label === 'database', __desk.title);
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, desktopReload, desktopConflict, desktopWaits, desktopLater };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, desktopReload, desktopConflict, desktopWaits, desktopLater };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

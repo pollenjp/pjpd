@@ -824,7 +824,13 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		r.failed++
 	}
 
-	// 9l. The desktop bridge, with a stand-in for the app
+	// 9l. UML node shapes & group styles
+	umlHTML := filepath.Join(work, "uml-shapes.html")
+	_ = copyFile(indexHTML, umlHTML)
+	r.inject(umlHTML, "umlShapes", examplesJS)
+	r.runPage("umlShapes", umlHTML, "?lang=ja", "1400,900")
+
+	// 9m. The desktop bridge, with a stand-in for the app
 	fakeTauri, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "fake-tauri.js"))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "read scripts/fake-tauri.js: %v\n", err)

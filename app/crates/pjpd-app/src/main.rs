@@ -326,7 +326,7 @@ mod tests {
             .filter_map(|name| name.strip_suffix(".pjpd.json"))
             .map(|id| format!("{id}.pjpdjson"))
             .collect();
-        assert_eq!(expected.len(), 24);
+        assert_eq!(expected.len(), 30);
         assert!(expected.contains("webapp.pjpdjson") && expected.contains("webapp.ja.pjpdjson"));
         assert_eq!(names_in(&app_dir.join("resources/examples")), expected);
     }
