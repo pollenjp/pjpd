@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-27
+
+- **UML node shapes (`kinds.<k>.shape` and `nodes[].shape`).** Nodes and node kinds now accept an optional `shape` with 12 values: `rect` (default), `round` (equivalent to `round: true`), `action`, `diamond`, `initial`, `final`, `flow-final`, `bar`, `send`, `receive`, `note`, and `state` (header divider with left-aligned `entry` / `do` / `exit` lines). `diamond` snaps incoming edges to its exact slanted edges, `initial` / `final` / `flow-final` snap to their circle circumference with external labels above (`initial`) or below (`final` / `flow-final`), and the canvas, legend swatches, step highlights, SVG/PNG exports, side panel editing (undoable), and Export Diff all support every shape while omitting default `"rect"` so existing diagrams keep their fingerprints and exported pixels unchanged.
+- **UML group styles (`groupKinds.<k>.style`).** Group kinds now accept an optional `style`: `box` (default), `swimlane` (activity partition with a header band, divider line, and centered title), or `composite` (rounded composite state boundary with a header divider). `swimlane` and `composite` default to `"line": "solid"` when `line` is omitted, can be edited in the side panel, appear in Export Diff and the legend, and omit default `"box"` from saved and exported state for full backward compatibility.
+- **Three new bilingual UML samples.** Added synchronized English and Japanese diagrams (bringing `examples/` to 15 pairs / 30 files, also bundled in `go tool build` HTML files and desktop app packages): **UML Activity: E-Commerce Order Fulfillment (Swimlanes)** (`examples/uml-swimlane-order.pjpd.json`), **UML Activity: Release Approval Pipeline (Vertical Spine)** (`examples/uml-activity-release.pjpd.json`), and **UML State Machine: Service Deployment Lifecycle (Composite States)** (`examples/uml-state-deployment.pjpd.json`).
+
 ## 0.2.0 — 2026-12-27
 
 - **The examples are named `.pjpd.json`.** The files of `examples/` are now `<id>.pjpd.json` and `<id>.ja.pjpd.json` instead of `<id>.json` and `<id>.ja.json`, so the name alone shows a pJPD diagram, and GitHub and text editors still treat them as JSON. Their content, the sample IDs and the `.pjpdjson` samples that come with the desktop app stay as they were.
