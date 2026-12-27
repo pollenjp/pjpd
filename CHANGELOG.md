@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **The desktop app follows the open file.** When something else changes the file, such as a coding agent, a text editor or another window, the app loads the change within about half a second and keeps what is on screen: the zoom and position, the layer, the step, the selection and the open description. `Ctrl+Z` goes back to the diagram before the change. With unsaved edits, a bar asks whether to load the change or to keep the edits. A file that cannot be read as a diagram (half written, or with an error in it) leaves the diagram as it is, and after a few seconds the bar says what is wrong with it; the file is loaded once it can be read. A file given at the start opens the same way. The bundled samples are not watched. See [Files that change outside the app](README.md#files-that-change-outside-the-app).
+- **Saving in the desktop app no longer overwrites changes made elsewhere.** `Ctrl+S` replaced the file whatever it held. When the file holds a change that the window has not shown, saving now asks first.
+- **The desktop app saves diagrams without `source`, `title` or `id` as valid JSON.** It wrote `undefined` for the missing value, and the file did not open again. To repair such a file, delete the line (`"source": undefined,`).
+- **The Read-Only badge of the desktop app shows only for read-only files.** It was always there.
+
 ## 0.2.0 — 2026-12-27
 
 - **The examples are named `.pjpd.json`.** The files of `examples/` are now `<id>.pjpd.json` and `<id>.ja.pjpd.json` instead of `<id>.json` and `<id>.ja.json`, so the name alone shows a pJPD diagram, and GitHub and text editors still treat them as JSON. Their content, the sample IDs and the `.pjpdjson` samples that come with the desktop app stay as they were.

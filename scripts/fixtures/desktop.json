@@ -1,0 +1,32 @@
+{
+  "id": "desktop-test",
+  "title": "Order flow",
+  "layers": [
+    { "id": "main", "label": "Main path", "color": "#2563eb" },
+    { "id": "auth", "label": "Sign-in", "color": "#16a34a" }
+  ],
+  "groups": [
+    { "id": "g-app", "label": "Application", "x": 280, "y": 20, "w": 230, "h": 320 },
+    { "id": "g-data", "label": "Data", "x": 580, "y": 20, "w": 230, "h": 320 }
+  ],
+  "nodes": [
+    { "id": "user", "label": "Browser", "kind": "actor", "x": 40, "y": 100 },
+    { "id": "web", "label": "web", "kind": "service", "x": 310, "y": 60, "layers": ["main"] },
+    { "id": "api", "label": "api", "sub": "REST API", "kind": "service", "x": 310, "y": 145, "layers": ["main", "auth"], "layerPos": { "auth": { "x": 310, "y": 60 } }, "detail": "Takes the orders.\nOwner: the platform team." },
+    { "id": "login", "label": "login", "kind": "service", "x": 310, "y": 230, "layers": ["auth"] },
+    { "id": "db", "label": "database", "kind": "db", "x": 610, "y": 60, "layers": ["main"], "detail": "<p id=\"dbp\">Orders and customers</p>", "detailFormat": "html" },
+    { "id": "keys", "label": "key store", "kind": "db", "x": 610, "y": 230, "layers": ["auth"] }
+  ],
+  "edges": [
+    { "id": "user-web", "from": "user", "to": "web", "layers": ["main"] },
+    { "id": "web-api", "from": "web", "to": "api", "label": "/api/*", "layers": ["main"] },
+    { "id": "api-db", "from": "api", "to": "db", "label": "SQL", "layers": ["main"], "pts": [{ "x": 545, "y": 175 }, { "x": 545, "y": 90 }], "layerPos": { "auth": { "pts": [] } } },
+    { "id": "api-login", "from": "api", "to": "login", "label": "verify", "layers": ["auth"] },
+    { "id": "login-keys", "from": "login", "to": "keys", "layers": ["auth"] }
+  ],
+  "steps": [
+    { "id": "s1", "title": "Open the page", "text": "The browser loads the page.", "nodes": ["user", "web"], "edges": ["user-web"] },
+    { "id": "s2", "title": "Call the API", "text": "The page calls the API.", "nodes": ["api"], "edges": ["web-api"] },
+    { "id": "s3", "title": "Read the data", "text": "", "nodes": ["db"], "edges": ["api-db"] }
+  ]
+}

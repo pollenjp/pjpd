@@ -824,6 +824,26 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		r.failed++
 	}
 
+	// 9l. The desktop bridge, with a stand-in for the app
+	fakeTauri, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "fake-tauri.js"))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "read scripts/fake-tauri.js: %v\n", err)
+		return 1
+	}
+	desktopRaw, _ := os.ReadFile(filepath.Join(fixturesDir, "desktop.json"))
+	desktopJSON := escapeAngles(strings.TrimRight(string(desktopRaw), "\r\n"))
+	for _, suite := range []struct{ name, diagram string }{
+		{"desktopReload", desktopJSON},
+		{"desktopConflict", desktopJSON},
+		// An edge to a node that is not there.
+		{"desktopWaits", "{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]}"},
+	} {
+		pagePath := filepath.Join(work, suite.name+".html")
+		_ = copyFile(indexHTML, pagePath)
+		r.inject(pagePath, suite.name, string(fakeTauri)+"__desk.start('/work/orders.pjpdjson',"+suite.diagram+");")
+		r.runPage(suite.name, pagePath, "?lang=en", "")
+	}
+
 	// 10. Headless export CLI tests
 	r.runExportSuite(examplesDir, fixturesDir)
 

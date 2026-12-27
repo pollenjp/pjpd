@@ -13,7 +13,7 @@ Key paths:
 - `go.mod`, `mise.toml`, `mise.lock`, `.golangci.yml` — Pure Go (`CGO_ENABLED=0`) cross-platform tooling configuration (`go tool`), pinned tool versions (7-day release age), and `golangci-lint` v2 config.
 - `scripts/cmd/build/` — Embed a diagram JSON and every `examples/*.pjpd.json` (as the samples) into `index.html` (`go tool build`).
 - `scripts/cmd/export/` — Cross-platform headless Chromium/Edge/Chrome SVG/PNG/compare/GIF exporter, with `--route` / `--write-json` to route edges before exporting and write the bends back (`go tool export`).
-- `scripts/cmd/test/`, `scripts/editor-test.js` — Cross-platform headless Chromium/Edge end-to-end test suite (`go tool test`).
+- `scripts/cmd/test/`, `scripts/editor-test.js` — Cross-platform headless Chromium/Edge end-to-end test suite (`go tool test`). `scripts/fake-tauri.js` stands in for the desktop app in its `desktop*` suites.
 - `scripts/cmd/detail-clicks/` — Real clicks (DevTools protocol over a pipe, standard library only; `go tool detail-clicks`) on the links and the Run scripts button of HTML descriptions; also run in-process by `go tool test`.
 - `scripts/cmd/pngcmp/` — PNG region pixel comparator (`go tool pngcmp`); also used in-process by `go tool test`.
 - `scripts/cmd/make-readme-svgs/` — Generates and checks animated SVGs for `README.md` and `README.ja.md` (`go tool make-readme-svgs`).
@@ -53,6 +53,7 @@ On Linux/macOS, `go tool test` and `go tool export` automatically re-exec their 
 ## Conventions
 
 - Keep `index.html` completely self-contained (zero external runtime dependencies, no CDN scripts or fonts). Its optional Tauri desktop bridge must stay strictly guarded by `window.__TAURI__ && window.__TAURI__.core` so browser, GitHub Pages, `file://`, built HTML, and `go tool test` behavior and toolbar DOM remain 100% unchanged.
+- In the desktop app, never load a change of the open file over unsaved edits, and never save over a change that the window has not taken in, without asking. `lookAtFile()` in `index.html` polls `check_diagram_file` (`app/crates/pjpd-app/src/disk.rs`; no file watcher, so that network shares and `\\wsl.localhost` work the same), a reload goes through `loadDocument(…, {reload: true})` (it keeps what is on screen and is one step of the undo history), and `save_diagram_file` gets the hash of the content that the page knows and answers `conflict` when the file holds anything else. The `desktopReload`, `desktopConflict` and `desktopWaits` suites of `go tool test` check the page against `scripts/fake-tauri.js`, whose answers have the shapes that `the_page_gets_these_shapes` in `disk.rs` pins down (change both together), and `webview_tests.rs` (`cargo test` on Windows) runs the real page and commands in a WebView2 window that is never shown.
 - Keep all CLI and test tooling under `scripts/` in pure Go (`CGO_ENABLED=0`, registered under `tool (...)` in root `go.mod`) with OS differences handled inside Go packages (`runtime.GOOS` / `//go:build`); do not add `.sh` or `.ps1` scripts under `scripts/`.
 - Keep `README.md` / `README.ja.md` and `docs/json-format.md` / `docs/json-format.ja.md` in sync when changing features or JSON schema.
 - Never edit `docs/images/readme-*.svg` by hand; update `scripts/cmd/make-readme-svgs/` and regenerate with `go tool make-readme-svgs`.

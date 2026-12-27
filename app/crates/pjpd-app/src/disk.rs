@@ -1,0 +1,454 @@
+//! The diagram files on disk: reading them, saving them, and noticing that something else changed them.
+//!
+//! The page asks about its file every half second ([`check`]) instead of being told by a file watcher, so that files on
+//! network shares and in `\\wsl.localhost` work like local ones. A [`Stamp`] says which content the page knows: a save
+//! hands back the stamp of what it wrote, so that a window never takes its own save for a change from outside, and a
+//! save that finds other content than the page knows writes nothing ([`SaveOutcome::Conflict`]).
+
+use std::fs;
+use std::hash::{DefaultHasher, Hasher};
+use std::io::{ErrorKind, Read, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
+
+use pjpd_core::examples::is_path_inside_dir;
+use serde::{Deserialize, Serialize};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+/// Which content a file had when it was read or written. The page keeps stamps and hands them back; they mean nothing to
+/// another process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stamp {
+    /// Modification time and size: while they stay the same, a check need not read the file.
+    meta: String,
+    /// Hash and length of the bytes: the same for the same content, whatever the modification time says.
+    hash: String,
+}
+
+impl Stamp {
+    fn new(meta: &fs::Metadata, bytes: &[u8]) -> Self {
+        Self {
+            meta: meta_key(meta),
+            hash: content_hash(bytes),
+        }
+    }
+}
+
+fn meta_key(meta: &fs::Metadata) -> String {
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("{modified}-{}", meta.len())
+}
+
+fn content_hash(bytes: &[u8]) -> String {
+    let mut hasher = DefaultHasher::new();
+    hasher.write(bytes);
+    format!("{:016x}-{}", hasher.finish(), bytes.len())
+}
+
+/// A diagram file (or a bundled example) as the page gets it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadedDiagram {
+    pub path: Option<String>,
+    pub content: String,
+    pub read_only: bool,
+    pub example_id: Option<String>,
+    /// `None` for the bundled examples, which the page does not watch.
+    pub stamp: Option<Stamp>,
+}
+
+/// What [`check`] found, compared with the content that the page knows.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum FileState {
+    /// The same content; `stamp` has the metadata of now.
+    Same { stamp: Stamp },
+    /// Other content.
+    Changed { diagram: LoadedDiagram },
+    /// No such file: deleted, renamed, or about to be put in place.
+    Missing,
+    /// There, but not readable as text now: locked, or half written.
+    Unreadable { error: String },
+}
+
+/// What became of a save.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum SaveOutcome {
+    Saved {
+        stamp: Stamp,
+    },
+    /// The file holds other content than the page knows. Nothing was written.
+    Conflict,
+}
+
+/// The bytes of a file, with the metadata from before they were read: a write in between then looks like a change later
+/// instead of going unnoticed.
+fn read_bytes(path: &Path) -> std::io::Result<(Vec<u8>, fs::Metadata)> {
+    let mut file = fs::File::open(path)?;
+    let meta = file.metadata()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok((bytes, meta))
+}
+
+fn to_diagram(
+    path: &Path,
+    bytes: Vec<u8>,
+    stamp: Stamp,
+    examples_dir: Option<&Path>,
+) -> Result<LoadedDiagram, String> {
+    let raw = String::from_utf8(bytes)
+        .map_err(|_| format!("failed to read {}: it is not UTF-8 text", path.display()))?;
+    let content = raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string();
+
+    let in_examples = examples_dir.is_some_and(|dir| is_path_inside_dir(path, dir));
+    let os_readonly = fs::metadata(path).is_ok_and(|m| m.permissions().readonly());
+
+    Ok(LoadedDiagram {
+        path: Some(path.to_string_lossy().into_owned()),
+        content,
+        read_only: in_examples || os_readonly,
+        example_id: None,
+        stamp: (!in_examples).then_some(stamp),
+    })
+}
+
+pub fn read(path: &Path, examples_dir: Option<&Path>) -> Result<LoadedDiagram, String> {
+    let (bytes, meta) =
+        read_bytes(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let stamp = Stamp::new(&meta, &bytes);
+    to_diagram(path, bytes, stamp, examples_dir)
+}
+
+/// Looks whether the file still holds the content of `seen` (`None`: the page knows none, so whatever is there is new).
+///
+/// With `trust_meta`, an unchanged modification time and size are enough. The page leaves it off for a few seconds after
+/// each change: where modification times are coarse, a second write of the same size right after the first shows in
+/// neither.
+pub fn check(
+    path: &Path,
+    seen: Option<&Stamp>,
+    trust_meta: bool,
+    examples_dir: Option<&Path>,
+) -> FileState {
+    if let Some(seen) = seen.filter(|_| trust_meta) {
+        if fs::metadata(path).is_ok_and(|meta| meta_key(&meta) == seen.meta) {
+            return FileState::Same {
+                stamp: seen.clone(),
+            };
+        }
+    }
+    match read_bytes(path) {
+        Ok((bytes, meta)) => {
+            let stamp = Stamp::new(&meta, &bytes);
+            if seen.is_some_and(|seen| seen.hash == stamp.hash) {
+                return FileState::Same { stamp };
+            }
+            match to_diagram(path, bytes, stamp, examples_dir) {
+                Ok(diagram) => FileState::Changed { diagram },
+                Err(error) => FileState::Unreadable { error },
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => FileState::Missing,
+        Err(e) => FileState::Unreadable {
+            error: format!("failed to read {}: {e}", path.display()),
+        },
+    }
+}
+
+/// Saves `content`, unless the file holds other content than `known` (the hash of a [`Stamp`]).
+///
+/// A file that is gone is written again. Without `known` the file is replaced whatever it holds: that is what choosing it
+/// in the Save As dialog means.
+pub fn save(path: &Path, content: &str, known: Option<&str>) -> Result<SaveOutcome, String> {
+    if let Some(known) = known {
+        match read_bytes(path) {
+            Ok((bytes, _)) if content_hash(&bytes) != known => return Ok(SaveOutcome::Conflict),
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                return Err(format!(
+                    "failed to read {} before saving: {e}",
+                    path.display()
+                ))
+            }
+            _ => {}
+        }
+    }
+    atomic_write(path, content).map(|stamp| SaveOutcome::Saved { stamp })
+}
+
+/// Writes `content` into a temporary file next to `path` and puts it in the place of `path`.
+pub fn atomic_write(path: &Path, content: &str) -> Result<Stamp, String> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("diagram.pjpdjson");
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(
+        ".{file_name}.pjpd.tmp.{}.{seq}",
+        std::process::id()
+    ));
+
+    let write_res = (|| -> std::io::Result<fs::Metadata> {
+        let mut f = fs::File::create(&tmp_path)?;
+        f.write_all(content.as_bytes())?;
+        let _ = f.sync_all();
+        drop(f);
+        // Taken before the file is in its place, so that it cannot be the metadata of somebody else's later write.
+        fs::metadata(&tmp_path)
+    })();
+
+    let meta = match write_res {
+        Ok(meta) => meta,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("failed to write temporary file: {e}"));
+        }
+    };
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("failed to replace {}: {e}", path.display()));
+    }
+
+    Ok(Stamp::new(&meta, content.as_bytes()))
+}
+
+pub fn ensure_writable_target(path: &Path, examples_dir: Option<&Path>) -> Result<(), String> {
+    if examples_dir.is_some_and(|dir| is_path_inside_dir(path, dir)) {
+        return Err(
+            "bundled example files are read-only; please use Save As to save a copy".to_string(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TempDir;
+    use serde_json::json;
+
+    fn changed(state: FileState) -> LoadedDiagram {
+        match state {
+            FileState::Changed { diagram } => diagram,
+            other => panic!("expected a change, got {other:?}"),
+        }
+    }
+
+    fn same(state: FileState) -> Stamp {
+        match state {
+            FileState::Same { stamp } => stamp,
+            other => panic!("expected no change, got {other:?}"),
+        }
+    }
+
+    fn saved(outcome: SaveOutcome) -> Stamp {
+        match outcome {
+            SaveOutcome::Saved { stamp } => stamp,
+            SaveOutcome::Conflict => panic!("expected a save, got a conflict"),
+        }
+    }
+
+    #[test]
+    fn atomic_write_and_examples_readonly_guard() {
+        let dir = TempDir::new("guard");
+        let examples_dir = dir.path().join("examples");
+        fs::create_dir_all(&examples_dir).unwrap();
+
+        let ex_file = examples_dir.join("webapp.pjpdjson");
+        fs::write(&ex_file, r#"{"id":"ex","nodes":[]}"#).unwrap();
+
+        // A file inside examples_dir is always read-only, and is not watched.
+        let loaded_ex = read(&ex_file, Some(&examples_dir)).unwrap();
+        assert!(loaded_ex.read_only);
+        assert_eq!(loaded_ex.stamp, None);
+        assert!(ensure_writable_target(&ex_file, Some(&examples_dir)).is_err());
+
+        // Reading and atomically saving a regular user file works and replaces content.
+        let user_file = dir.path().join("diagram.pjpdjson");
+        atomic_write(&user_file, "{\"id\":\"v1\"}\n").unwrap();
+        let loaded_user = read(&user_file, Some(&examples_dir)).unwrap();
+        assert!(!loaded_user.read_only);
+        assert!(loaded_user.stamp.is_some());
+        assert_eq!(loaded_user.content, "{\"id\":\"v1\"}\n");
+
+        atomic_write(&user_file, "{\"id\":\"v2\"}\n").unwrap();
+        let reloaded = read(&user_file, Some(&examples_dir)).unwrap();
+        assert_eq!(reloaded.content, "{\"id\":\"v2\"}\n");
+
+        // Nothing but the two files is left behind.
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_change_from_outside_is_found_once() {
+        let dir = TempDir::new("outside");
+        let file = dir.path().join("d.json");
+        fs::write(&file, "{\"id\":\"v1\"}").unwrap();
+        let v1 = read(&file, None).unwrap().stamp.unwrap();
+        for trust_meta in [true, false] {
+            assert_eq!(same(check(&file, Some(&v1), trust_meta, None)), v1);
+        }
+
+        fs::write(&file, "\u{feff}{\"id\":\"version 2\"}").unwrap();
+        let v2 = changed(check(&file, Some(&v1), true, None));
+        assert_eq!(v2.content, "{\"id\":\"version 2\"}");
+        assert_eq!(v2.path.as_deref(), file.to_str());
+        let v2 = v2.stamp.unwrap();
+        assert_ne!(v2.hash, v1.hash);
+        assert_eq!(same(check(&file, Some(&v2), true, None)), v2);
+
+        // Without a stamp there is nothing to compare with: the content comes back.
+        assert_eq!(changed(check(&file, None, true, None)).stamp, Some(v2));
+    }
+
+    #[test]
+    fn a_touched_file_is_the_same_with_a_new_stamp() {
+        let dir = TempDir::new("touched");
+        let file = dir.path().join("d.json");
+        fs::write(&file, "{}").unwrap();
+        let before = read(&file, None).unwrap().stamp.unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        let after = same(check(&file, Some(&before), true, None));
+        assert_eq!(after.hash, before.hash);
+        assert_ne!(after.meta, before.meta);
+    }
+
+    #[test]
+    fn a_write_that_metadata_does_not_show_is_found_without_trusting_it() {
+        let dir = TempDir::new("coarse");
+        let file = dir.path().join("d.json");
+        fs::write(&file, "{\"id\":\"a\"}").unwrap();
+        let first = read(&file, None).unwrap().stamp.unwrap();
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        fs::write(&file, "{\"id\":\"b\"}").unwrap();
+        let written = fs::File::options().write(true).open(&file).unwrap();
+        written.set_modified(modified).unwrap();
+        drop(written);
+
+        assert_eq!(same(check(&file, Some(&first), true, None)), first);
+        let second = changed(check(&file, Some(&first), false, None));
+        assert_eq!(second.content, "{\"id\":\"b\"}");
+    }
+
+    #[test]
+    fn a_save_of_this_window_is_no_change() {
+        let dir = TempDir::new("own_save");
+        let file = dir.path().join("d.json");
+        fs::write(&file, "{\"id\":\"v1\"}").unwrap();
+        let v1 = read(&file, None).unwrap().stamp.unwrap();
+        let mine = saved(save(&file, "{\"id\":\"mine\"}", Some(&v1.hash)).unwrap());
+        for trust_meta in [true, false] {
+            let now = same(check(&file, Some(&mine), trust_meta, None));
+            assert_eq!(now.hash, mine.hash);
+        }
+        // A page that still knows only v1 would see it as a change.
+        assert_eq!(
+            changed(check(&file, Some(&v1), true, None)).content,
+            "{\"id\":\"mine\"}"
+        );
+    }
+
+    #[test]
+    fn a_save_never_overwrites_content_the_page_does_not_know() {
+        let dir = TempDir::new("conflict");
+        let file = dir.path().join("d.json");
+        fs::write(&file, "{\"id\":\"v1\"}").unwrap();
+        let v1 = read(&file, None).unwrap().stamp.unwrap();
+        fs::write(&file, "{\"id\":\"theirs\"}").unwrap();
+
+        let outcome = save(&file, "{\"id\":\"mine\"}", Some(&v1.hash)).unwrap();
+        assert!(matches!(outcome, SaveOutcome::Conflict), "{outcome:?}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"theirs\"}");
+
+        // Once the page knows it (the viewer decided to overwrite it), the save goes through.
+        let theirs = changed(check(&file, Some(&v1), true, None)).stamp.unwrap();
+        saved(save(&file, "{\"id\":\"mine\"}", Some(&theirs.hash)).unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"mine\"}");
+
+        // Save As over an existing file, and a file that is gone.
+        saved(save(&file, "{\"id\":\"as\"}", None).unwrap());
+        fs::remove_file(&file).unwrap();
+        saved(save(&file, "{\"id\":\"again\"}", Some(&theirs.hash)).unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"again\"}");
+    }
+
+    #[test]
+    fn missing_and_half_written_files_are_told_apart() {
+        let dir = TempDir::new("half");
+        let file = dir.path().join("d.json");
+        assert!(matches!(check(&file, None, true, None), FileState::Missing));
+        assert!(matches!(
+            check(&dir.path().join("no/such/d.json"), None, true, None),
+            FileState::Missing
+        ));
+        // Cut in the middle of a character.
+        let text = "{\"title\":\"図\"}".as_bytes();
+        fs::write(&file, &text[..text.len() - 3]).unwrap();
+        match check(&file, None, true, None) {
+            FileState::Unreadable { error } => assert!(error.contains("not UTF-8"), "{error}"),
+            other => panic!("expected an unreadable file, got {other:?}"),
+        }
+    }
+
+    /// The shapes that the desktop bridge of `index.html` reads. `scripts/fake-tauri.js` answers in the same shapes, so
+    /// change both together.
+    #[test]
+    fn the_page_gets_these_shapes() {
+        let stamp = Stamp {
+            meta: "1-2".into(),
+            hash: "ab-2".into(),
+        };
+        let stamp_json = json!({"meta": "1-2", "hash": "ab-2"});
+        let diagram = LoadedDiagram {
+            path: Some("d.json".into()),
+            content: "{}".into(),
+            read_only: false,
+            example_id: None,
+            stamp: Some(stamp.clone()),
+        };
+        let diagram_json = json!({"path": "d.json", "content": "{}", "readOnly": false, "exampleId": null, "stamp": stamp_json});
+        assert_eq!(json_of(&diagram), diagram_json);
+        assert_eq!(
+            json_of(&FileState::Same {
+                stamp: stamp.clone()
+            }),
+            json!({"state": "same", "stamp": stamp_json})
+        );
+        assert_eq!(
+            json_of(&FileState::Changed { diagram }),
+            json!({"state": "changed", "diagram": diagram_json})
+        );
+        assert_eq!(json_of(&FileState::Missing), json!({"state": "missing"}));
+        assert_eq!(
+            json_of(&FileState::Unreadable { error: "e".into() }),
+            json!({"state": "unreadable", "error": "e"})
+        );
+        assert_eq!(
+            json_of(&SaveOutcome::Saved { stamp }),
+            json!({"state": "saved", "stamp": stamp_json})
+        );
+        assert_eq!(
+            json_of(&SaveOutcome::Conflict),
+            json!({"state": "conflict"})
+        );
+    }
+
+    fn json_of(value: &impl Serialize) -> serde_json::Value {
+        serde_json::to_value(value).unwrap()
+    }
+}

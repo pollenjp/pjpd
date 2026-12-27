@@ -286,6 +286,12 @@ svg#cv.panning{cursor:grabbing}
 #notice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border:1px solid var(--s-change);border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 #notice[hidden]{display:none}
 #notice span{flex:1 1 280px}
+/* Desktop app only: what happened to the open file outside the app (see "The file on disk" in the desktop bridge). */
+#diskBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border:1px solid var(--s-change);border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#diskBar[hidden]{display:none}
+#diskBar.loaded{border-color:var(--safe-line)}
+#diskBar .db-main{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:2px}
+#diskBar .db-why{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 #load-error{max-width:760px;margin:40px auto;padding:16px 20px;background:var(--panel);border:1px solid var(--s-remove);border-radius:10px;line-height:1.7}
 #load-error h1{font-size:15px;margin:0 0 8px;color:var(--s-remove)}
 #load-error ul{margin:0;padding-left:20px}
@@ -368,6 +374,7 @@ svg#cv.panning{cursor:grabbing}
 .lm-add input[type=text]{flex:1 1 140px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .lm-add input[type=color]{width:32px;height:30px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
 .ro-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
+.ro-badge[hidden]{display:none}
 </style>
 <script>(()=>{let t='';try{const q=(new URLSearchParams(location.search).get('theme')||'').toLowerCase();if(q==='light'||q==='dark'||q==='system')t=q}catch(e){}if(!t)try{const s=(localStorage.getItem('pjpd:theme')||localStorage.getItem('arch-diagram-editor:theme')||'').toLowerCase();if(s==='light'||s==='dark'||s==='system')t=s}catch(e){}if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}else document.documentElement.style.colorScheme='light dark'})()</script>
 </head>
@@ -594,6 +601,15 @@ const I18N={
     bSaveAs:'別名保存', bSaveAsTip:'新しいファイルへ保存 (Ctrl+Shift+S)',
     desktopReadOnly:'読取専用', desktopReadOnlyTip:'見本または読取専用ファイルです。保存 (Ctrl+S) は別名保存になります',
     desktopOpenFail:'ファイルを開けませんでした:\n', desktopSaveFail:'ファイルを保存できませんでした:\n',
+    diskLoaded:'外部の変更を読み込みました (Ctrl+Z で戻せます)。',
+    diskConflict:'このファイルは pJPD の外で書き換えられました。未保存の編集があるので、まだ読み込んでいません。',
+    diskConflictSave:'このファイルは pJPD の外で書き換えられています。保存すると、その変更を上書きします。',
+    diskUnreadable:'外で書き換えられたファイルを図として読めません。今の図を残し、読めるようになったら読み込みます。',
+    diskMissing:'ファイルが見つかりません (消えたか、名前が変わりました)。今の図を残しています。',
+    diskWaiting:n=>`「${n}」を図として読めません。読めるようになったら開きます。`,
+    diskMore:n=>` (ほか ${n} 件)`,
+    diskLoad:'外部の変更を読み込む (自分の編集は捨てる)', diskKeep:'自分の編集を残す', diskOverwrite:'自分の編集で上書き保存する',
+    diskDetails:'詳しく', diskClose:'閉じる',
     sampleTipDesktop:'同梱の見本図 (.pjpdjson) を読取専用で開く',
     bReset:'最初の図に戻す', bResetTip:'編集内容を破棄して元の図に戻す (Ctrl+Z で戻せます)',
     bLayer:'レイヤー', bLayerFiltered:'レイヤー (絞込中)', bLayerTip:'レイヤーバーの表示・管理',
@@ -869,6 +885,15 @@ const I18N={
     bSaveAs:'Save As', bSaveAsTip:'Save diagram to a new file (Ctrl+Shift+S)',
     desktopReadOnly:'Read-Only', desktopReadOnlyTip:'Bundled sample or read-only file. Pressing Ctrl+S opens Save As.',
     desktopOpenFail:'Could not open file:\n', desktopSaveFail:'Could not save file:\n',
+    diskLoaded:'Loaded the changes made outside pJPD (Ctrl+Z to undo).',
+    diskConflict:'This file was changed outside pJPD. You have unsaved edits, so it has not been loaded yet.',
+    diskConflictSave:'This file was changed outside pJPD. Saving would overwrite those changes.',
+    diskUnreadable:'The file was changed outside pJPD and cannot be read as a diagram. The current diagram stays, and the file is loaded once it can be read.',
+    diskMissing:'The file is gone (deleted or renamed). The current diagram stays.',
+    diskWaiting:n=>`"${n}" cannot be read as a diagram. It opens once it can be read.`,
+    diskMore:n=>` (and ${n} more)`,
+    diskLoad:'Load the outside changes (discard my edits)', diskKeep:'Keep my edits', diskOverwrite:'Overwrite with my edits',
+    diskDetails:'Details', diskClose:'Close',
     sampleTipDesktop:'Open a bundled read-only sample diagram (.pjpdjson)',
     bReset:'Reset', bResetTip:'Reset to initial diagram (Ctrl+Z to undo)',
     bLayer:'Layers', bLayerFiltered:'Layers (filtered)', bLayerTip:'Show/hide layer bar and manage layers',
@@ -1982,10 +2007,19 @@ const cv=document.getElementById('cv'), panel=document.getElementById('panel'), 
 const NS='http://www.w3.org/2000/svg';
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
 let desktopHooks=null;
+let docRev=0,docRevs=0; // which diagram S belongs to: every one opened or reloaded gets the next number
 function save(){try{localStorage.setItem(KEY,JSON.stringify({v:2,base:savedBase,saved:new Date().toISOString(),state:canonical()}))}catch(e){}pruneScriptPermissions();if(desktopHooks)desktopHooks.onSave()}
 function newId(p){const used=new Set([...S.nodes,...S.edges,...S.groups].map(o=>o.id));let id;do{id=p+(seq++)}while(used.has(id));return id}
 function push(){hist.push(JSON.stringify(canonical())); if(hist.length>200)hist.shift()}
-function undo(){if(!hist.length)return; S=JSON.parse(hist.pop()); if(!Array.isArray(S.layers))S.layers=[];
+// A step of the history is the state as JSON, or, for a reload of the file (desktop app), the state together with the diagram
+// it belongs to (its kinds, title, diff baseline, …), all of which the reload replaced.
+function docStep(){return {state:JSON.stringify(canonical()),DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,META,KEY,VIEW_KEY,BASE,savedBase,docRev}}
+function restoreDocStep(h){
+  ({DATA,KINDS,EDGE_KINDS,GROUP_KINDS,INITIAL,META,KEY,VIEW_KEY,BASE,savedBase,docRev}=h);
+  S=JSON.parse(h.state);kindsStyleEl.textContent=kindsCss(KINDS);
+  updateTitle();updateSampleSelect();updateIconPackUi();
+}
+function undo(){if(!hist.length)return; const h=hist.pop(); if(typeof h==='string')S=JSON.parse(h);else restoreDocStep(h); if(!Array.isArray(S.layers))S.layers=[];
   syncLayerView();
   if(sel&&sel.t==='m')setNodes(new Set([...multi].filter(nodeById))); else if(sel&&!find(sel))sel=null; renderAll()}
 let multi=new Set();
@@ -3961,6 +3995,9 @@ function exportData(opt={}){const C=canonical(),embed=!!opt.embedPackIcons,o={ed
   return r}
 
 // ---- Load Document (new diagram or replace current state) ----
+// opt.preserveView keeps the layer view, the step, the selection and the open description, and fits the diagram again.
+// opt.reload (the desktop app, when the open file changed) also keeps the zoom and position, the connect mode and the field
+// being edited, and goes on the history as one step instead of emptying it.
 function loadDocument(rawData,opt={}){
   const mode=opt.mode||'new';
   if(mode==='replace'){
@@ -3975,7 +4012,8 @@ function loadDocument(rawData,opt={}){
     renderAll();fit();
     return;
   }
-  const prevView=opt.preserveView?{
+  const reload=!!opt.reload, seenBefore=reload&&someInView(), step=reload?docStep():null, field=reload?panelField():null;
+  const prevView=opt.preserveView||reload?{
     lv:{all:layerView.all,active:new Set(layerView.active),showBase:layerView.showBase,hiddenMode:layerView.hiddenMode,barOpen:layerView.barOpen},
     sv:{...stepView},
     lg:legendView,
@@ -4001,7 +4039,10 @@ function loadDocument(rawData,opt={}){
   BASE=fingerprint(JSON.stringify(INITIAL));
   activeSample=opt.sampleId||null;
   activeSampleLang=opt.sampleId?sampleLangOf(opt.sampleLang||LANG):'';
-  hist=[];sel=null;multi=new Set();connectMode=false;connectSrc=null;
+  docRev=++docRevs;
+  if(reload){hist.push(step);if(hist.length>200)hist.shift()}
+  else{hist=[];connectMode=false;connectSrc=null}
+  sel=null;multi=new Set();
   layerView={all:true,active:new Set(),showBase:true,hiddenMode:'dim',barOpen:null};
   stepView={cur:0,mode:'cum',text:true};urlStep=null;detailPinned=false;legendView=null;
   if(opt.restoreSaved){
@@ -4027,15 +4068,40 @@ function loadDocument(rawData,opt={}){
       if(prevView.sel.t==='m')setNodes(multi);
       else if(find(prevView.sel))sel=prevView.sel;
     }
+    if(connectSrc&&!nodeById(connectSrc))connectSrc=null;
     pruneSelection();
     saveLayerView();
   }
   updateTitle();
   updateSampleSelect();
   updateIconPackUi();
+  if(reload){
+    const top=detailBody.scrollTop;
+    renderAll();
+    detailBody.scrollTop=top;
+    refocusPanelField(field);
+    if(seenBefore&&!someInView())fit(); // everything went elsewhere: better the whole diagram than an empty canvas
+    return;
+  }
   renderAll();
   fit();
   if(desktopHooks)desktopHooks.onNewDocument();
+}
+// Whether the visible part of the canvas shows any node or group.
+function someInView(){
+  const r=cv.getBoundingClientRect(),x1=view.x+r.width/view.k,y1=view.y+r.height/view.k,d=drawnOf(S,curLv());
+  return [...d.nodes,...d.groups].some(o=>o.x<x1&&o.x+o.w>view.x&&o.y<y1&&o.y+o.h>view.y);
+}
+// The field of the side panel that has the focus, and gives it back after the panel was drawn again: without it, what is typed
+// next would reach the editor's shortcuts.
+function panelField(){
+  const t=document.activeElement;if(!panel.contains(t)||!t.dataset.f)return null;
+  return {f:t.dataset.f,from:t.selectionStart,to:t.selectionEnd};
+}
+function refocusPanelField(field){
+  const t=field&&panel.querySelector(`[data-f="${field.f}"]`);if(!t)return;
+  t.focus({preventScroll:true});
+  try{t.setSelectionRange(field.from,field.to)}catch(e){} // a checkbox or a select has no text selection
 }
 function withLayers(st){if(!Array.isArray(st.layers))st.layers=[];return st}
 // Opens sample id as a new diagram in language lang (default LANG). The default sample (both EN and JA in this page) and
@@ -4300,7 +4366,8 @@ function patchRoutes(raw,C,P){
   if(moved)what.push(P?`pts of layer ${P}`:'pts');
   return what.length?{data:d,what}:null;
 }
-function prettyJson(o){return '{\n'+Object.entries(o).map(([k,v])=>'  '+JSON.stringify(k)+': '+
+// o as JSON with one line per item. A key whose value is undefined is left out, as JSON.stringify does.
+function prettyJson(o){return '{\n'+Object.entries(o).filter(([,v])=>v!==undefined).map(([k,v])=>'  '+JSON.stringify(k)+': '+
   (Array.isArray(v)&&v.length?'[\n'+v.map(e=>'    '+JSON.stringify(e)).join(',\n')+'\n  ]':JSON.stringify(v))).join(',\n')+'\n}\n'}
 const imgModal=document.getElementById('imgModal');let imgCur=null;
 function fileBase(){return (META.id||META.title||'diagram').replace(/[\\/:*?"<>|\s]+/g,'_')}
@@ -6200,8 +6267,9 @@ let hashLoad=openFromHash();
 const DESKTOP=(typeof window!=='undefined'&&window.__TAURI__&&window.__TAURI__.core)?window.__TAURI__:null;
 if(DESKTOP){
   const autoRouteIds=new Set(SAMPLES.filter(x=>x.autoRoute).map(x=>x.id));
+  // savedSnap: what the file holds, as snapNow() gives it (null: not known yet; '': nothing that the diagram could match).
   const desktopDoc={path:null,readOnly:true,dirty:false,exampleId:'webapp',savedSnap:null};
-  const snapNow=()=>JSON.stringify(canonical());
+  const snapOf=st=>docRev+'\n'+JSON.stringify(st), snapNow=()=>snapOf(canonical());
 
   const bOpen=document.createElement('button');bOpen.id='bOpen';bOpen.type='button';
   const bSave=document.createElement('button');bSave.id='bSave';bSave.type='button';
@@ -6236,8 +6304,135 @@ if(DESKTOP){
 
   function applyDesktopLang(){
     bOpen.textContent=T('bOpen');bOpen.title=T('bOpenTip');
+    renderDiskBar();
     syncDesktopTitle();
   }
+
+  // ---- The file on disk ----
+  // Something else (an agent, a text editor, another window) may write the open file. The app looks at it every WATCH_MS;
+  // what it finds is loaded at once while there are no unsaved edits, with what is on screen kept, and waits for the viewer's
+  // choice otherwise. A save hands over which content this window knows, so it never overwrites a change that nobody has seen.
+  const WATCH_MS=500;
+  const SETTLE_MS=3000; // how long after a change the modification time alone is not trusted (see disk.rs)
+  const PATIENCE_MS=3000; // how long a file may be unreadable (agents often write in place) before the window says so
+  // The file being watched (null: a sample, or a diagram without a file). known: the stamp of the content that this window shows,
+  // or that the viewer chose to overwrite (null while the file given at the start could not be opened yet); seen, seenAt: the
+  // stamp last found there and when it showed up; turn: counts what makes the answer to an earlier look void.
+  let watched=null;
+  // What the file holds instead of the known content: {res,raw,stamp} once it reads as a diagram, {missing,why,since} while it
+  // does not (since: when that began; with a stamp if at least it is text), or null. closed: the viewer closed the bar on it.
+  let outside=null;
+  let saving=false; // a save is under way (or its dialog open): the file is not looked at until it is over
+  let saveAsked=false; // a save ran into the outside change, so choosing one's own edits also saves them
+  function watchFile(path,stamp,opened=true){
+    watched=path&&stamp?{path,known:opened?stamp:null,seen:stamp,seenAt:performance.now(),turn:0}:null;
+    outside=null;saveAsked=false;showDiskBar('');
+  }
+  function knowStamp(stamp){watched.known=watched.seen=stamp;watched.seenAt=performance.now();watched.turn++}
+  // Order of keys aside, whether a and b are the same. (Looking at a layer's own positions can reorder keys.)
+  const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
+  const sameData=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
+  function unsavedEdits(){
+    if(!desktopDoc.dirty)return false;
+    const [a,b]=[snapNow(),desktopDoc.savedSnap].map(t=>{const i=t.indexOf('\n');return {rev:t.slice(0,i),st:t.slice(i+1)}});
+    return a.rev!==b.rev||!sameData(JSON.parse(a.st),JSON.parse(b.st));
+  }
+  // All that a diagram JSON d with the state st says, to tell a file that was only written in another form.
+  const docParts=(d,st)=>[withLayers(clone(st)),metaOf(d),d.kinds||null,d.edgeKinds||null,d.groupKinds||null];
+
+  // The bar over the canvas. '': none; loaded: the change was loaded (goes away by itself); conflict: unsaved edits and an
+  // outside change; unreadable, missing: nothing to load for now.
+  const diskBar=document.createElement('div');diskBar.id='diskBar';diskBar.hidden=true;diskBar.setAttribute('role','status');
+  const dbMain=document.createElement('div');dbMain.className='db-main';
+  const dbText=document.createElement('span'),dbWhy=document.createElement('span');dbWhy.className='db-why';dbMain.append(dbText,dbWhy);
+  const [dbLoad,dbKeep,dbDetails,dbClose]=['dbLoad','dbKeep','dbDetails','dbClose'].map(id=>{const b=document.createElement('button');b.type='button';b.id=id;return b});
+  diskBar.append(dbMain,dbLoad,dbKeep,dbDetails,dbClose);
+  document.getElementById('topBars').append(diskBar);
+  let diskBarKind='', diskBarOf=null, diskBarTimer=0; // diskBarOf: the outside content that the bar is about
+  function showDiskBar(kind){
+    clearTimeout(diskBarTimer);diskBarKind=kind;diskBarOf=outside;renderDiskBar();
+    if(kind==='loaded')diskBarTimer=setTimeout(()=>showDiskBar(''),5000);
+  }
+  function renderDiskBar(){
+    const k=diskBarKind,why=k==='unreadable'&&outside&&outside.why?outside.why.split('\n'):[];
+    diskBar.hidden=!k;if(!k)return;
+    diskBar.className=k;
+    dbText.textContent=k==='loaded'?T('diskLoaded'):k==='conflict'?T(saveAsked?'diskConflictSave':'diskConflict')
+      :!watched.known?T('diskWaiting',baseName(watched.path)):T(k==='missing'?'diskMissing':'diskUnreadable');
+    dbWhy.hidden=!why.length;dbWhy.textContent=why.length?why[0]+(why.length>1?T('diskMore',why.length-1):''):'';
+    dbLoad.hidden=k!=='conflict';dbLoad.textContent=T('diskLoad');
+    dbKeep.hidden=!(k==='conflict'||k==='unreadable'&&saveAsked);dbKeep.textContent=T(saveAsked?'diskOverwrite':'diskKeep');
+    dbDetails.hidden=!why.length;dbDetails.textContent=T('diskDetails');
+    dbClose.hidden=k==='conflict'&&!saveAsked;dbClose.textContent=T('diskClose');
+  }
+  dbLoad.onclick=()=>{if(!saving&&outside&&outside.raw)loadOutside()};
+  dbKeep.onclick=()=>{
+    const o=outside,save=saveAsked;if(saving||!o||!o.stamp)return;
+    outside=null;saveAsked=false;showDiskBar('');
+    if(!watched.known){watched=null;return} // the edits are on another diagram: that one stays, and the file is let go
+    knowStamp(o.stamp);
+    desktopDoc.savedSnap='';desktopDoc.dirty=true;syncDesktopTitle();
+    if(save)desktopSave();
+  };
+  dbDetails.onclick=()=>{if(outside&&outside.why)showError(T('desktopOpenFail')+outside.why)};
+  // Closing puts the question off: a conflict comes back with the next save or change, the rest with the next change.
+  dbClose.onclick=()=>{if(outside)outside.closed=true;saveAsked=false;showDiskBar('')};
+
+  // A press or drag and an open dialog hold on to the diagram as it is: what the file holds is loaded once they are over.
+  const diagramBusy=()=>!!drag||errDialog.open||[modal,imgModal,layerModal,iconModal].some(m=>m.style.display==='flex');
+  async function lookAtFile(){
+    const w=watched;if(!w||saving)return;
+    const turn=w.turn;let r;
+    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:performance.now()-w.seenAt>SETTLE_MS})}
+    catch(e){r={state:'unreadable',error:errList(e)}}
+    if(w!==watched||turn!==w.turn||saving)return; // meanwhile another file was opened or this one saved
+    if(r.state==='same')w.seen=r.stamp;
+    else if(r.state==='changed'){w.seen=r.diagram.stamp;w.seenAt=performance.now();takeOutside(r.diagram)}
+    // Without a stamp the next look hands over the content, also when it is the known one again.
+    else{w.seen=null;setUnreadable({missing:r.state==='missing',why:r.error||''})}
+    settleOutside();
+  }
+  function setUnreadable(o){
+    const was=outside&&!outside.raw?outside:null;
+    if(was&&was.missing===o.missing&&was.why===o.why)was.stamp=o.stamp;
+    else outside={...o,since:was?was.since:performance.now()};
+  }
+  function takeOutside(res){
+    const {known}=watched;
+    if(known&&res.stamp.hash===known.hash){outside=null;return}
+    try{
+      const raw=JSON.parse(res.content),st=sampleInitialState(raw,false);
+      if(known&&sameData(docParts(raw,st),docParts(DATA,INITIAL))){
+        // Only written in another form (by a formatter, say): nothing to load, and no edit is at stake.
+        watched.known=res.stamp;outside=null;
+        desktopDoc.savedSnap=snapOf(withLayers(clone(INITIAL)));desktopHooks.onSave();
+      }else outside={res,raw,stamp:res.stamp};
+    }catch(e){setUnreadable({missing:false,why:errList(e),stamp:res.stamp})}
+  }
+  function settleOutside(){
+    const o=outside,show=kind=>{if(!o.closed&&(diskBarKind!==kind||diskBarOf!==o))showDiskBar(kind)};
+    if(!o){if(diskBarKind&&diskBarKind!=='loaded')showDiskBar('');saveAsked=false;return}
+    if(!o.raw){if(saveAsked||performance.now()-o.since>=PATIENCE_MS)show(o.missing?'missing':'unreadable');return}
+    if(diagramBusy())return;
+    if(unsavedEdits())show('conflict');else loadOutside();
+  }
+  function loadOutside(){
+    const {res,raw,stamp}=outside;
+    if(!watched.known){openLoadedDiagram(res);return}
+    const snap=desktopDoc.savedSnap;
+    desktopDoc.savedSnap=null; // no "unsaved" mark while the diagram is being replaced
+    try{loadDocument(raw,{mode:'new',reload:true})}
+    catch(e){desktopDoc.savedSnap=snap;outside={missing:false,why:errList(e),stamp,since:performance.now()};return}
+    desktopDoc.readOnly=!!res.readOnly;
+    outside=null;saveAsked=false;knowStamp(stamp);
+    markSaved(snapNow());
+    showDiskBar('loaded');
+  }
+  function markSaved(snap){desktopDoc.savedSnap=snap;desktopDoc.dirty=snapNow()!==snap;syncDesktopTitle()}
+  (async()=>{for(;;){
+    await new Promise(r=>setTimeout(r,WATCH_MS));
+    try{await lookAtFile()}catch(e){console.error('pJPD: the open file could not be taken over',e)}
+  }})();
 
   function openLoadedDiagram(res,opt={}){
     const parsed=JSON.parse(String(res.content||'').replace(/^\uFEFF/,''));
@@ -6246,10 +6441,9 @@ if(DESKTOP){
     desktopDoc.path=res.path||null;
     desktopDoc.readOnly=!!res.readOnly;
     desktopDoc.exampleId=exId;
-    desktopDoc.savedSnap=snapNow();
-    desktopDoc.dirty=false;
+    watchFile(desktopDoc.path,res.stamp);
     updateSampleSelect();
-    syncDesktopTitle();
+    markSaved(snapNow());
   }
 
   async function desktopOpen(){
@@ -6259,38 +6453,61 @@ if(DESKTOP){
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   }
 
+  // The diagram as it goes into the file, and what this window knows once it is there. Edits made while the save runs stay
+  // unsaved ones.
+  function saveSet(){
+    const rev=docRev,snap=snapNow(),state=clone(canonical());
+    return {content:prettyJson(exportData()),done:()=>{
+      if(rev!==docRev)return; // another diagram was opened meanwhile
+      INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
+      markSaved(snap);
+    }};
+  }
+
+  // Both saves resolve true once the diagram is in the file.
   async function desktopSaveAs(){
+    if(saving)return false;
+    const set=saveSet(),rev=docRev;
+    const defaultName=desktopDoc.path&&!desktopDoc.readOnly?baseName(desktopDoc.path):(fileBase()+'.pjpdjson');
+    saving=true;
     try{
-      const content=prettyJson(exportData());
-      const defaultName=desktopDoc.path&&!desktopDoc.readOnly?baseName(desktopDoc.path):(fileBase()+'.pjpdjson');
-      const savedPath=await DESKTOP.core.invoke('save_file_dialog',{defaultName,content});
-      if(!savedPath)return;
-      desktopDoc.path=savedPath;
+      const at=await DESKTOP.core.invoke('save_file_dialog',{defaultName,content:set.content});
+      if(!at||rev!==docRev)return false;
+      desktopDoc.path=at.path;
       desktopDoc.readOnly=false;
       desktopDoc.exampleId=null;
       activeSample=null;activeSampleLang=null;
-      desktopDoc.savedSnap=snapNow();
-      desktopDoc.dirty=false;
-      INITIAL=clone(canonical());BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
+      watchFile(at.path,at.stamp);
       updateSampleSelect();
-      syncDesktopTitle();
-    }catch(e){showError(T('desktopSaveFail')+errList(e))}
+      set.done();
+      return true;
+    }catch(e){showError(T('desktopSaveFail')+errList(e));return false}
+    finally{saving=false}
   }
 
-  async function desktopSave(){
-    if(!desktopDoc.path||desktopDoc.readOnly){await desktopSaveAs();return}
-    try{
-      const content=prettyJson(exportData());
-      await DESKTOP.core.invoke('save_diagram_file',{path:desktopDoc.path,content});
-      desktopDoc.savedSnap=snapNow();
-      desktopDoc.dirty=false;
-      INITIAL=clone(canonical());BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;
-      syncDesktopTitle();
-    }catch(e){showError(T('desktopSaveFail')+errList(e))}
+  async function desktopSave(again=false){
+    if(!desktopDoc.path||desktopDoc.readOnly)return desktopSaveAs();
+    if(saving)return false;
+    const w=watched,set=saveSet();let r;
+    saving=true;
+    try{r=await DESKTOP.core.invoke('save_diagram_file',{path:desktopDoc.path,content:set.content,known:w?w.known.hash:null})}
+    catch(e){showError(T('desktopSaveFail')+errList(e));return false}
+    finally{saving=false;if(w)w.turn++}
+    if(w!==watched)return false;
+    if(r.state==='saved'){
+      if(w){knowStamp(r.stamp);outside=null;saveAsked=false;showDiskBar('')}
+      set.done();
+      return true;
+    }
+    // The file holds a change that this window has not taken in: look at it now, and let the viewer choose.
+    saveAsked=true;w.seen=null;outside=null;
+    await lookAtFile();
+    // Unless it was only written in another form, or changed back.
+    return !again&&!outside&&w===watched&&unsavedEdits()?desktopSave(true):false;
   }
 
   bOpen.onclick=desktopOpen;
-  bSave.onclick=desktopSave;
+  bSave.onclick=()=>desktopSave();
 
   document.addEventListener('keydown',ev=>{
     if(errDialog.open)return;
@@ -6306,7 +6523,8 @@ if(DESKTOP){
     onLang:applyDesktopLang,
     onNewDocument:()=>{
       desktopDoc.path=null;desktopDoc.readOnly=false;desktopDoc.exampleId=null;
-      desktopDoc.savedSnap=snapNow();desktopDoc.dirty=false;syncDesktopTitle();
+      watchFile(null);
+      markSaved(snapNow());
     },
     onSave:()=>{
       if(desktopDoc.savedSnap===null)return;
@@ -6365,8 +6583,15 @@ if(DESKTOP){
     }catch(e){}
     try{
       const initFile=await DESKTOP.core.invoke('get_initial_file');
-      if(initFile){openLoadedDiagram(initFile)}
-      else{desktopDoc.savedSnap=snapNow();syncDesktopTitle()}
+      if(!initFile){markSaved(snapNow());return}
+      try{openLoadedDiagram(initFile)}
+      catch(e){
+        // The file does not read as a diagram (yet): it opens as soon as it does, unless something else is opened first.
+        markSaved(snapNow());
+        watchFile(initFile.path,initFile.stamp,false);
+        if(watched)setUnreadable({missing:false,why:errList(e),stamp:initFile.stamp});
+        throw e;
+      }
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   })();
 }
