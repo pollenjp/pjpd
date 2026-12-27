@@ -90,6 +90,25 @@ func TestBuildStripsBOMAndCRLFAndEscapesAngles(t *testing.T) {
 	}
 }
 
+// The output takes the name of the diagram without its whole extension, whichever of the three it has.
+func TestDefaultOutPathDropsTheWholeExtension(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"dir/webapp.json", "dir/webapp.html"},
+		{"dir/webapp.pjpd.json", "dir/webapp.html"},
+		{"dir/webapp.pjpdjson", "dir/webapp.html"},
+		{"dir/webapp.ja.pjpd.json", "dir/webapp.ja.html"},
+		{"dir/WEBAPP.PJPD.JSON", "dir/WEBAPP.html"},
+		{"dir/WebApp.PjpdJson", "dir/WebApp.html"},
+		{"dir/my.pjpd.backup.json", "dir/my.pjpd.backup.html"},
+		{"dir.pjpd.json/webapp", "dir.pjpd.json/webapp.html"},
+		{"notes.txt", "notes.txt.html"},
+	} {
+		if got := DefaultOutPath(tc.in); got != tc.want {
+			t.Errorf("DefaultOutPath(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestBuildValidationAndErrors(t *testing.T) {
 	goodTpl := "<script>__PJPD_DIAGRAM_JSON__</script><script>__PJPD_SAMPLES_JSON__</script>"
 	root := setupSyntheticRepo(t, goodTpl, nil)

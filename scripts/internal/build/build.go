@@ -22,12 +22,23 @@ const (
 
 var sampleNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// DefaultOutPath derives <diagram>.html from <diagram>.json.
-func DefaultOutPath(jsonPath string) string {
-	if len(jsonPath) >= 5 && strings.EqualFold(jsonPath[len(jsonPath)-5:], ".json") {
-		return jsonPath[:len(jsonPath)-5] + ".html"
+// diagramExts are the extensions of a diagram JSON; ".pjpd.json" comes before ".json", which it also ends with.
+var diagramExts = []string{".pjpd.json", ".pjpdjson", ".json"}
+
+// TrimDiagramExt returns path without the whole extension of a diagram JSON (.pjpd.json, .pjpdjson or .json, in any
+// case), or path itself when it has none of them.
+func TrimDiagramExt(path string) string {
+	for _, ext := range diagramExts {
+		if n := len(path) - len(ext); n >= 0 && strings.EqualFold(path[n:], ext) {
+			return path[:n]
+		}
 	}
-	return jsonPath + ".html"
+	return path
+}
+
+// DefaultOutPath derives <diagram>.html from <diagram>.pjpd.json, <diagram>.pjpdjson or <diagram>.json.
+func DefaultOutPath(jsonPath string) string {
+	return TrimDiagramExt(jsonPath) + ".html"
 }
 
 func cleanText(raw []byte) string {
