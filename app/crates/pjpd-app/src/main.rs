@@ -24,25 +24,20 @@ struct AppState {
     examples_dir: Option<PathBuf>,
 }
 
-/// The file given at the start: the diagram in it, or why it cannot be read. The page needs the path in both cases, because
-/// it opens the file as soon as it can be read.
+/// The file given at the start, and what is there. The page needs the path in any case, because it opens the file as soon as
+/// it can be read.
 #[derive(Debug, Serialize)]
 struct InitialFile {
     path: String,
-    diagram: Option<LoadedDiagram>,
-    error: Option<String>,
+    #[serde(flatten)]
+    found: FileState,
 }
 
 impl InitialFile {
-    fn read(path: &Path, examples_dir: Option<&Path>) -> Self {
-        let (diagram, error) = match disk::read(path, examples_dir) {
-            Ok(diagram) => (Some(diagram), None),
-            Err(error) => (None, Some(error)),
-        };
+    fn look(path: &Path, examples_dir: Option<&Path>) -> Self {
         Self {
             path: path.to_string_lossy().into_owned(),
-            diagram,
-            error,
+            found: disk::check(path, None, false, examples_dir),
         }
     }
 }
@@ -53,7 +48,7 @@ async fn get_initial_file(state: State<'_, AppState>) -> Result<Option<InitialFi
         return Ok(None);
     };
     let examples_dir = state.examples_dir.clone();
-    off_main_thread(move || InitialFile::read(&path, examples_dir.as_deref()))
+    off_main_thread(move || InitialFile::look(&path, examples_dir.as_deref()))
         .await
         .map(Some)
 }
@@ -96,20 +91,20 @@ async fn check_diagram_file(
     .await
 }
 
-/// Saves the diagram, unless `path` holds other content than `known`, the hash of the stamp that the page has. Without
-/// `known`, the user has chosen the file in the Save As dialog.
+/// Saves the diagram, unless `path` holds other content than the page knows (`known`). Without `known`, the user has chosen
+/// the file in the Save As dialog.
 #[tauri::command]
 async fn save_diagram_file(
     path: String,
     content: String,
-    known: Option<String>,
+    known: Option<Stamp>,
     state: State<'_, AppState>,
 ) -> Result<SaveOutcome, String> {
     let examples_dir = state.examples_dir.clone();
     off_main_thread(move || {
         let target = Path::new(&path);
         ensure_writable_target(target, examples_dir.as_deref())?;
-        disk::save(target, &content, known.as_deref())
+        disk::save(target, &content, known.as_ref())
     })
     .await?
 }
@@ -336,16 +331,18 @@ mod tests {
     fn the_page_gets_the_path_of_the_first_file_even_when_it_cannot_be_read() {
         let dir = TempDir::new("initial");
         let file = dir.path().join("d.json");
-        let get = || serde_json::to_value(InitialFile::read(&file, None)).unwrap();
-
-        let missing = get();
-        assert_eq!(missing["path"], json!(file.to_str()));
-        assert_eq!(missing["diagram"], json!(null));
-        assert!(missing["error"].as_str().unwrap().contains("d.json"));
+        let get = || serde_json::to_value(InitialFile::look(&file, None)).unwrap();
+        assert_eq!(get(), json!({"path": file.to_str(), "state": "missing"}));
 
         fs::write(&file, "{}").unwrap();
         let there = get();
+        assert_eq!(there["path"], json!(file.to_str()));
+        assert_eq!(there["state"], json!("changed"));
         assert_eq!(there["diagram"]["content"], json!("{}"));
-        assert_eq!(there["error"], json!(null));
+
+        fs::write(&file, b"\xff").unwrap();
+        let unreadable = get();
+        assert_eq!(unreadable["state"], json!("unreadable"));
+        assert!(unreadable["error"].as_str().unwrap().contains("d.json"));
     }
 }

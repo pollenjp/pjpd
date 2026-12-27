@@ -8,7 +8,7 @@
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{ErrorKind, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
@@ -29,15 +29,25 @@ pub struct Stamp {
     meta: String,
     /// Hash and length of the bytes: the same for the same content, whatever the modification time says.
     hash: String,
+    /// Where the path led to, if it was a link (see [`save`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<String>,
 }
 
 impl Stamp {
-    fn new(meta: &fs::Metadata, bytes: &[u8]) -> Self {
+    fn new(meta: &fs::Metadata, bytes: &[u8], link: Option<&Path>) -> Self {
         Self {
             meta: meta_key(meta),
             hash: content_hash(bytes),
+            link: link.map(|link| link.to_string_lossy().into_owned()),
         }
     }
+}
+
+/// Where `path` leads to, if it is a link.
+fn link_target(path: &Path) -> Option<PathBuf> {
+    let is_link = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
+    is_link.then(|| fs::canonicalize(path).ok()).flatten()
 }
 
 fn meta_key(meta: &fs::Metadata) -> String {
@@ -131,7 +141,7 @@ fn to_diagram(
 pub fn read(path: &Path, examples_dir: Option<&Path>) -> Result<LoadedDiagram, String> {
     let (bytes, meta) =
         read_bytes(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-    let stamp = Stamp::new(&meta, &bytes);
+    let stamp = Stamp::new(&meta, &bytes, link_target(path).as_deref());
     to_diagram(path, bytes, stamp, examples_dir)
 }
 
@@ -155,7 +165,7 @@ pub fn check(
     }
     match read_bytes(path) {
         Ok((bytes, meta)) => {
-            let stamp = Stamp::new(&meta, &bytes);
+            let stamp = Stamp::new(&meta, &bytes, link_target(path).as_deref());
             if seen.is_some_and(|seen| seen.hash == stamp.hash) {
                 return FileState::Same { stamp };
             }
@@ -175,14 +185,17 @@ pub fn check(
     }
 }
 
-/// Saves `content`, unless the file holds other content than `known` (the hash of a [`Stamp`]).
+/// Saves `content`, unless the file holds other content than the page knows (`known`).
 ///
 /// A file that is gone is written again. Without `known` the file is replaced whatever it holds: that is what choosing it
-/// in the Save As dialog means. A link stays one: the file that it points to is saved.
-pub fn save(path: &Path, content: &str, known: Option<&str>) -> Result<SaveOutcome, String> {
+/// in the Save As dialog means. A link stays one, and the file behind it is saved, if the page knows that link from reading
+/// the file. A link that is new there could lead to any file, so it is replaced.
+pub fn save(path: &Path, content: &str, known: Option<&Stamp>) -> Result<SaveOutcome, String> {
     if let Some(known) = known {
         match read_bytes(path) {
-            Ok((bytes, _)) if content_hash(&bytes) != known => return Ok(SaveOutcome::Conflict),
+            Ok((bytes, _)) if content_hash(&bytes) != known.hash => {
+                return Ok(SaveOutcome::Conflict)
+            }
             Err(e) if e.kind() != ErrorKind::NotFound => {
                 return Err(format!(
                     "failed to read {} before saving: {e}",
@@ -192,14 +205,16 @@ pub fn save(path: &Path, content: &str, known: Option<&str>) -> Result<SaveOutco
             _ => {}
         }
     }
-    let linked = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
-    let target = linked.then(|| fs::canonicalize(path).ok()).flatten();
-    let stamp = atomic_write(target.as_deref().unwrap_or(path), content)?;
-    Ok(SaveOutcome::Saved { stamp })
+    let known_link = known.and_then(|known| known.link.as_deref());
+    let target = link_target(path).filter(|to| known_link == Some(&*to.to_string_lossy()));
+    let meta = atomic_write(target.as_deref().unwrap_or(path), content)?;
+    Ok(SaveOutcome::Saved {
+        stamp: Stamp::new(&meta, content.as_bytes(), target.as_deref()),
+    })
 }
 
-/// Writes `content` into a temporary file next to `path` and puts it in the place of `path`.
-fn atomic_write(path: &Path, content: &str) -> Result<Stamp, String> {
+/// Writes `content` into a temporary file next to `path` and puts it in the place of `path`. Returns its metadata.
+fn atomic_write(path: &Path, content: &str) -> Result<fs::Metadata, String> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
@@ -233,7 +248,7 @@ fn atomic_write(path: &Path, content: &str) -> Result<Stamp, String> {
         return Err(format!("failed to replace {}: {e}", path.display()));
     }
 
-    Ok(Stamp::new(&meta, content.as_bytes()))
+    Ok(meta)
 }
 
 pub fn ensure_writable_target(path: &Path, examples_dir: Option<&Path>) -> Result<(), String> {
@@ -366,7 +381,7 @@ mod tests {
         let file = dir.path().join("d.json");
         fs::write(&file, "{\"id\":\"v1\"}").unwrap();
         let v1 = read(&file, None).unwrap().stamp.unwrap();
-        let mine = saved(save(&file, "{\"id\":\"mine\"}", Some(&v1.hash)).unwrap());
+        let mine = saved(save(&file, "{\"id\":\"mine\"}", Some(&v1)).unwrap());
         for trust_meta in [true, false] {
             let now = same(check(&file, Some(&mine), trust_meta, None));
             assert_eq!(now.hash, mine.hash);
@@ -386,19 +401,19 @@ mod tests {
         let v1 = read(&file, None).unwrap().stamp.unwrap();
         fs::write(&file, "{\"id\":\"theirs\"}").unwrap();
 
-        let outcome = save(&file, "{\"id\":\"mine\"}", Some(&v1.hash)).unwrap();
+        let outcome = save(&file, "{\"id\":\"mine\"}", Some(&v1)).unwrap();
         assert!(matches!(outcome, SaveOutcome::Conflict), "{outcome:?}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"theirs\"}");
 
         // Once the page knows it (the viewer decided to overwrite it), the save goes through.
         let theirs = changed(check(&file, Some(&v1), true, None)).stamp.unwrap();
-        saved(save(&file, "{\"id\":\"mine\"}", Some(&theirs.hash)).unwrap());
+        saved(save(&file, "{\"id\":\"mine\"}", Some(&theirs)).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"mine\"}");
 
         // Save As over an existing file, and a file that is gone.
         saved(save(&file, "{\"id\":\"as\"}", None).unwrap());
         fs::remove_file(&file).unwrap();
-        saved(save(&file, "{\"id\":\"again\"}", Some(&theirs.hash)).unwrap());
+        saved(save(&file, "{\"id\":\"again\"}", Some(&theirs)).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"again\"}");
     }
 
@@ -426,7 +441,7 @@ mod tests {
         };
         assert_eq!(same(check(&file, Some(&stamp), true, None)), stamp);
         // The user can decide to overwrite it.
-        saved(save(&file, "{}", Some(&stamp.hash)).unwrap());
+        saved(save(&file, "{}", Some(&stamp)).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
         // A folder can be opened by nobody, so there is nothing to stamp.
         assert!(matches!(
@@ -451,26 +466,70 @@ mod tests {
         }
     }
 
+    /// Makes `link` lead to `to`. False where that is not possible: Windows lets only administrators and machines in
+    /// developer mode make links.
+    fn make_link(to: &Path, link: &Path) -> bool {
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(to, link);
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(to, link);
+        made.inspect_err(|e| eprintln!("skipped: cannot make a link ({e})"))
+            .is_ok()
+    }
+
+    fn is_link(path: &Path) -> bool {
+        fs::symlink_metadata(path).unwrap().is_symlink()
+    }
+
     #[test]
     fn saving_through_a_link_keeps_the_link() {
         let dir = TempDir::new("link");
         let real = dir.path().join("real.json");
         let link = dir.path().join("link.json");
         fs::write(&real, "{\"id\":\"v1\"}").unwrap();
-        #[cfg(windows)]
-        let linked = std::os::windows::fs::symlink_file(&real, &link);
-        #[cfg(not(windows))]
-        let linked = std::os::unix::fs::symlink(&real, &link);
-        if let Err(e) = linked {
-            // Windows lets only administrators and machines in developer mode make them.
-            eprintln!("skipped: cannot make a link ({e})");
+        if !make_link(&real, &link) {
             return;
         }
-        let known = read(&link, None).unwrap().stamp.unwrap();
-        let mine = saved(save(&link, "{\"id\":\"mine\"}", Some(&known.hash)).unwrap());
-        assert_eq!(fs::read_to_string(&real).unwrap(), "{\"id\":\"mine\"}");
-        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
-        assert_eq!(same(check(&link, Some(&mine), false, None)).hash, mine.hash);
+        let mut known = read(&link, None).unwrap().stamp.unwrap();
+        for content in ["{\"id\":\"v2\"}", "{\"id\":\"v3\"}"] {
+            known = saved(save(&link, content, Some(&known)).unwrap());
+            assert_eq!(fs::read_to_string(&real).unwrap(), content);
+            assert!(is_link(&link));
+            assert_eq!(same(check(&link, Some(&known), false, None)), known);
+        }
+    }
+
+    #[test]
+    fn a_link_that_the_page_does_not_know_is_replaced_and_not_followed() {
+        let dir = TempDir::new("new_link");
+        let file = dir.path().join("d.json");
+        let other = dir.path().join("other.txt");
+        fs::write(&file, "{\"id\":\"v1\"}").unwrap();
+        fs::write(&other, "something else").unwrap();
+        let known = read(&file, None).unwrap().stamp.unwrap();
+        let swap = || {
+            fs::remove_file(&file).unwrap();
+            make_link(&other, &file)
+        };
+        if !swap() {
+            return;
+        }
+        let there = changed(check(&file, Some(&known), true, None))
+            .stamp
+            .unwrap();
+        // The user chooses to overwrite what is there now, or the file in the Save As dialog.
+        let overwrite = Stamp {
+            link: known.link,
+            ..there
+        };
+        for known in [Some(&overwrite), None] {
+            let stamp = saved(save(&file, "{\"id\":\"mine\"}", known).unwrap());
+            assert_eq!(stamp.link, None);
+            assert!(!is_link(&file));
+            assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"mine\"}");
+            assert_eq!(fs::read_to_string(&other).unwrap(), "something else");
+            assert!(swap());
+        }
     }
 
     /// The shapes that the desktop bridge of `index.html` reads. `scripts/fake-tauri.js` answers in the same shapes, so
@@ -480,8 +539,23 @@ mod tests {
         let stamp = Stamp {
             meta: "1-2".into(),
             hash: "ab-2".into(),
+            link: None,
         };
         let stamp_json = json!({"meta": "1-2", "hash": "ab-2"});
+        let linked = Stamp {
+            link: Some("real.json".into()),
+            ..stamp.clone()
+        };
+        assert_eq!(
+            json_of(&linked),
+            json!({"meta": "1-2", "hash": "ab-2", "link": "real.json"})
+        );
+        for known in [&stamp, &linked] {
+            assert_eq!(
+                &serde_json::from_value::<Stamp>(json_of(known)).unwrap(),
+                known
+            );
+        }
         let diagram = LoadedDiagram {
             path: Some("d.json".into()),
             content: "{}".into(),

@@ -3,13 +3,13 @@
 // it as window.__desk. The answers have the shapes that the Rust tests the_page_gets_… (disk.rs, main.rs) pin down: change
 // both together.
 (() => {
-  const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked (why it cannot be read), binary (not UTF-8) }
+  const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked (why it cannot be read), binary (not UTF-8), link (where it leads to) }
   const listeners = new Map();
   const copy = v => v === undefined ? null : JSON.parse(JSON.stringify(v)); // what crosses the bridge is JSON
   let clock = 0;
 
   const hashOf = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 ^ text.charCodeAt(i)) >>> 0; return h.toString(16) + '-' + text.length; };
-  const stampOf = f => ({ meta: `${f.mtime}-${f.text.length}`, hash: hashOf(f.text) });
+  const stampOf = f => ({ meta: `${f.mtime}-${f.text.length}`, hash: hashOf(f.text), ...(f.link ? { link: f.link } : {}) });
   const diagramOf = (path, f) => ({
     path, content: f.text.replace(/^\ufeff/, ''), readOnly: !!(f.readOnly || f.bundled), exampleId: null, stamp: f.bundled ? null : stampOf(f),
   });
@@ -27,6 +27,7 @@
     initial: null, // the path given at the start
     chosen: null, // what the file dialogs return (null: cancelled), or a promise of it
     delay: 0, // ms before a command answers
+    slow: {}, // the same for single commands
     write(path, text, more = {}) { files.set(path, { ...files.get(path), text, mtime: ++clock, ...more }); },
     text: path => files.has(path) ? files.get(path).text : null,
     start(path, data, more) { desk.write(path, JSON.stringify(data), more); desk.initial = path; },
@@ -37,7 +38,7 @@
   desk.commands = {
     get_initial_file() {
       if (desk.initial === null) return null;
-      try { return { path: desk.initial, diagram: read(desk.initial), error: null }; } catch (e) { return { path: desk.initial, diagram: null, error: e }; }
+      return { path: desk.initial, ...desk.commands.check_diagram_file({ path: desk.initial, seen: null, trustMeta: false }) };
     },
     read_diagram_file: ({ path }) => read(path),
     check_diagram_file({ path, seen, trustMeta }) {
@@ -54,7 +55,7 @@
       const f = files.get(path);
       if (f && f.bundled) throw 'bundled example files are read-only; please use Save As to save a copy';
       if (f && f.locked) throw `failed to read ${path} before saving: ${f.locked}`;
-      if (f && known != null && known !== hashOf(f.text)) return { state: 'conflict' };
+      if (f && known && known.hash !== hashOf(f.text)) return { state: 'conflict' };
       desk.write(path, content, { binary: false });
       return { state: 'saved', stamp: stampOf(files.get(path)) };
     },
@@ -76,7 +77,7 @@
         return new Promise((resolve, reject) => setTimeout(() => {
           if (!Object.hasOwn(desk.commands, cmd)) { reject(`Command ${cmd} not found`); return; }
           try { Promise.resolve(desk.commands[cmd](copy(args))).then(v => resolve(copy(v)), reject); } catch (e) { reject(e); }
-        }, desk.delay));
+        }, desk.slow[cmd] || desk.delay));
       },
     },
     event: {

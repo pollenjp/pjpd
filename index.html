@@ -610,7 +610,8 @@ const I18N={
     diskConflictSave:'このファイルは pJPD の外で書き換えられています。保存すると、その変更を上書きします。',
     diskUnreadable:'外で書き換えられたファイルを図として読めません。今の図を残し、読めるようになったら読み込みます。',
     diskMissing:'ファイルが見つかりません (消えたか、名前が変わりました)。今の図を残しています。',
-    diskWaiting:n=>`「${n}」を図として読めません。読めるようになったら開きます。`,
+    diskWaiting:(n,missing)=>missing?`「${n}」がまだありません。出来たら開きます。`:`「${n}」を図として読めません。読めるようになったら開きます。`,
+    diskReady:n=>`「${n}」を開けます。未保存の編集があるので、まだ開いていません。`, diskOpen:'ファイルを開く (自分の編集は捨てる)',
     diskMore:n=>` (ほか ${n} 件)`,
     diskLoad:'外部の変更を読み込む (自分の編集は捨てる)', diskKeep:'自分の編集を残す', diskOverwrite:'自分の編集で上書き保存する',
     diskDetails:'詳しく', diskClose:'閉じる',
@@ -902,7 +903,8 @@ const I18N={
     diskConflictSave:'This file was changed outside pJPD. Saving would overwrite those changes.',
     diskUnreadable:'The file was changed outside pJPD and cannot be read as a diagram. The current diagram stays, and the file is loaded once it can be read.',
     diskMissing:'The file is gone (deleted or renamed). The current diagram stays.',
-    diskWaiting:n=>`"${n}" cannot be read as a diagram. It opens once it can be read.`,
+    diskWaiting:(n,missing)=>missing?`"${n}" is not there yet. It opens once it is.`:`"${n}" cannot be read as a diagram. It opens once it can be read.`,
+    diskReady:n=>`"${n}" can be opened. You have unsaved edits, so it has not been opened yet.`, diskOpen:'Open the file (discard my edits)',
     diskMore:n=>` (and ${n} more)`,
     diskLoad:'Load the outside changes (discard my edits)', diskKeep:'Keep my edits', diskOverwrite:'Overwrite with my edits',
     diskDetails:'Details', diskClose:'Close',
@@ -1576,8 +1578,15 @@ function normSteps(raw,nIds,eIds,errs){
 // kinds: the node kinds (makeKinds); opt.edgeKinds: the edge kinds (makeEdgeKinds; default EDGE_KINDS, those of the diagram
 // on screen); opt.errs: errors found before (in the definitions of the kinds), listed first.
 const keyList=o=>{const k=Object.keys(o);return k.slice(0,40).map(x=>x.slice(0,60)).join(', ')+(k.length>40?', …':'')};
+// A list for the errors of a diagram JSON. A broken file can have one for every item, or an id as long as a book: after the
+// hundredth, reading ends, and each is cut.
+function errorList(errs=[]){
+  errs=[...errs];
+  errs.push=e=>{errs[errs.length]=e.length>1000?e.slice(0,1000)+'…':e;if(errs.length>=100){errs[100]='…';throw errs}return errs.length};
+  return errs;
+}
 function normalize(d,kinds,opt={}){
-  const ek=opt.edgeKinds||EDGE_KINDS, gk=opt.groupKinds||GROUP_KINDS, errs=opt.errs?[...opt.errs]:[];
+  const ek=opt.edgeKinds||EDGE_KINDS, gk=opt.groupKinds||GROUP_KINDS, errs=errorList(opt.errs);
   if(!d||typeof d!=='object'||Array.isArray(d))throw [T('errObj')];
   if(!Array.isArray(d.nodes))throw [T('errNoNodes')];
   if(d.layers!=null&&!Array.isArray(d.layers))errs.push(T('errLayersArr'));
@@ -2033,7 +2042,7 @@ function metaOf(d){return {id:d.id==null?'':String(d.id),title:d.title==null?'':
 
 try{
   DATA=readData();
-  const errs=[];
+  const errs=errorList();
   KINDS=makeKinds(DATA.kinds,errs);
   EDGE_KINDS=makeEdgeKinds(DATA.edgeKinds,errs);
   GROUP_KINDS=makeGroupKinds(DATA.groupKinds,errs);
@@ -2049,7 +2058,7 @@ VIEW_KEY=KEY+':view';
 BASE=fingerprint(JSON.stringify(INITIAL));
 savedBase=BASE;
 function sampleInitialState(raw,autoRouteOn){
-  const errs=[],ks=makeKinds(raw.kinds,errs),ek=makeEdgeKinds(raw.edgeKinds,errs),gk=makeGroupKinds(raw.groupKinds,errs);
+  const errs=errorList(),ks=makeKinds(raw.kinds,errs),ek=makeEdgeKinds(raw.edgeKinds,errs),gk=makeGroupKinds(raw.groupKinds,errs);
   const prev=[EDGE_KINDS,GROUP_KINDS];EDGE_KINDS=ek;GROUP_KINDS=gk;
   try{const st=normalize(clone(raw),ks,{edgeKinds:ek,groupKinds:gk,errs});if(autoRouteOn)autoRouteEdges(st);return st}
   finally{[EDGE_KINDS,GROUP_KINDS]=prev}
@@ -4381,7 +4390,7 @@ function loadDocument(rawData,opt={}){
     sel:sel?clone(sel):null,
     multi:new Set(multi)
   }:null;
-  const errs=[],newKinds=makeKinds(rawData.kinds,errs),newEdgeKinds=makeEdgeKinds(rawData.edgeKinds,errs),newGroupKinds=makeGroupKinds(rawData.groupKinds,errs);
+  const errs=errorList(),newKinds=makeKinds(rawData.kinds,errs),newEdgeKinds=makeEdgeKinds(rawData.edgeKinds,errs),newGroupKinds=makeGroupKinds(rawData.groupKinds,errs);
   // The layouts read the group kinds (an icon widens a group's title) and auto-routing the edge kinds (marks at the start of a
   // line), so they take over first; on failure the old stay.
   const prevKinds=[EDGE_KINDS,GROUP_KINDS];EDGE_KINDS=newEdgeKinds;GROUP_KINDS=newGroupKinds;
@@ -6814,14 +6823,14 @@ if(DESKTOP){
   // The file being watched (null: a sample, or a diagram without a file). known: the stamp of the content that this window shows,
   // or that the viewer chose to overwrite (null while the file given at the start could not be opened yet); seen, seenAt, rechecks:
   // the stamp last found there, when it showed up and the times of RECHECK_MS that are left; turn: counts what makes the answer
-  // to an earlier look void; saves: how many saves are under way (the file is not looked at then); lastSave: the last one.
+  // to an earlier look void; writing: how many saves are writing (the file is not looked at then).
   let watched=null;
   // What the file holds instead of the known content: {res,raw,stamp} once it reads as a diagram, {missing,why,since} while it
   // does not (since: when that began; with a stamp if at least it is text), or null. closed: the viewer closed the bar on it.
   let outside=null;
   let saveAsked=false; // a save ran into the outside change, so choosing one's own edits also saves them
   function watchFile(path,stamp,opened=true){
-    watched=path&&(stamp||!opened)?{path,known:opened?stamp:null,turn:0,saves:0,lastSave:null}:null;
+    watched=path&&(stamp||!opened)?{path,known:opened?stamp:null,turn:0,writing:0}:null;
     if(watched)sawStamp(stamp||null);
     outside=null;saveAsked=false;showDiskBar('');
   }
@@ -6862,20 +6871,22 @@ if(DESKTOP){
     const k=diskBarKind,why=k==='unreadable'&&outside&&outside.why?outside.why.split('\n'):[];
     diskBar.hidden=!k;if(!k)return;
     diskBar.className=k;
-    dbText.textContent=k==='loaded'?T('diskLoaded'):k==='conflict'?T(saveAsked?'diskConflictSave':'diskConflict')
-      :!watched.known?T('diskWaiting',baseName(watched.path)):T(k==='missing'?'diskMissing':'diskUnreadable');
+    const first=k!=='loaded'&&!watched.known&&baseName(watched.path); // the file given at the start, which is not open yet
+    dbText.textContent=k==='loaded'?T('diskLoaded'):first?k==='conflict'?T('diskReady',first):T('diskWaiting',first,k==='missing')
+      :T(k==='conflict'?saveAsked?'diskConflictSave':'diskConflict':k==='missing'?'diskMissing':'diskUnreadable');
     dbWhy.hidden=!why.length;dbWhy.textContent=why.length?why[0]+(why.length>1?T('diskMore',why.length-1):''):'';
-    dbLoad.hidden=k!=='conflict';dbLoad.textContent=T('diskLoad');
+    dbLoad.hidden=k!=='conflict';dbLoad.textContent=T(first?'diskOpen':'diskLoad');
     dbKeep.hidden=!(k==='conflict'||k==='unreadable'&&saveAsked);dbKeep.textContent=T(saveAsked?'diskOverwrite':'diskKeep');
     dbDetails.hidden=!why.length;dbDetails.textContent=T('diskDetails');
     dbClose.hidden=k==='conflict'&&!saveAsked;dbClose.textContent=T('diskClose');
   }
-  dbLoad.onclick=()=>{if(!drag&&outside&&outside.raw&&!watched.saves)loadOutside()};
+  dbLoad.onclick=()=>{if(!drag&&outside&&outside.raw&&!watched.writing)loadOutside()};
   dbKeep.onclick=()=>{
-    const o=outside,save=saveAsked;if(!o||!o.stamp||watched.saves)return;
+    const o=outside,save=saveAsked;if(!o||watched.writing||watched.known&&!o.stamp)return;
     outside=null;saveAsked=false;showDiskBar('');
     if(!watched.known){watched=null;return} // the edits are on another diagram: that one stays, and the file is let go
-    knowStamp(o.stamp);
+    // What the file holds may be overwritten, but not what is behind a link that has taken the place of the file (see save in disk.rs).
+    knowStamp({...o.stamp,link:watched.known.link});
     desktopDoc.savedSnap='';desktopDoc.dirty=true;syncDesktopTitle();
     if(save)desktopSave();
   };
@@ -6886,16 +6897,19 @@ if(DESKTOP){
   // A press or drag and an open dialog hold on to the diagram as it is: what the file holds is loaded once they are over.
   const diagramBusy=()=>!!drag||errDialog.open||[modal,imgModal,layerModal,iconModal].some(m=>m.style.display==='flex');
   async function lookAtFile(){
-    const w=watched;if(!w||w.saves)return;
-    const turn=w.turn,recheck=performance.now()-w.seenAt>=w.rechecks[0];let r;
-    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!recheck})}
+    const w=watched;if(!w||w.writing)return;
+    const turn=w.turn,age=performance.now()-w.seenAt,due=w.rechecks.filter(ms=>age>=ms).length;let r;
+    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!due})}
     catch(e){r={state:'unreadable',error:errList(e)}}
-    if(w!==watched||turn!==w.turn||w.saves)return; // meanwhile another file was opened or this one saved
-    if(r.state==='same'){w.seen=r.stamp;if(recheck)w.rechecks.shift()}
-    else if(r.state==='changed'){sawStamp(r.diagram.stamp);takeOutside(r.diagram)}
+    if(w!==watched||turn!==w.turn||w.writing)return; // meanwhile another file was opened or this one saved
+    if(r.state==='same'){w.seen=r.stamp;w.rechecks.splice(0,due)}else takeAnswer(r);
+    settleOutside();
+  }
+  // Takes in what the app found in the place of the known content (see FileState in disk.rs).
+  function takeAnswer(r){
+    if(r.state==='changed'){sawStamp(r.diagram.stamp);takeOutside(r.diagram)}
     // Without a stamp the next look hands over the content, also when it is the known one again.
     else{sawStamp(r.stamp||null);setUnreadable({missing:r.state==='missing',why:r.error||'',stamp:r.stamp||null})}
-    settleOutside();
   }
   function setUnreadable(o){
     const was=outside&&!outside.raw?outside:null;
@@ -6917,8 +6931,9 @@ if(DESKTOP){
   function settleOutside(){
     const o=outside,show=kind=>{if(!o.closed&&(diskBarKind!==kind||diskBarOf!==o))showDiskBar(kind)};
     if(!o){if(diskBarKind&&diskBarKind!=='loaded')showDiskBar('');saveAsked=false;return}
-    // At once when a bar is up already: its question has become void.
-    if(!o.raw){if(saveAsked||diskBarKind==='conflict'||performance.now()-o.since>=PATIENCE_MS)show(o.missing?'missing':'unreadable');return}
+    // At once when a bar is up already: its question has become void. And while the file given at the start is not open: the
+    // sample on screen would be taken for it.
+    if(!o.raw){if(saveAsked||diskBarKind==='conflict'||!watched.known||performance.now()-o.since>=PATIENCE_MS)show(o.missing?'missing':'unreadable');return}
     if(diagramBusy())return;
     if(unsavedEdits())show('conflict');else loadOutside();
   }
@@ -6934,7 +6949,8 @@ if(DESKTOP){
     markSaved(snapNow());
     showDiskBar('loaded');
   }
-  function markSaved(snap){desktopDoc.savedSnap=snap;desktopDoc.dirty=snapNow()!==snap;syncDesktopTitle()}
+  let markTimer=0;
+  function markSaved(snap){desktopDoc.savedSnap=snap;desktopDoc.dirty=!sameSnap(snapNow(),snap);syncDesktopTitle()}
   (async()=>{for(;;){
     await new Promise(r=>setTimeout(r,WATCH_MS));
     try{await lookAtFile()}catch(e){console.error('pJPD: the open file could not be taken over',e)}
@@ -6959,12 +6975,12 @@ if(DESKTOP){
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   }
 
-  // Writes the diagram on screen into path. known: the hash that the file has to have still (null: it is replaced whatever it
-  // holds). The answer has a function, done, for when the window goes on with that file: it makes what was written the saved
-  // state. Edits made while the save ran stay unsaved ones.
+  // Writes the diagram on screen into path. known: the stamp of the content that the file has to have still (null: it is replaced
+  // whatever it holds). The answer has a function, done, for when the window goes on with that file: it makes what was written
+  // the saved state. Edits made while the save ran stay unsaved ones.
   async function writeDiagram(path,known){
     const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical()),content=prettyJson(exportData());
-    if(w)w.saves++;
+    if(w)w.writing++;
     try{
       const r=await DESKTOP.core.invoke('save_diagram_file',{path,content,known});
       return {...r,done(){
@@ -6972,52 +6988,69 @@ if(DESKTOP){
         INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE;written.set(INITIAL,JSON.parse(content));
         markSaved(snap);
       }};
-    }finally{if(w){w.saves--;w.turn++}}
+    }finally{if(w){w.writing--;w.turn++}}
   }
 
-  // Both saves resolve true once the diagram is in the file.
+  // Both saves resolve true once the diagram is in the file. Saves to one file go one after the other, with all that follows from
+  // each, and Ctrl+S also waits for a Save As, because it goes to the file chosen there. But a Save As does not wait for a save to
+  // another file: that one may hang on a share that is gone, and the user wants to get the work out of there.
+  const saves=new Set(); // the ones under way: path, as (a Save As), end (a promise)
+  const failed=e=>{showError(T('desktopSaveFail')+errList(e));return false};
+  function runSave(path,as,save){
+    const s={path,as};saves.add(s);
+    return s.end=save().catch(failed).finally(()=>{saves.delete(s)});
+  }
+  const saveAhead=()=>[...saves].find(s=>s.as||s.path===desktopDoc.path); // the one that Ctrl+S waits for, if any
+
   let choosing=false; // the Save As dialog is open
   async function desktopSaveAs(){
     if(choosing)return false;
     const diagram=opened,defaultName=desktopDoc.path&&!desktopDoc.readOnly?baseName(desktopDoc.path):(fileBase()+'.pjpdjson');
     choosing=true;
-    try{
-      const path=await DESKTOP.core.invoke('save_file_dialog',{defaultName}).finally(()=>{choosing=false});
-      // Editing and reloading go on while the dialog is open: what is on screen now is what gets saved.
-      if(!path||diagram!==opened)return false;
-      const r=await writeDiagram(path,null);
-      if(diagram!==opened)return false;
+    const path=await DESKTOP.core.invoke('save_file_dialog',{defaultName}).catch(failed);
+    choosing=false;
+    let s;while(s=[...saves].find(s=>s.path===path))await s.end;
+    // Editing, reloading and saving go on while the dialog is open: what is on screen now is what gets saved.
+    if(!path||diagram!==opened)return false;
+    return runSave(path,true,async()=>{
+      const w=watched,r=await writeDiagram(path,null);
+      if(diagram!==opened||w!==watched)return false; // something else was opened, or saved to yet another place, meanwhile
       desktopDoc.path=path;
       desktopDoc.readOnly=false;
       desktopDoc.exampleId=null;
       activeSample=null;activeSampleLang=null;
       watchFile(path,r.stamp);
       updateSampleSelect();
+      syncDesktopTitle();
       r.done();
       return true;
-    }catch(e){showError(T('desktopSaveFail')+errList(e));return false}
+    });
   }
 
-  async function desktopSave(again=false){
+  async function desktopSave(){
+    const diagram=opened;let s,waited=false;
+    while(s=saveAhead()){waited=true;await s.end}
+    if(diagram!==opened)return false; // it is no longer on screen
+    if(waited&&!unsavedEdits())return true;
+    if(waited&&saveAsked)return false; // the save before this one has asked, and the answer decides
     if(!desktopDoc.path||desktopDoc.readOnly)return desktopSaveAs();
-    const w=watched;let r;
-    // One save after the other, so that the later one takes along what was edited during the earlier one.
-    if(w.saves){await w.lastSave;return unsavedEdits()?desktopSave():true}
-    try{
-      const save=writeDiagram(w.path,w.known.hash);w.lastSave=save.catch(()=>{});
-      r=await save;
-    }catch(e){showError(T('desktopSaveFail')+errList(e));return false}
-    if(w!==watched)return false;
-    if(r.state==='saved'){
-      knowStamp(r.stamp);outside=null;saveAsked=false;showDiskBar('');
-      r.done();
-      return true;
-    }
-    // The file holds a change that this window has not taken in: look at it now, and let the viewer choose.
-    saveAsked=true;w.seen=null;outside=null;
-    await lookAtFile();
-    // Unless it was only written in another form, or changed back.
-    return !again&&!outside&&w===watched&&unsavedEdits()?desktopSave(true):false;
+    const w=watched;
+    return runSave(w.path,false,async()=>{
+      for(let again=false;;again=true){
+        const r=await writeDiagram(w.path,w.known);
+        if(w!==watched)return false;
+        if(r.state==='saved'){
+          knowStamp(r.stamp);outside=null;saveAsked=false;showDiskBar('');
+          r.done();
+          return true;
+        }
+        // The file holds a change that this window has not taken in: look at it now, and let the viewer choose.
+        saveAsked=true;w.seen=null;outside=null;
+        await lookAtFile();
+        // Unless it was only written in another form, or changed back.
+        if(again||outside||w!==watched||!unsavedEdits())return false;
+      }
+    });
   }
 
   bOpen.onclick=desktopOpen;
@@ -7043,9 +7076,13 @@ if(DESKTOP){
     },
     onSave:()=>{
       if(desktopDoc.savedSnap===null)return;
-      // Looking at a layer's own positions can reorder keys. That is no edit; while there are some, it does not matter.
+      // Looking at a layer's own positions can reorder keys. That is no edit, and the new order is the one to compare with then.
       const snap=snapNow(),nextDirty=snap!==desktopDoc.savedSnap&&(desktopDoc.dirty||!sameSnap(snap,desktopDoc.savedSnap));
+      if(!nextDirty)desktopDoc.savedSnap=snap;
       if(nextDirty!==desktopDoc.dirty){desktopDoc.dirty=nextDirty;syncDesktopTitle()}
+      // An edit can have been taken back in another order of keys. Finding that out is too slow for every render of a big diagram.
+      clearTimeout(markTimer);
+      if(nextDirty)markTimer=setTimeout(()=>{if(desktopDoc.dirty&&!unsavedEdits())markSaved(snapNow())},300);
     },
     onUpdateSampleSelect:s=>{
       const cur=desktopDoc.exampleId||'';
@@ -7058,9 +7095,10 @@ if(DESKTOP){
       const targetLang=sampleLangOf(lang);
       const res=await DESKTOP.core.invoke('load_example',{id:item.id,lang:targetLang});
       if(opt.guard&&!opt.guard())return false;
-      // The sample in the other language is not "something else": the file given at the start is still waited for.
-      const waiting=opt.preserveView&&watched&&!watched.known?[watched,outside]:null;
+      // The sample in the other language is not another diagram: the file given at the start is still waited for.
+      const waiting=opt.preserveView&&watched&&!watched.known?[watched,outside]:null,before=opened;
       openLoadedDiagram(res,{autoRoute:!!item.autoRoute,sampleLang:targetLang,preserveView:!!opt.preserveView});
+      if(opt.preserveView)opened=before;
       if(waiting){[watched,outside]=waiting;settleOutside()}
       return true;
     }
@@ -7081,8 +7119,10 @@ if(DESKTOP){
 
   applyDesktopLang();
   layoutToolbar();
+  markSaved(snapNow()); // edits count from now on, also while the answers below are on their way
 
   (async()=>{
+    const before=opened;
     try{
       const exList=await DESKTOP.core.invoke('list_examples');
       if(Array.isArray(exList)&&exList.length){
@@ -7102,16 +7142,10 @@ if(DESKTOP){
     }catch(e){}
     try{
       const first=await DESKTOP.core.invoke('get_initial_file');
-      let why=first?first.error:null;
-      if(first&&first.diagram)try{openLoadedDiagram(first.diagram)}catch(e){why=errList(e)}
-      if(first&&!why)return;
-      markSaved(snapNow());
-      if(!first)return;
-      // The file does not read as a diagram (yet): it opens as soon as it does, unless something else is opened first.
-      const stamp=first.diagram&&first.diagram.stamp;
-      watchFile(first.path,stamp,false);
-      setUnreadable({missing:false,why,stamp});
-      showError(T('desktopOpenFail')+why);
+      if(!first||opened!==before||desktopDoc.path)return; // none, or the window has got something else meanwhile
+      // It opens the way a change from outside is loaded: once it reads as a diagram, and not over edits that were made meanwhile.
+      watchFile(first.path,null,false);
+      takeAnswer(first);settleOutside();
     }catch(e){showError(T('desktopOpenFail')+errList(e))}
   })();
 }
