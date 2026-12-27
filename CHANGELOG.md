@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-27
+
 - **The examples are named `.pjpd.json`.** The files of `examples/` are now `<id>.pjpd.json` and `<id>.ja.pjpd.json` instead of `<id>.json` and `<id>.ja.json`, so the name alone shows a pJPD diagram, and GitHub and text editors still treat them as JSON. Their content, the sample IDs and the `.pjpdjson` samples that come with the desktop app stay as they were.
 - **Old addresses of the examples stop working.** Links to `examples/<id>.json` and `examples/<id>.ja.json` on the `main` branch (in `#gh=` links too) and to `https://pollenjp.github.io/pjpd/examples/<id>.json` now answer 404: write `.pjpd.json` instead of `.json`. Links that name a tag or an earlier commit keep working. A copy of `index.html` taken from the repository before this change and opened as a file finds only the default sample, which it carries, because it reads the others from `main` under their old names: get `index.html` again. The page on GitHub Pages (and a copy saved from it), HTML files built with `go tool build` and installed desktop apps are not affected.
 - **Download saves `<name>.pjpd.json`.** The button in **Export JSON** suggested `<name>.json` before. **Save As** in the desktop app still suggests `<name>.pjpdjson`.
