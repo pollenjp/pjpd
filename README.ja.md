@@ -13,7 +13,7 @@ English: [README.md](README.md)
 ## 主な機能
 
 - **1 ファイル完結・外部依存ゼロ** — エディタ本体は [`index.html`](index.html) 1 ファイルのみ（純 Vanilla HTML/CSS/JS）。GitHub Pages・ローカルの `file://`・JSON 埋め込み HTML のいずれでもそのまま動作します。
-- **手元の JSON の読み込み・保存** — **「JSON を読む」**（ファイル選択・貼り付け・public な GitHub の repo のファイルの URL）またはキャンバスへの **ドラッグ＆ドロップ** で `.json` を読み込めます。「新しい図として開く」（メタ情報・カスタム `kinds`・差分基準も切替）と「現在の図を上書き」（元の図を維持・`Ctrl+Z` 可）を切り替え可能。**「JSON を出す」** からコピーまたは `.json` 保存できます。出す JSON の先頭には、このエディタの名前・repo・license（[`editor`](docs/json-format.ja.md#エディタ-editor)）が入ります。
+- **手元の JSON の読み込み・保存** — **「JSON を読む」**（ファイル選択・貼り付け・public な GitHub の repo のファイルの URL）またはキャンバスへの **ドラッグ＆ドロップ** で `.json`・`.pjpd.json`・`.pjpdjson` を読み込めます（[拡張子の使い分け](docs/json-format.ja.md#ファイル名)）。「新しい図として開く」（メタ情報・カスタム `kinds`・差分基準も切替）と「現在の図を上書き」（元の図を維持・`Ctrl+Z` 可）を切り替え可能。**「JSON を出す」** からコピーまたは `.pjpd.json` 保存できます。出す JSON の先頭には、このエディタの名前・repo・license（[`editor`](docs/json-format.ja.md#エディタ-editor)）が入ります。
 - **自動配置** — 図の JSON は座標を全部省き、並べ方を選べます。グループを左から右へ列にする（`"lr"`）、グループを上から下へ行にする（`"tb"`）、線を根から下へたどって木にする（`"tree"`。ネットワーク・組織図・呼び出しの木向けで、グループは 1 つの塊のまま）の 3 つです。エディタの **「左→右に並べ直す」**・**「上→下に並べ直す」**・**「木の形に並べ直す」** も同じに並べ、`"tb"` と `"tree"` では自動配線が線を箱の下から出して上へ入れます。詳しくは「[自動配置](docs/json-format.ja.md#自動配置-layout)」。
 - **回路基板 (PCB) 風の直交自動配線** — **「配線を整える」**（および **「自動配線」** トグル）で、ノード辺へのピン分散・障害物回避の直交グリッド A* 探索・平行バス分離を自動実行し、箱を貫通しない読みやすい配線に整えます。線の終わりには矢印の三角より長い直線（26px。少なくとも 20px、前に箱があれば空いている分）を残し、矢印だと分かる形にします。
 - **箱に重ならない線のラベル** — ラベルは描く字体で幅を測り、線の横に置きます。横の区間なら上か下、縦の区間なら右か左（線と矢じりを隠さない）に、箱・ほかのラベル・グループの題を避けて置きます。自動配線の後もラベルが箱に重なる線は、箱の上・下・横を回る経路を探し直し、ラベルの入るまっすぐな区間を作ります。
@@ -32,7 +32,7 @@ English: [README.md](README.md)
 - **ライト / ダークテーマ切替** — 既定は OS の設定に追従（**システム**）し、**LANG** の隣のテーマメニュー（または `?theme=system|light|dark`）からいつでも **ライト** / **ダーク** へ切り替えられます。選択は `localStorage` で `compare.html` と共有され、SVG/PNG 書き出し画像は常に白背景のライト配色を保ちます。
 - **1 行に収まるツールバー** — ツールバーは折り返しません。入りきらないボタンは右端の **▾** の先にあり、押すと下の行に全部並びます（広げたかどうかはこのブラウザに残ります）。
 - **URL で図を渡して開く** — 図の JSON を持つ script や道具（図の JSON を書いたコーディングエージェントなど）は、URL の fragment（`#load=…`）に図を入れて、読み込んだ状態のエディタを開けます。手元のファイルを指す口（`#file=…`）と、public な GitHub の repo のファイルを指す口（`#gh=…`）もあります。fragment はブラウザの外へ出ません。詳しくは「[URL で図を渡して開く](#url-で図を渡して開く)」と「[public な GitHub の repo の図を開く](#public-な-github-の-repo-の図を開く)」。
-- **見本ギャラリー** — ヘッダーの **「見本を選ぶ…」** から、[`examples/`](examples/) の全 12 種類の見本図（英語版 `examples/<id>.json` と日本語版 `examples/<id>.ja.json` の計 24 ファイル。既定は 9 ノード・3 グループ・11 エッジの基本の Web アプリ）を切り替えられます。**「Web アプリ (手順つき)」** は写真を 1 枚上げる流れを 6 つの手順で辿る見本、**「Web アプリ (レイヤーごとの配置)」** はレイヤー「非同期の処理」だけを選ぶとそのレイヤーの配置に並び替わる見本、**「拠点のネットワーク (木の形)」** はネットワークを木の形に並べた見本で、2D 密集配置のクラウド・コンテナ構成図（**Google Cloud の Vaultwarden 構成**・**Google Cloud の Matrix チャット基盤**・**Kubernetes アプリ基盤**）では入れ子の境界・月額試算・マニフェスト例とともに `iconKey` による公式アイコンパック差し替えを試せます。ページには既定の見本が日英とも入っていて、ほかは選んだときに UI の言語に合わせて GitHub から読みます（「[見本](#見本)」）。
+- **見本ギャラリー** — ヘッダーの **「見本を選ぶ…」** から、[`examples/`](examples/) の全 12 種類の見本図（英語版 `examples/<id>.pjpd.json` と日本語版 `examples/<id>.ja.pjpd.json` の計 24 ファイル。既定は 9 ノード・3 グループ・11 エッジの基本の Web アプリ）を切り替えられます。**「Web アプリ (手順つき)」** は写真を 1 枚上げる流れを 6 つの手順で辿る見本、**「Web アプリ (レイヤーごとの配置)」** はレイヤー「非同期の処理」だけを選ぶとそのレイヤーの配置に並び替わる見本、**「拠点のネットワーク (木の形)」** はネットワークを木の形に並べた見本で、2D 密集配置のクラウド・コンテナ構成図（**Google Cloud の Vaultwarden 構成**・**Google Cloud の Matrix チャット基盤**・**Kubernetes アプリ基盤**）では入れ子の境界・月額試算・マニフェスト例とともに `iconKey` による公式アイコンパック差し替えを試せます。ページには既定の見本が日英とも入っていて、ほかは選んだときに UI の言語に合わせて GitHub から読みます（「[見本](#見本)」）。
 - **ローカルデスクトップアプリ (任意・Windows / Tauri v2)** — [`app/`](app/) をビルドすると、Windows エクスプローラーから `.pjpdjson`（および pJPD の `.json`）をダブルクリックで直接開き、そのまま上書き保存（`Ctrl+S` / `Ctrl+Shift+S`、1 ファイル = 1 ウィンドウ）できます。見本はインストール先の日英 `examples/*.pjpdjson` からオフラインで読取専用ロードされます。詳しくは「[デスクトップアプリ (Windows / Tauri v2)](#デスクトップアプリ-windows--tauri-v2)」。
 
 ## 使い方
@@ -40,7 +40,7 @@ English: [README.md](README.md)
 ### ブラウザですぐ使う (推奨)
 
 1. **[https://pollenjp.github.io/pjpd/](https://pollenjp.github.io/pjpd/)** を開きます（ローカルに clone した `index.html` を直接開いても動作します）。
-2. **「JSON を読む」** を押すか、手元の `.json` ファイルを画面へドラッグ＆ドロップします（ボタンが見当たらないときは、ツールバー右端の **▾** で全部のボタンを表示できます）。
+2. **「JSON を読む」** を押すか、手元の図のファイル（`.json`・`.pjpd.json`・`.pjpdjson`）を画面へドラッグ＆ドロップします（ボタンが見当たらないときは、ツールバー右端の **▾** で全部のボタンを表示できます）。
 3. キャンバス上で対話的に編集します:
    - 箱やグループの帯をドラッグして移動。空いた所のダブルクリックでノードを追加。
    - **「配線を整える」** で線を直交配線に整列。
@@ -48,7 +48,7 @@ English: [README.md](README.md)
    - 📄 の付いた箱を押して説明を読む。説明は箱を選んだときの右の編集欄で書ける。
    - 説明の欄・編集の欄は、境の半丸のつまみ（▶ / ◀）で畳める。lock を掛けると、箱を押して回っても畳んだまま。
    - 手順のある図では、`→`（か手順のバー）で 1 つずつ辿る。
-4. **「JSON を出す」**（コピー / `.json` 保存）、**「変更点を出す」**（Markdown）、**「画像を出す」**（SVG / PNG）で成果物を出力します。
+4. **「JSON を出す」**（コピー / `.pjpd.json` 保存）、**「変更点を出す」**（Markdown）、**「画像を出す」**（SVG / PNG）で成果物を出力します。
 
 ### クエリパラメータ
 
@@ -150,13 +150,13 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 
 ### 見本
 
-**「見本を選ぶ…」** は [`examples/`](examples/) の全 12 種類の見本図（英語版 `examples/<id>.json`・日本語版 `examples/<id>.ja.json`）を開きます。ページには最初の **「Web アプリ (基本)」**（`examples/webapp.json` と `examples/webapp.ja.json`）が日英とも入っており、初回アクセス時は通信ゼロで UI の言語に合わせた方をすぐ表示します。ほかの見本は、選んだとき（または未編集の見本の表示中に `JA ⇄ EN` を切り替えたとき）に UI の言語に合わせてこの repo の GitHub から、`#gh=` と同じ道で読みます。
+**「見本を選ぶ…」** は [`examples/`](examples/) の全 12 種類の見本図（英語版 `examples/<id>.pjpd.json`・日本語版 `examples/<id>.ja.pjpd.json`）を開きます。ページには最初の **「Web アプリ (基本)」**（`examples/webapp.pjpd.json` と `examples/webapp.ja.pjpd.json`）が日英とも入っており、初回アクセス時は通信ゼロで UI の言語に合わせた方をすぐ表示します。ほかの見本は、選んだとき（または未編集の見本の表示中に `JA ⇄ EN` を切り替えたとき）に UI の言語に合わせてこの repo の GitHub から、`#gh=` と同じ道で読みます。
 
 | ページ | ほかの見本を読む所 |
 | --- | --- |
-| [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].json`。commit はそのページを出した commit なので、一覧とファイルが食い違わない |
+| [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].pjpd.json`。commit はそのページを出した commit なので、一覧とファイルが食い違わない |
 | clone した `index.html` をファイルとして開いたとき（`file://`） | 同じアドレスの `main` |
-| `go tool build` で組んだ HTML | どこにも取りに行かない。`examples/*.json`（日英 24 ファイルすべて）を持っているので、ネットにつながらなくても選択と言語追従が動く |
+| `go tool build` で組んだ HTML | どこにも取りに行かない。`examples/*.pjpd.json`（日英 24 ファイルすべて）を持っているので、ネットにつながらなくても選択と言語追従が動く |
 
 - **未編集の見本** を表示している間に **LANG**（`JA ⇄ EN`）を切り替えると、選択中のレイヤーや手順の位置を保ったまま同じ見本の切替先言語版へ自動で差し替わります。図を 1 つでも編集した後や手元の JSON を開いているときは、編集内容を壊さないよう UI の文言だけを切り替えます。
 - 見本を取ってくる間は、選ぶ欄が止まって **「見本を読み込み中…」** と出ます。届くまで、画面の図はそのままです。
@@ -164,13 +164,13 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 - ネットにつながらない（GitHub に届かない）ときは、ドロップダウンから選んだ場合は誤りを出し、言語切替の自動追従では誤りを出さずに今の図をそのまま保ちます。
 - 見本を選んでも、手元の図は何も送りません。public なファイルを 1 つ、cookie も referrer も付けずに取ってくるだけです。
 
-**「拠点のネットワーク (木の形)」**（[`examples/network-site.ja.json`](examples/network-site.ja.json) / 英語 [`examples/network-site.json`](examples/network-site.json)）は、左→右の並べ方が合わない図の例です。インターネットからゲートウェイ・スイッチを通って、仮想化のホストと VM・作業端末・家電までの配線を木の形（`"layout": "tree"`）に並べ、VLAN をグループで、物理の配線と VPN で届く先をレイヤーで分けています。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/network-site.ja.json)。
+**「拠点のネットワーク (木の形)」**（[`examples/network-site.ja.pjpd.json`](examples/network-site.ja.pjpd.json) / 英語 [`examples/network-site.pjpd.json`](examples/network-site.pjpd.json)）は、左→右の並べ方が合わない図の例です。インターネットからゲートウェイ・スイッチを通って、仮想化のホストと VM・作業端末・家電までの配線を木の形（`"layout": "tree"`）に並べ、VLAN をグループで、物理の配線と VPN で届く先をレイヤーで分けています。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/network-site.ja.pjpd.json)。
 
-**「AWS アカウントと IAM の権限 (入れ子の境界)」**（[`examples/aws-iam.ja.json`](examples/aws-iam.ja.json) / 英語 [`examples/aws-iam.json`](examples/aws-iam.json)）は、架空の AWS アカウント（AWS の文書の例のアカウント `111122223333`）の図です。アカウント › リージョン › VPC › AZ › サブネットを種類のある入れ子のグループで描き（`parent` だけで並べています）、IAM の信頼（AssumeRole）・許可・拒否を線の種類とレイヤーで分け、信頼ポリシー・アイデンティティベースのポリシー・バケットポリシーをコードの説明に持たせています。手順では、リクエストから AssumeRole を経て S3 を読むまでと、開発者が VPC エンドポイントの外からバケットを読めないわけを辿れます。アイコンは自作の簡単な図形です（ベンダーのアイコンは入れていません）。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/aws-iam.ja.json)。
+**「AWS アカウントと IAM の権限 (入れ子の境界)」**（[`examples/aws-iam.ja.pjpd.json`](examples/aws-iam.ja.pjpd.json) / 英語 [`examples/aws-iam.pjpd.json`](examples/aws-iam.pjpd.json)）は、架空の AWS アカウント（AWS の文書の例のアカウント `111122223333`）の図です。アカウント › リージョン › VPC › AZ › サブネットを種類のある入れ子のグループで描き（`parent` だけで並べています）、IAM の信頼（AssumeRole）・許可・拒否を線の種類とレイヤーで分け、信頼ポリシー・アイデンティティベースのポリシー・バケットポリシーをコードの説明に持たせています。手順では、リクエストから AssumeRole を経て S3 を読むまでと、開発者が VPC エンドポイントの外からバケットを読めないわけを辿れます。アイコンは自作の簡単な図形です（ベンダーのアイコンは入れていません）。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/aws-iam.ja.pjpd.json)。
 
-**「Google Cloud の Vaultwarden 構成と月額試算」**（[`examples/gcp-vaultwarden.ja.json`](examples/gcp-vaultwarden.ja.json) / 英語 [`examples/gcp-vaultwarden.json`](examples/gcp-vaultwarden.json)）と **「Google Cloud の Matrix チャット基盤と月額試算」**（[`examples/matrix-gcp.ja.json`](examples/matrix-gcp.ja.json) / 英語 [`examples/matrix-gcp.json`](examples/matrix-gcp.json)）は、上下・左右の空間を活かした 2D 密集配置（約 16:9）で描いた架空のセルフホスト構成図です。プロジェクト › リージョン › VPC › サブネットの入れ子境界、サービスごとの月額コスト札と内訳表（HTML の説明）、レイヤー絞り込みと手順を備えています。既定では自作の MIT SVG アイコンを表示しつつ `gcp/*` の `iconKey` を持っており、手元の Google Cloud 公式アイコン ZIP を **「アイコンパック」** から読み込むと公式アイコンへ切り替わります。[Vaultwarden を GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/gcp-vaultwarden.ja.json) ・ [Matrix を GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/matrix-gcp.ja.json)。
+**「Google Cloud の Vaultwarden 構成と月額試算」**（[`examples/gcp-vaultwarden.ja.pjpd.json`](examples/gcp-vaultwarden.ja.pjpd.json) / 英語 [`examples/gcp-vaultwarden.pjpd.json`](examples/gcp-vaultwarden.pjpd.json)）と **「Google Cloud の Matrix チャット基盤と月額試算」**（[`examples/matrix-gcp.ja.pjpd.json`](examples/matrix-gcp.ja.pjpd.json) / 英語 [`examples/matrix-gcp.pjpd.json`](examples/matrix-gcp.pjpd.json)）は、上下・左右の空間を活かした 2D 密集配置（約 16:9）で描いた架空のセルフホスト構成図です。プロジェクト › リージョン › VPC › サブネットの入れ子境界、サービスごとの月額コスト札と内訳表（HTML の説明）、レイヤー絞り込みと手順を備えています。既定では自作の MIT SVG アイコンを表示しつつ `gcp/*` の `iconKey` を持っており、手元の Google Cloud 公式アイコン ZIP を **「アイコンパック」** から読み込むと公式アイコンへ切り替わります。[Vaultwarden を GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/gcp-vaultwarden.ja.pjpd.json) ・ [Matrix を GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/matrix-gcp.ja.pjpd.json)。
 
-**「Kubernetes アプリ基盤 (RBAC・NetworkPolicy)」**（[`examples/k8s-platform.ja.json`](examples/k8s-platform.ja.json) / 英語 [`examples/k8s-platform.json`](examples/k8s-platform.json)）は、長い横断配線を抑えた 2D 密集配置の架空の Kubernetes クラスタ構成図（`Cluster › Namespace / Control Plane`）です。Ingress、ステートレス API Deployment + HPA、Valkey キューを介した非同期 Worker と日次 CronJob、PostgreSQL StatefulSet + PVC、専用 ServiceAccount と最小権限 Role/RoleBinding、Default-Deny NetworkPolicy、GitOps OIDC 同期と監視基盤を含み、箱の説明（`code`）で YAML マニフェスト例を、**「アイコンパック」** で Kubernetes 公式アイコン（`k8s/*`）への自動差し替えを確かめられます。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/k8s-platform.ja.json)。
+**「Kubernetes アプリ基盤 (RBAC・NetworkPolicy)」**（[`examples/k8s-platform.ja.pjpd.json`](examples/k8s-platform.ja.pjpd.json) / 英語 [`examples/k8s-platform.pjpd.json`](examples/k8s-platform.pjpd.json)）は、長い横断配線を抑えた 2D 密集配置の架空の Kubernetes クラスタ構成図（`Cluster › Namespace / Control Plane`）です。Ingress、ステートレス API Deployment + HPA、Valkey キューを介した非同期 Worker と日次 CronJob、PostgreSQL StatefulSet + PVC、専用 ServiceAccount と最小権限 Role/RoleBinding、Default-Deny NetworkPolicy、GitOps OIDC 同期と監視基盤を含み、箱の説明（`code`）で YAML マニフェスト例を、**「アイコンパック」** で Kubernetes 公式アイコン（`k8s/*`）への自動差し替えを確かめられます。[GitHub Pages で開く](https://pollenjp.github.io/pjpd/?lang=ja#gh=pollenjp/pjpd/main/examples/k8s-platform.ja.pjpd.json)。
 
 ## 図の JSON 形式
 
@@ -218,7 +218,7 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 
 ## デスクトップアプリ (Windows / Tauri v2)
 
-`app/` には、Rust と Tauri v2（Windows の WebView2 を利用）で動く任意のローカルデスクトップアプリを同梱しています（Node.js / npm は不要）。バイナリにはルートの [`index.html`](index.html) のみを埋め込み、ルートの [`examples/*.json`](examples/) は外部ファイル `examples/*.pjpdjson` として配置して起動後に読取専用で動的ロードします。
+`app/` には、Rust と Tauri v2（Windows の WebView2 を利用）で動く任意のローカルデスクトップアプリを同梱しています（Node.js / npm は不要）。バイナリにはルートの [`index.html`](index.html) のみを埋め込み、ルートの [`examples/*.pjpd.json`](examples/) は外部ファイル `examples/*.pjpdjson` として配置して起動後に読取専用で動的ロードします。
 
 ### ワークスペースのバイナリ
 
@@ -279,28 +279,28 @@ Windows 10/11 では、`pjpd register --json-dispatcher` の実行後に **設�
 
 ## ローカル CLI ツール (任意)
 
-純 Go（`CGO_ENABLED=0`）の CLI ツールにより、Linux・macOS・Windows で同じ `go tool` コマンド（Go 1.24 以降。`mise.toml` で版固定）を使って 1 ファイル HTML の組み立てやヘッドレス書き出しができます。
+純 Go（`CGO_ENABLED=0`）の CLI ツールにより、Linux・macOS・Windows で同じ `go tool` コマンド（Go 1.24 以降。`mise.toml` で版固定）を使って 1 ファイル HTML の組み立てやヘッドレス書き出しができます。図は `.json`・`.pjpd.json`・`.pjpdjson` のどれでも渡せて、書き出すファイルはその拡張子を外した名前になります（`webapp.pjpd.json` なら `webapp.html`・`webapp.svg`・`webapp.png`）。
 
 ### 1 ファイル HTML を組む
 
 ```sh
 # Linux / macOS / Windows
-go tool build examples/ecommerce-layers.json out.html
+go tool build examples/ecommerce-layers.pjpd.json out.html
 ```
 
-組んだ HTML には、repo の `examples/*.json` も全部見本として入るので、見本を取りにネットへ出ません。
+組んだ HTML には、repo の `examples/*.pjpd.json` も全部見本として入るので、見本を取りにネットへ出ません。
 
 ### ヘッドレスで SVG / PNG / 比較 HTML / GIF を書き出す
 
 ```sh
 # SVG と 2 倍 PNG を書き出す (Linux / macOS は Chromium / Chrome、Windows は Edge / Chrome を自動検出)
-go tool export --out dist examples/ecommerce-layers.json
+go tool export --out dist examples/ecommerce-layers.pjpd.json
 
 # 特定レイヤーを薄表示 (dim) で書き出す
-go tool export --layers flow --no-base --hidden dim --out dist examples/ecommerce-layers.json
+go tool export --layers flow --no-base --hidden dim --out dist examples/ecommerce-layers.pjpd.json
 
 # before / after の枠を揃えて compare.html と compare.gif を生成する
-go tool export --align --compare --gif --out dist examples/webapp-before.json examples/webapp-after.json
+go tool export --align --compare --gif --out dist examples/webapp-before.pjpd.json examples/webapp-after.pjpd.json
 
 # 配線を整えてから書き出し、整えた関節を図の JSON に書き戻す（2 回目からは JSON を書き換えない）
 go tool export --route --write-json --out dist my-diagram.json

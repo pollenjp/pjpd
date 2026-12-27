@@ -13,7 +13,7 @@
 ## Key Features
 
 - **Single-file, zero runtime dependencies** — The entire editor lives in [`index.html`](index.html) (Vanilla HTML/CSS/JS). Works on GitHub Pages, locally via `file://`, or as a self-contained embedded HTML file.
-- **Load & Save local JSON** — Open `.json` files via **Load JSON** (file picker, paste, or the URL of a file in a public GitHub repository) or by **dragging and dropping** a `.json` file anywhere onto the canvas. Switch between *Open as new diagram* (updates metadata, custom `kinds`, and diff baseline) and *Replace current state* (keeps diff baseline, undoable). Export via **Copy** or **Download `.json`**; the JSON starts with [`editor`](docs/json-format.md#editor-editor), the name, repository and license of this editor.
+- **Load & Save local JSON** — Open `.json`, `.pjpd.json` and `.pjpdjson` files ([which is which](docs/json-format.md#file-names)) via **Load JSON** (file picker, paste, or the URL of a file in a public GitHub repository) or by **dragging and dropping** one anywhere onto the canvas. Switch between *Open as new diagram* (updates metadata, custom `kinds`, and diff baseline) and *Replace current state* (keeps diff baseline, undoable). Export via **Copy** or **Download `.pjpd.json`**; the JSON starts with [`editor`](docs/json-format.md#editor-editor), the name, repository and license of this editor.
 - **Automatic layouts** — A diagram can leave out every coordinate and pick how it is laid out: groups as columns from left to right (`"lr"`), groups as rows from top to bottom (`"tb"`), or a tree that follows the edges from the roots downward (`"tree"`, for networks, org charts and call trees, with each group kept as one block). **Layout L→R**, **Layout T→B** and **Layout Tree** do the same in the editor, and with `"tb"` and `"tree"` auto-routing lets edges leave and enter boxes by their bottoms and tops. See [Layouts](docs/json-format.md#layouts).
 - **PCB-style orthogonal auto-routing** — Click **Auto-route** (or toggle **Auto**) to distribute pins across node edges, route around obstacles on a non-uniform orthogonal grid with A*, and separate parallel buses cleanly without crossing through boxes. Each line ends in a straight run longer than its arrowhead (26px; at least 20px, or the room a box in front leaves), so the end reads as an arrow.
 - **Edge labels that keep off the boxes** — Each label is measured in the font it is drawn with and placed beside its line: above or below a horizontal run, to the right or left of a vertical one (so it hides neither the line nor its arrowhead), clear of boxes, other labels and group titles. When auto-routing still leaves a label on a box, that line is routed again over, under or around its boxes so that the label gets a straight run of its own.
@@ -32,7 +32,7 @@
 - **Light / Dark theme** — Follows your OS color scheme by default (**System**), or switch anytime to **Light** or **Dark** from the theme menu next to **LANG** (or via `?theme=system|light|dark`). The choice is shared with `compare.html` via `localStorage`; exported SVG/PNG images always keep a clean white-background light palette.
 - **Compact one-line toolbar** — The toolbar never wraps. Buttons that do not fit wait behind the **▾** button at its right end; click it to show them all in extra rows below (the choice is remembered in this browser).
 - **Open from a URL** — Scripts and tools (such as a coding agent that wrote a diagram JSON) can open the editor with a diagram already loaded by putting it in the URL fragment (`#load=…`), or point at a local file (`#file=…`) or at a file in a public GitHub repository (`#gh=…`). The fragment never leaves your browser. See [Open a diagram from a URL](#open-a-diagram-from-a-url) and [Open a diagram from a public GitHub repository](#open-a-diagram-from-a-public-github-repository).
-- **Sample gallery** — Explore the 12 bilingual examples of [`examples/`](examples/) (`examples/<id>.json` in English and `examples/<id>.ja.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, and the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
+- **Sample gallery** — Explore the 12 bilingual examples of [`examples/`](examples/) (`examples/<id>.pjpd.json` in English and `examples/<id>.ja.pjpd.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, and the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
 - **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
 
 ## Quick Start
@@ -40,7 +40,7 @@
 ### Use in your browser (recommended)
 
 1. Open **[https://pollenjp.github.io/pjpd/](https://pollenjp.github.io/pjpd/)** (or open `index.html` directly from a local clone).
-2. Click **Load JSON** — or drag and drop any `.json` diagram file onto the page. (If a button is not visible, click **▾** at the right end of the toolbar to show them all.)
+2. Click **Load JSON** — or drag and drop a diagram file (`.json`, `.pjpd.json` or `.pjpdjson`) onto the page. (If a button is not visible, click **▾** at the right end of the toolbar to show them all.)
 3. Edit interactively:
    - Drag nodes or group headers; double-click empty space to add a node.
    - Click **Auto-route** to neatly route edges orthogonally.
@@ -48,7 +48,7 @@
    - Click a node marked 📄 to read its description; write descriptions in the side panel while a node is selected.
    - Fold the description panel or the side panel with the half-round grip on its edge (▶ / ◀); lock it to keep it folded while you click around.
    - In a diagram with steps, press `→` (or use the step bar) to go through it one step at a time.
-4. Export your result via **Export JSON** (copy or download `.json`), **Export Diff** (Markdown), or **Export Image** (SVG / PNG).
+4. Export your result via **Export JSON** (copy or download `.pjpd.json`), **Export Diff** (Markdown), or **Export Image** (SVG / PNG).
 
 ### Query parameters
 
@@ -150,13 +150,13 @@ https://pollenjp.github.io/pjpd/?lang=en#gh=https://github.com/example/diagrams/
 
 ### Samples
 
-The **Samples** dropdown opens the 12 bilingual diagrams of [`examples/`](examples/) (`examples/<id>.json` for English, `examples/<id>.ja.json` for Japanese). The page carries the default one, **Web App (Basic)** (`examples/webapp.json` and `examples/webapp.ja.json`), in both languages so it opens immediately in your UI language without touching the network; it reads the language-matched file of the others from this repository on GitHub when you choose them (or switch `EN ⇄ JA` while viewing an unedited sample), the way `#gh=` does.
+The **Samples** dropdown opens the 12 bilingual diagrams of [`examples/`](examples/) (`examples/<id>.pjpd.json` for English, `examples/<id>.ja.pjpd.json` for Japanese). The page carries the default one, **Web App (Basic)** (`examples/webapp.pjpd.json` and `examples/webapp.ja.pjpd.json`), in both languages so it opens immediately in your UI language without touching the network; it reads the language-matched file of the others from this repository on GitHub when you choose them (or switch `EN ⇄ JA` while viewing an unedited sample), the way `#gh=` does.
 
 | Page | Where the other samples come from |
 | --- | --- |
-| [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].json`, at the commit the page was deployed from (so the list and the files always match) |
+| [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].pjpd.json`, at the commit the page was deployed from (so the list and the files always match) |
 | `index.html` of a clone, opened as a file (`file://`) | The same address at `main` |
-| An HTML file built with `go tool build` | Nowhere: the file carries every `examples/*.json` (all 24 EN/JA files), so the dropdown and `EN ⇄ JA` sample switching work without a network connection |
+| An HTML file built with `go tool build` | Nowhere: the file carries every `examples/*.pjpd.json` (all 24 EN/JA files), so the dropdown and `EN ⇄ JA` sample switching work without a network connection |
 
 - Switching `LANG` (`EN ⇄ JA`) while viewing an **unedited** sample automatically swaps to that sample's English or Japanese file (preserving your active layer filter and walkthrough step). Once you edit the diagram or open your own JSON, switching `LANG` changes only the UI chrome and never overwrites your diagram.
 - While a sample is on its way, the dropdown is off and says **Loading sample…**; the diagram on screen stays until the sample arrives.
@@ -164,13 +164,13 @@ The **Samples** dropdown opens the 12 bilingual diagrams of [`examples/`](exampl
 - Without a network connection (or when GitHub cannot be reached), an explicit dropdown choice shows an error and a language switch silently keeps the diagram on screen intact.
 - Choosing a sample sends nothing of your diagrams: it downloads one public file, without cookies or a referrer.
 
-**Site Network (Tree Layout)** ([`examples/network-site.json`](examples/network-site.json)) is a diagram that left to right does not suit: the wiring of a site from the internet through a gateway and a switch down to a virtualization host with its VMs, PCs and home appliances, laid out as a tree (`"layout": "tree"`) with the VLANs as groups and the physical wiring and what a VPN reaches as layers. [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/network-site.json).
+**Site Network (Tree Layout)** ([`examples/network-site.pjpd.json`](examples/network-site.pjpd.json)) is a diagram that left to right does not suit: the wiring of a site from the internet through a gateway and a switch down to a virtualization host with its VMs, PCs and home appliances, laid out as a tree (`"layout": "tree"`) with the VLANs as groups and the physical wiring and what a VPN reaches as layers. [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/network-site.pjpd.json).
 
-**AWS Account and IAM Permissions (Nested Boundaries)** ([`examples/aws-iam.json`](examples/aws-iam.json)) draws a fictional AWS account (`111122223333`, the example account of the AWS documentation): account › region › VPC › availability zone › subnet as nested groups of kinds, laid out from `parent` alone; IAM trust (AssumeRole), allow and deny as kinds of lines and layers; the trust policy, the identity-based policy and the bucket policy as code descriptions; and steps from a request through AssumeRole to reading S3, and why a developer cannot read the bucket from outside the VPC endpoint. The icons are simple shapes of its own (no vendor icons). [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/aws-iam.json).
+**AWS Account and IAM Permissions (Nested Boundaries)** ([`examples/aws-iam.pjpd.json`](examples/aws-iam.pjpd.json)) draws a fictional AWS account (`111122223333`, the example account of the AWS documentation): account › region › VPC › availability zone › subnet as nested groups of kinds, laid out from `parent` alone; IAM trust (AssumeRole), allow and deny as kinds of lines and layers; the trust policy, the identity-based policy and the bucket policy as code descriptions; and steps from a request through AssumeRole to reading S3, and why a developer cannot read the bucket from outside the VPC endpoint. The icons are simple shapes of its own (no vendor icons). [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/aws-iam.pjpd.json).
 
-**Vaultwarden on Google Cloud (With Cost Breakdown)** ([`examples/gcp-vaultwarden.json`](examples/gcp-vaultwarden.json)) and **Matrix on Google Cloud (With Cost Breakdown)** ([`examples/matrix-gcp.json`](examples/matrix-gcp.json)) arrange fictional self-hosted cloud architectures in a compact 2D layout (~16:9) with nested project / region / VPC boundaries, cost badges, detailed monthly estimates (including an HTML breakdown table), multi-layer views and walkthrough steps. Both ship with clean MIT fallback SVG icons and `gcp/*` `iconKey` identifiers that automatically swap to official Google Cloud icons when you load your local Google Cloud icon ZIPs in **Icon Pack**. [Open Vaultwarden on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/gcp-vaultwarden.json) · [Open Matrix on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/matrix-gcp.json).
+**Vaultwarden on Google Cloud (With Cost Breakdown)** ([`examples/gcp-vaultwarden.pjpd.json`](examples/gcp-vaultwarden.pjpd.json)) and **Matrix on Google Cloud (With Cost Breakdown)** ([`examples/matrix-gcp.pjpd.json`](examples/matrix-gcp.pjpd.json)) arrange fictional self-hosted cloud architectures in a compact 2D layout (~16:9) with nested project / region / VPC boundaries, cost badges, detailed monthly estimates (including an HTML breakdown table), multi-layer views and walkthrough steps. Both ship with clean MIT fallback SVG icons and `gcp/*` `iconKey` identifiers that automatically swap to official Google Cloud icons when you load your local Google Cloud icon ZIPs in **Icon Pack**. [Open Vaultwarden on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/gcp-vaultwarden.pjpd.json) · [Open Matrix on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/matrix-gcp.pjpd.json).
 
-**Kubernetes App Platform (RBAC & NetworkPolicy)** ([`examples/k8s-platform.json`](examples/k8s-platform.json)) draws a fictional Kubernetes cluster (`Cluster › Namespace / Control Plane`) arranged in two dimensions to keep cross-diagram edges short: Ingress, stateless API Deployment + HPA, Valkey-backed async workers and CronJob, PostgreSQL StatefulSet + PVC, least-privilege ServiceAccount + Role/RoleBinding, default-deny NetworkPolicy, GitOps OIDC sync and observability, with YAML manifests in `code` descriptions and `k8s/*` `iconKey` identifiers ready for the official Kubernetes Community icon pack. [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/k8s-platform.json).
+**Kubernetes App Platform (RBAC & NetworkPolicy)** ([`examples/k8s-platform.pjpd.json`](examples/k8s-platform.pjpd.json)) draws a fictional Kubernetes cluster (`Cluster › Namespace / Control Plane`) arranged in two dimensions to keep cross-diagram edges short: Ingress, stateless API Deployment + HPA, Valkey-backed async workers and CronJob, PostgreSQL StatefulSet + PVC, least-privilege ServiceAccount + Role/RoleBinding, default-deny NetworkPolicy, GitOps OIDC sync and observability, with YAML manifests in `code` descriptions and `k8s/*` `iconKey` identifiers ready for the official Kubernetes Community icon pack. [Open it on GitHub Pages](https://pollenjp.github.io/pjpd/?lang=en#gh=pollenjp/pjpd/main/examples/k8s-platform.pjpd.json).
 
 ## Diagram JSON Format
 
@@ -218,7 +218,7 @@ Minimal example:
 
 ## Desktop App (Windows / Tauri v2)
 
-`app/` contains an optional native desktop app built with Rust and Tauri v2 (reusing Windows WebView2) with zero Node.js/npm dependencies. It embeds root [`index.html`](index.html) and stages root [`examples/*.json`](examples/) as external read-only `examples/*.pjpdjson` files loaded dynamically at runtime.
+`app/` contains an optional native desktop app built with Rust and Tauri v2 (reusing Windows WebView2) with zero Node.js/npm dependencies. It embeds root [`index.html`](index.html) and stages root [`examples/*.pjpd.json`](examples/) as external read-only `examples/*.pjpdjson` files loaded dynamically at runtime.
 
 ### Workspace binaries
 
@@ -279,28 +279,28 @@ On Windows 10/11, after `pjpd register --json-dispatcher`, select **pJPD JSON Di
 
 ## Local CLI Tools (Optional)
 
-Pure Go (`CGO_ENABLED=0`) CLI tools run identically across Linux, macOS, and Windows via `go tool` (Go 1.24+; pinned in `mise.toml`).
+Pure Go (`CGO_ENABLED=0`) CLI tools run identically across Linux, macOS, and Windows via `go tool` (Go 1.24+; pinned in `mise.toml`). A diagram can be a `.json`, `.pjpd.json` or `.pjpdjson` file, and the output takes its name without that extension (`webapp.pjpd.json` gives `webapp.html`, `webapp.svg` and `webapp.png`).
 
 ### Build a standalone HTML file
 
 ```sh
 # Linux / macOS / Windows
-go tool build examples/ecommerce-layers.json out.html
+go tool build examples/ecommerce-layers.pjpd.json out.html
 ```
 
-The built file also carries every `examples/*.json` of the repository as its samples, so it never goes to the network for them.
+The built file also carries every `examples/*.pjpd.json` of the repository as its samples, so it never goes to the network for them.
 
 ### Headless SVG / PNG / Compare / GIF export
 
 ```sh
 # Export SVG and 2x PNG (uses Chromium/Chrome on Linux & macOS, Microsoft Edge or Chrome on Windows)
-go tool export --out dist examples/ecommerce-layers.json
+go tool export --out dist examples/ecommerce-layers.pjpd.json
 
 # Export a specific layer with dimmed context endpoints
-go tool export --layers flow --no-base --hidden dim --out dist examples/ecommerce-layers.json
+go tool export --layers flow --no-base --hidden dim --out dist examples/ecommerce-layers.pjpd.json
 
 # Align before/after frames pixel-for-pixel and generate compare.html + compare.gif
-go tool export --align --compare --gif --out dist examples/webapp-before.json examples/webapp-after.json
+go tool export --align --compare --gif --out dist examples/webapp-before.pjpd.json examples/webapp-after.pjpd.json
 
 # Auto-route before exporting and write the routed bends back into the diagram JSON (a second run rewrites nothing)
 go tool export --route --write-json --out dist my-diagram.json
