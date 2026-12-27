@@ -6969,15 +6969,17 @@ if(DESKTOP){
 
   // A press or drag and an open dialog hold on to the diagram as it is: what the file holds is loaded once they are over.
   const diagramBusy=()=>!!drag||errDialog.open||[modal,imgModal,layerModal,iconModal].some(m=>m.style.display==='flex');
-  // thorough: reads the content in any case.
+  // thorough: reads the content in any case. Resolves false when the look does not count, because a save or a load came in between.
   async function lookAtFile(thorough=false){
-    const w=watched;if(!w||w.writing)return;
+    const w=watched;if(!w)return true;
+    if(w.writing)return false;
     const turn=w.turn,age=performance.now()-w.seenAt,due=w.rechecks.filter(ms=>age>=ms).length;let r;
     try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!(thorough||due)})}
     catch(e){r={state:'unreadable',error:errList(e)}}
-    if(w!==watched||turn!==w.turn||w.writing)return; // meanwhile another file was opened or this one saved
+    if(w!==watched||turn!==w.turn||w.writing)return false; // meanwhile another file was opened or this one saved
     if(r.state==='same'){w.seen=r.stamp;w.rechecks.splice(0,due)}else takeAnswer(r);
     settleOutside();
+    return true;
   }
   // Takes in what the app found in the place of the known content (see FileState in disk.rs).
   function takeAnswer(r){
@@ -7236,9 +7238,8 @@ if(DESKTOP){
   // edits, and asks for a place for a diagram that has none of its own. A file that cannot be read as a diagram is what the user
   // may want to write about, so without unsaved edits it stays as it is.
   async function fileIsReady(){
-    // The file is not looked at in the middle of a save, so the saves under way end first.
-    let s;
-    do{while(s=saveAhead())await s.end;await lookAtFile(true)}while(saveAhead());
+    // Until a look counts: the saves under way end first, and one may begin and end while the answer is on its way.
+    do{let s;while(s=saveAhead())await s.end}while(!await lookAtFile(true));
     // A file that is gone may just be on its way into place.
     if(outside&&outside.missing){await new Promise(r=>setTimeout(r,1000));await lookAtFile(true)}
     if(unopenedFile())return true;

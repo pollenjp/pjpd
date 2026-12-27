@@ -5608,6 +5608,18 @@
     __desk.delay = 0;
     await deskUntil(() => labelOf('db') === 'their db 1d');
     esc();
+    // A save that begins and ends while the answer about the file is on its way, and then a change from outside
+    __desk.slow.check_diagram_file = 200;
+    editLabel('user', 'my user');
+    sn('sendBtn').click();
+    await sleep(20);
+    key('s', { ctrl: true });
+    await sleep(20);
+    eq('(set up: the save is through, the message is not)', [fileLabel('user'), sn('sendBtn').textContent], ['my user', T('sendBtnBusy')]);
+    relabel('db', 'their db 1e');
+    await deskUntil(() => sn('sendBtn').textContent !== T('sendBtnBusy'));
+    delete __desk.slow.check_diagram_file;
+    eq('… nor does a save make up for the look at the file', [labelOf('db'), sentTexts().length, sn('sendStatus').textContent], ['their db 1e', sent + 1, T('sendReloaded')]);
     editLabel('web', 'my web 2');
     relabel('db', 'their db 2');
     sent = sentTexts().length;
