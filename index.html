@@ -1158,12 +1158,12 @@ const EDITOR=Object.freeze({name:'pJPD',url:'https://github.com/pollenjp/pjpd',l
 function withEditor(d){return Object.fromEntries([['editor',{...EDITOR}],...Object.entries(d).filter(([k])=>k!=='editor')])}
 
 // ---- Samples (the "Samples" dropdown) ----
-// Each sample has an English file (examples/<id>.json) and a Japanese file (examples/<id>.ja.json). The page carries the
-// default sample ("webapp") in both languages (identical to examples/webapp.json and examples/webapp.ja.json) so that it
-// opens immediately in LANG without going to the network. An HTML built by go tool build carries every
-// examples/*.json (<script id="sample-data">, keys "<id>" and "<id>.ja") and never goes to the network for samples; the page
-// itself (GitHub Pages, a clone opened as a file) reads the language-matched file from GitHub the way #gh= does (SAMPLE_SRC,
-// sampleUrl).
+// Each sample has an English file (examples/<id>.pjpd.json) and a Japanese file (examples/<id>.ja.pjpd.json). The page
+// carries the default sample ("webapp") in both languages (identical to examples/webapp.pjpd.json and
+// examples/webapp.ja.pjpd.json) so that it opens immediately in LANG without going to the network. An HTML built by go tool
+// build carries every examples/*.pjpd.json (<script id="sample-data">, keys "<id>" and "<id>.ja") and never goes to the
+// network for samples; the page itself (GitHub Pages, a clone opened as a file) reads the language-matched file from GitHub
+// the way #gh= does (SAMPLE_SRC, sampleUrl).
 // autoRoute: Auto-route once when the sample is opened.
 const SAMPLES=[
   {
@@ -1298,8 +1298,8 @@ let txtCtx=null;
 const txtCache=new Map();
 
 let STANDALONE=false;
-// The samples an HTML built by go tool build carries ({"<id>": <EN>, "<id>.ja": <JA>} from examples/*.json), or null on
-// the page itself (GitHub Pages, a clone opened as a file), which reads them from GitHub.
+// The samples an HTML built by go tool build carries ({"<id>": <EN>, "<id>.ja": <JA>} from examples/*.pjpd.json), or null
+// on the page itself (GitHub Pages, a clone opened as a file), which reads them from GitHub.
 const BUNDLED=(()=>{const t=document.getElementById('sample-data').textContent.trim().replace(/^\uFEFF/,'');
   if(!t||/^__(?:PJPD|ARCH)_SAMPLES_/.test(t))return null;
   try{const o=JSON.parse(t);return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}catch(e){return {}}})();
@@ -5009,7 +5009,7 @@ async function openFromGitHub(input){loadIncoming(await fetchGitHubJson(githubRa
 // that deploys GitHub Pages writes the repository and the commit it deploys into the string below, so that the page reads
 // the examples of its own version; anywhere else (a clone opened as a file) the string stays and the main branch is read.
 const SAMPLE_SRC=(s=>/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/[0-9a-f]{40}$/.test(s)?s:'pollenjp/pjpd/main')('__PJPD_SAMPLES_SRC__');
-function sampleUrl(id,lang=LANG){return githubRawUrl(SAMPLE_SRC+'/examples/'+sampleKey(id,lang)+'.json')}
+function sampleUrl(id,lang=LANG){return githubRawUrl(SAMPLE_SRC+'/examples/'+sampleKey(id,lang)+'.pjpd.json')}
 const mGhUrl=document.getElementById('mGhUrl'),mGhBtn=document.getElementById('mGhBtn');
 let ghBusy=false,ghLoad=Promise.resolve();
 function setGhBusy(b){ghBusy=b;mGhBtn.disabled=b;mGhBtn.textContent=T(b?'mGhBusy':'mGhBtn')}

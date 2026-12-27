@@ -47,10 +47,10 @@ fn stage_examples(repo_root: &Path, app_dir: &Path) {
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
             continue;
         };
-        if !name.ends_with(".json") {
+        // <id>[.ja].pjpd.json in the repository -> <id>[.ja].pjpdjson next to the app (never <id>.pjpd.pjpdjson).
+        let Some(stem) = name.strip_suffix(".pjpd.json") else {
             continue;
-        }
-        let stem = &name[..name.len() - ".json".len()];
+        };
         let out_name = format!("{stem}.pjpdjson");
         println!("cargo:rerun-if-changed={}", path.display());
 

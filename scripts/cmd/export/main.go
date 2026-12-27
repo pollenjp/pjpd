@@ -5,6 +5,8 @@
 //	               [--layers <id,...>] [--no-base] [--hidden dim|hide]
 //	               [--route [--write-json]] [--lang ja|en] [--legend | --no-legend]
 //	               [--browser <path>] [--timeout <sec>] <diagram>.json...
+//
+// A diagram can also end in .pjpd.json or .pjpdjson; its images are <diagram>.svg and <diagram>.png either way.
 package main
 
 import (

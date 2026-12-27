@@ -356,6 +356,11 @@ func (r *runner) runPage(suiteName, pagePath, query, size string, extraArgs ...s
 	}
 }
 
+// examplePath is the file of a sample: id is "<id>" for the English one and "<id>.ja" for the Japanese one.
+func examplePath(examplesDir, id string) string {
+	return filepath.Join(examplesDir, id+build.SampleExt)
+}
+
 func sortedExampleFiles(examplesDir string) ([]string, error) {
 	entries, err := os.ReadDir(examplesDir)
 	if err != nil {
@@ -363,7 +368,7 @@ func sortedExampleFiles(examplesDir string) ([]string, error) {
 	}
 	paths := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), build.SampleExt) {
 			paths = append(paths, filepath.Join(examplesDir, e.Name()))
 		}
 	}
@@ -464,9 +469,9 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		return 1
 	}
 
-	// 1. Core interaction + auto-routing (webapp.ja.json)
+	// 1. Core interaction + auto-routing (webapp.ja.pjpd.json)
 	interactHTML := filepath.Join(work, "interact.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp.ja.json"), interactHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp.ja"), interactHTML)
 	r.inject(interactHTML, "interact", "")
 	r.runPage("interact", interactHTML, "?lang=ja", "")
 
@@ -478,7 +483,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 
 	// 3. Stale localStorage detection
 	staleHTML := filepath.Join(work, "stale.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp.json"), staleHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp"), staleHTML)
 	r.inject(staleHTML, "stale",
 		"localStorage.setItem('pjpd:example-webapp',JSON.stringify({v:2,base:'deadbeef',state:{groups:[],nodes:[{id:'only',label:'old edit',sub:'',kind:'service',x:0,y:0,w:170,h:60,status:'new',note:''}],edges:[]}}))")
 	r.runPage("stale", staleHTML, "?lang=ja", "")
@@ -489,9 +494,9 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.inject(brokenHTML, "broken", "")
 	r.runPage("broken", brokenHTML, "?lang=ja", "")
 
-	// 5. Layer management + auto-routing integration (webapp-layers.ja.json)
+	// 5. Layer management + auto-routing integration (webapp-layers.ja.pjpd.json)
 	layersHTML := filepath.Join(work, "layers.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp-layers.ja.json"), layersHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp-layers.ja"), layersHTML)
 	r.inject(layersHTML, "layers", "")
 	r.runPage("layers", layersHTML, "?lang=ja", "")
 
@@ -505,7 +510,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 			_, _ = fmt.Fprintf(stderr, "read %s: %v\n", lf, rErr)
 			return 1
 		}
-		stem := strings.TrimSuffix(filepath.Base(lf), ".json")
+		stem := build.TrimDiagramExt(filepath.Base(lf))
 		labelCases.WriteString("{name:'" + stem + "',data:" + escapeAngles(strings.TrimRight(string(raw), "\r\n")) + "},")
 	}
 	labelCases.WriteString("];")
@@ -523,7 +528,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 			_, _ = fmt.Fprintf(stderr, "read %s: %v\n", ef, rErr)
 			return 1
 		}
-		stem := strings.TrimSuffix(filepath.Base(ef), ".json")
+		stem := strings.TrimSuffix(filepath.Base(ef), build.SampleExt)
 		examplesJSBuf.WriteString(`"` + stem + `":` + escapeAngles(strings.TrimRight(string(raw), "\r\n")) + ",")
 	}
 	examplesJSBuf.WriteString("};")
@@ -564,7 +569,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.runPage("hashFile", hashFileHTML, "?lang=ja#file=C%3A%5CUsers%5Cme%5CDiagrams%5Cmy%20diagram%231.json", "")
 
 	hashBuiltHTML := filepath.Join(work, "hash-built.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp.json"), hashBuiltHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp"), hashBuiltHTML)
 	r.inject(hashBuiltHTML, "hashBuilt", captureAlerts)
 	r.runPage("hashBuilt", hashBuiltHTML, "?lang=ja#load="+gzPayload, "")
 
@@ -696,9 +701,9 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.inject(stepsPhoneHTML, "stepsPhone", "")
 	r.runPage("stepsPhone", stepsPhoneHTML, "?lang=ja", "500,812")
 
-	// 9e. Per-layer positions (webapp-layer-pos.ja.json)
+	// 9e. Per-layer positions (webapp-layer-pos.ja.pjpd.json)
 	layerPosHTML := filepath.Join(work, "layer-pos.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp-layer-pos.ja.json"), layerPosHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp-layer-pos.ja"), layerPosHTML)
 	r.inject(layerPosHTML, "layerPos", "")
 	r.runPage("layerPos", layerPosHTML, "?lang=ja", "")
 
@@ -727,13 +732,13 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.runPage("samplesStamped", stampedHTML, "?lang=ja", "")
 
 	samplesBuiltHTML := filepath.Join(work, "samples-built.html")
-	r.mustBuild(filepath.Join(examplesDir, "webapp-layers.json"), samplesBuiltHTML)
+	r.mustBuild(examplePath(examplesDir, "webapp-layers"), samplesBuiltHTML)
 	r.inject(samplesBuiltHTML, "samplesBuilt", captureAlerts+examplesJS)
 	r.runPage("samplesBuilt", samplesBuiltHTML, "?lang=ja", "")
 
 	// 9g. Layouts tb and tree
 	layoutsHTML := filepath.Join(work, "layouts.html")
-	r.mustBuild(filepath.Join(examplesDir, "network-site.json"), layoutsHTML)
+	r.mustBuild(examplePath(examplesDir, "network-site"), layoutsHTML)
 	r.inject(layoutsHTML, "layouts", "")
 	r.runPage("layouts", layoutsHTML, "?lang=ja", "")
 
@@ -908,10 +913,12 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 	runDir := filepath.Join(exp, "run")
 	_ = os.MkdirAll(runDir, 0o750)
 
-	beforeJSON := filepath.Join(runDir, "webapp-before.json")
-	afterJSON := filepath.Join(runDir, "webapp-after.json")
-	_ = copyFile(filepath.Join(examplesDir, "webapp-before.json"), beforeJSON)
-	_ = copyFile(filepath.Join(examplesDir, "webapp-after.json"), afterJSON)
+	// Diagrams with each of the three extensions: this pair as .pjpd.json, layer-pos below as .pjpdjson, the others as
+	// .json. The images and the HTML always take the name without the extension (webapp-before.png, …).
+	beforeJSON := filepath.Join(runDir, "webapp-before.pjpd.json")
+	afterJSON := filepath.Join(runDir, "webapp-after.pjpd.json")
+	_ = copyFile(examplePath(examplesDir, "webapp-before"), beforeJSON)
+	_ = copyFile(examplePath(examplesDir, "webapp-after"), afterJSON)
 	r.mustBuild(beforeJSON, "")
 
 	haveMagick := browser.ResolveMagick() != ""
@@ -968,14 +975,14 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 	r.check("Re-running --align does not rewrite already aligned JSON",
 		code2 == 0 && !strings.Contains(log2, "updated frame") && filesEqual(beforeJSON, alignedCopy))
 
-	codeLR, _, _ := r.runExportArgs("--out", filepath.Join(exp, "lr"), filepath.Join(examplesDir, "webapp.json"))
+	codeLR, _, _ := r.runExportArgs("--out", filepath.Join(exp, "lr"), examplePath(examplesDir, "webapp"))
 	r.check("Diagram without frame exports using auto bounding box", codeLR == 0)
 
 	codeBrk, _, errBrk := r.runExportArgs("--out", filepath.Join(exp, "broken"), filepath.Join(fixturesDir, "broken.json"))
 	r.check("Broken JSON stops with validation error", codeBrk != 0 && strings.Contains(errBrk, "nope"))
 
 	// Layers & hidden modes
-	layersJSON := filepath.Join(examplesDir, "webapp-layers.ja.json")
+	layersJSON := examplePath(examplesDir, "webapp-layers.ja")
 	dimDir := filepath.Join(runDir, "layers-dim")
 	hideDir := filepath.Join(runDir, "layers-hide")
 	enDir := filepath.Join(runDir, "layers-en")
@@ -1020,7 +1027,7 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 	cLegOff, _, _ := r.runExportArgs("--no-legend", "--out", legOffDir, expressiveJSON)
 	r.check("go tool export --no-legend runs", cLegOff == 0)
 
-	cLegForced, _, _ := r.runExportArgs("--legend", "--out", legForcedDir, filepath.Join(examplesDir, "webapp.json"))
+	cLegForced, _, _ := r.runExportArgs("--legend", "--out", legForcedDir, examplePath(examplesDir, "webapp"))
 	r.check("go tool export --legend runs on a diagram without edge kinds", cLegForced == 0)
 
 	r.check("The image of a diagram with edge kinds has the legend",
@@ -1057,9 +1064,9 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 	routeDir := filepath.Join(exp, "route")
 	_ = os.MkdirAll(routeDir, 0o750)
 	routeWebapp := filepath.Join(routeDir, "webapp.json")
-	routeLayerPos := filepath.Join(routeDir, "layer-pos.json")
-	_ = copyFile(filepath.Join(examplesDir, "webapp.json"), routeWebapp)
-	_ = testutil.StripLayerPos(filepath.Join(examplesDir, "webapp-layer-pos.json"), routeLayerPos)
+	routeLayerPos := filepath.Join(routeDir, "layer-pos.pjpdjson")
+	_ = copyFile(examplePath(examplesDir, "webapp"), routeWebapp)
+	_ = testutil.StripLayerPos(examplePath(examplesDir, "webapp-layer-pos"), routeLayerPos)
 
 	cW1, logW1, _ := r.runExportArgs("--route", "--write-json", "--out", filepath.Join(routeDir, "out1"), routeWebapp)
 	r.check("go tool export --route --write-json writes the routed bends (and positions of an lr diagram) into the JSON",
@@ -1075,9 +1082,11 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 
 	cL1, logL1, _ := r.runExportArgs("--layers", "jobs", "--hidden", "hide", "--route", "--write-json", "--out", filepath.Join(routeDir, "jobs1"), routeLayerPos)
 	r.check("go tool export --layers jobs --route --write-json writes layerPos.jobs.pts",
-		cL1 == 0 && strings.Contains(logL1, "layer-pos.json (updated pts of layer jobs)"))
+		cL1 == 0 && strings.Contains(logL1, "layer-pos.pjpdjson (updated pts of layer jobs)"))
+	r.check("The images of layer-pos.pjpdjson are named layer-pos.svg and layer-pos.png",
+		fileContains(filepath.Join(routeDir, "jobs1", "layer-pos.svg"), "<svg") && fileContains(filepath.Join(routeDir, "jobs1", "layer-pos.png"), "PNG"))
 	r.check("Routing the jobs view leaves the shared pts and all positions as they are",
-		testutil.CheckLayerPtsOnly(filepath.Join(examplesDir, "webapp-layer-pos.json"), routeLayerPos) == nil)
+		testutil.CheckLayerPtsOnly(examplePath(examplesDir, "webapp-layer-pos"), routeLayerPos) == nil)
 
 	layerFirst := filepath.Join(routeDir, "layer-pos.first.json")
 	_ = copyFile(routeLayerPos, layerFirst)
@@ -1091,7 +1100,7 @@ func (r *runner) runExportSuite(examplesDir, fixturesDir string) {
 
 	// Tree (layout tree, roots) laid out top to bottom
 	routeTree := filepath.Join(routeDir, "network-site.json")
-	_ = copyFile(filepath.Join(examplesDir, "network-site.json"), routeTree)
+	_ = copyFile(examplePath(examplesDir, "network-site"), routeTree)
 	cT1, logT1, _ := r.runExportArgs("--route", "--write-json", "--out", filepath.Join(routeDir, "tree1"), routeTree)
 	r.check("go tool export --route --write-json writes a tree's positions and bends (layout keep, direction tb)",
 		cT1 == 0 && strings.Contains(logT1, "network-site.json (updated positions (layout keep), pts)"))
@@ -1177,6 +1186,6 @@ func (r *runner) runBuildSuite(examplesDir string) {
 	r.mustBuild(bomJSON, bomHTML)
 	r.check("trailing CRLF and leading UTF-8 BOM are stripped identically", filesEqual(crlfHTML, bomHTML))
 
-	r.check("A built HTML carries every examples/*.json as its samples (in byte order of the names)",
+	r.check("A built HTML carries every examples/*.pjpd.json as its samples (in byte order of the names)",
 		testutil.CheckCarriesSamples(crlfHTML, examplesDir) == nil)
 }

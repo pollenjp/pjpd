@@ -1,4 +1,4 @@
-// Package build embeds a diagram JSON and every examples/*.json into index.html
+// Package build embeds a diagram JSON and every examples/*.pjpd.json into index.html
 // to produce a standalone offline pJPD HTML file.
 package build
 
@@ -19,6 +19,9 @@ const (
 	diagramMark = "__PJPD_DIAGRAM_JSON__"
 	samplesMark = "__PJPD_SAMPLES_JSON__"
 )
+
+// SampleExt ends the file name of every sample: examples/<id>.pjpd.json (EN) and examples/<id>.ja.pjpd.json (JA).
+const SampleExt = ".pjpd.json"
 
 var sampleNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
@@ -50,7 +53,7 @@ func escapeScriptClose(s string) string {
 	return strings.ReplaceAll(s, "<", `\u003c`)
 }
 
-// Build embeds jsonPath and all valid examples/*.json from repoRoot into
+// Build embeds jsonPath and all valid examples/*.pjpd.json from repoRoot into
 // <repoRoot>/index.html and writes the resulting standalone HTML to outPath
 // (defaulting to DefaultOutPath(jsonPath) when outPath is empty).
 // It returns the written output path.
@@ -130,18 +133,18 @@ func collectSamples(examplesDir string) (string, error) {
 
 	fileNames := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".json") {
+		if strings.HasSuffix(e.Name(), SampleExt) {
 			fileNames = append(fileNames, e.Name())
 		}
 	}
-	// Sort in exact byte order of file names (including ".json"), matching LC_ALL=C sort and StringComparer.Ordinal.
+	// Sort in exact byte order of file names (including SampleExt), matching LC_ALL=C sort and StringComparer.Ordinal.
 	slices.Sort(fileNames)
 
 	var b strings.Builder
 	b.WriteByte('{')
 	sep := ""
 	for _, fileName := range fileNames {
-		sampleName := strings.TrimSuffix(fileName, ".json")
+		sampleName := strings.TrimSuffix(fileName, SampleExt)
 		if !sampleNameRe.MatchString(sampleName) {
 			continue
 		}

@@ -1,5 +1,5 @@
 // Package scripts_test verifies that no legacy shell/PowerShell scripts remain under scripts/,
-// and checks examples/*.json validity, bilingual EN/JA pair parity, "editor" header metadata,
+// and checks examples/*.pjpd.json validity, bilingual EN/JA pair parity, "editor" header metadata,
 // index.html placeholders and SAMPLES sync, GitHub Pages workflow stamping,
 // GitHub link attributes, and theme switcher markup.
 package scripts_test
@@ -83,13 +83,35 @@ func TestNoShellOrPowerShellScriptsRemain(t *testing.T) {
 	}
 }
 
-func TestExamplesAreValidJSON(t *testing.T) {
-	root := repoRoot(t)
-	files, err := filepath.Glob(filepath.Join(root, "examples", "*.json"))
+// exampleExt ends the file name of every example (examples/<id>.pjpd.json and examples/<id>.ja.pjpd.json).
+const exampleExt = ".pjpd.json"
+
+// exampleFiles returns the paths of everything in examples/, sorted, and fails on a file with another extension:
+// go tool build, the desktop app and the Windows packages would leave it out.
+func exampleFiles(t *testing.T, root string) []string {
+	t.Helper()
+	dir := filepath.Join(root, "examples")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("glob examples/*.json: %v", err)
+		t.Fatalf("read examples/: %v", err)
+	}
+	files := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue // .DS_Store and the like
+		}
+		if e.IsDir() || !strings.HasSuffix(e.Name(), exampleExt) {
+			t.Fatalf("examples/%s must be a file named <id>%s or <id>.ja%s", e.Name(), exampleExt, exampleExt)
+		}
+		files = append(files, filepath.Join(dir, e.Name()))
 	}
 	slices.Sort(files)
+	return files
+}
+
+func TestExamplesAreValidJSON(t *testing.T) {
+	root := repoRoot(t)
+	files := exampleFiles(t, root)
 	if len(files) != 24 {
 		t.Fatalf("Expected 24 example JSON files (12 EN + 12 JA), got %d", len(files))
 	}
@@ -116,7 +138,7 @@ func TestExamplesAreValidJSON(t *testing.T) {
 			if !ok || len(nodes) == 0 {
 				t.Fatalf("%s must have a non-empty nodes list", name)
 			}
-			stem := strings.TrimSuffix(name, ".json")
+			stem := strings.TrimSuffix(name, exampleExt)
 			if !stemRe.MatchString(stem) {
 				t.Fatalf("%s stem %q does not match ^[A-Za-z0-9._-]+$", name, stem)
 			}
@@ -166,12 +188,7 @@ func TestExamplesStartWithEditor(t *testing.T) {
 		wantEditor[k] = v
 	}
 
-	files, err := filepath.Glob(filepath.Join(root, "examples", "*.json"))
-	if err != nil {
-		t.Fatalf("glob examples/*.json: %v", err)
-	}
-	slices.Sort(files)
-	for _, f := range files {
+	for _, f := range exampleFiles(t, root) {
 		name := filepath.Base(f)
 		t.Run(name, func(t *testing.T) {
 			raw, err := os.ReadFile(f)
@@ -334,11 +351,8 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 		}
 	}
 
-	// Verify examples/*.json contains the exact 24 expected files (<id>.json and <id>.ja.json).
-	files, err := filepath.Glob(filepath.Join(root, "examples", "*.json"))
-	if err != nil {
-		t.Fatalf("glob examples/*.json: %v", err)
-	}
+	// Verify examples/ contains the exact 24 expected files (<id>.pjpd.json and <id>.ja.pjpd.json).
+	files := exampleFiles(t, root)
 	gotNames := make([]string, 0, len(files))
 	for _, f := range files {
 		gotNames = append(gotNames, filepath.Base(f))
@@ -347,14 +361,14 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 
 	wantNames := make([]string, 0, len(sampleIDs)*2)
 	for _, id := range sampleIDs {
-		wantNames = append(wantNames, id+".json", id+".ja.json")
+		wantNames = append(wantNames, id+exampleExt, id+".ja"+exampleExt)
 	}
 	slices.Sort(wantNames)
 	if !slices.Equal(gotNames, wantNames) {
-		t.Fatalf("examples/*.json files = %v, want %v", gotNames, wantNames)
+		t.Fatalf("examples/ files = %v, want %v", gotNames, wantNames)
 	}
 
-	// Verify SAMPLES[0].data.en and SAMPLES[0].data.ja match examples/webapp.json and examples/webapp.ja.json.
+	// Verify SAMPLES[0].data.en and SAMPLES[0].data.ja match examples/webapp.pjpd.json and examples/webapp.ja.pjpd.json.
 	editorMap, _ := parseEditorFromIndex(t, root)
 	editorJSONBytes, err := json.Marshal(editorMap)
 	if err != nil {
@@ -373,9 +387,9 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 		}
 		inlineMap := jsObjectLiteralToMap(t, lit, string(editorJSONBytes))
 
-		fileName := "webapp.json"
+		fileName := "webapp" + exampleExt
 		if lang == "ja" {
-			fileName = "webapp.ja.json"
+			fileName = "webapp.ja" + exampleExt
 		}
 		fileBytes, err := os.ReadFile(filepath.Join(root, "examples", fileName))
 		if err != nil {
@@ -390,7 +404,7 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 		}
 	}
 
-	// Verify structural parity across every EN (<id>.json) and JA (<id>.ja.json) pair.
+	// Verify structural parity across every EN (<id>.pjpd.json) and JA (<id>.ja.pjpd.json) pair.
 	readExample := func(name string) (map[string]any, string) {
 		raw, err := os.ReadFile(filepath.Join(root, "examples", name))
 		if err != nil {
@@ -469,8 +483,8 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 
 	for _, id := range sampleIDs {
 		t.Run(id, func(t *testing.T) {
-			en, enRaw := readExample(id + ".json")
-			ja, jaRaw := readExample(id + ".ja.json")
+			en, enRaw := readExample(id + exampleExt)
+			ja, jaRaw := readExample(id + ".ja" + exampleExt)
 
 			wantDiagID := "example-" + id
 			if en["id"] != wantDiagID || ja["id"] != wantDiagID {
@@ -482,10 +496,10 @@ func TestExamplesBilingualPairsAndIndexSamples(t *testing.T) {
 				t.Fatalf("empty title: en=%q ja=%q", enTitle, jaTitle)
 			}
 			if containsJapanese(enRaw) {
-				t.Fatalf("English example %s.json still contains Japanese characters", id)
+				t.Fatalf("English example %s%s still contains Japanese characters", id, exampleExt)
 			}
 			if !containsJapanese(jaRaw) {
-				t.Fatalf("Japanese example %s.ja.json contains no Japanese characters", id)
+				t.Fatalf("Japanese example %s.ja%s contains no Japanese characters", id, exampleExt)
 			}
 
 			for _, topKey := range []string{"layout", "direction", "roots", "legend", "frame"} {
@@ -656,15 +670,20 @@ func TestComparePlaceholder(t *testing.T) {
 	}
 }
 
-func TestPagesWorkflowWritesSampleSource(t *testing.T) {
+// The workflow runs only on main, so a pull request notices a mistake in it only here.
+func TestPagesWorkflowWritesSampleSourceAndCopiesExamples(t *testing.T) {
 	root := repoRoot(t)
 	pagesBytes, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "pages.yml"))
 	if err != nil {
 		t.Fatalf("read pages.yml: %v", err)
 	}
-	want := `sed -i "s|__PJPD_SAMPLES_SRC__|${GITHUB_REPOSITORY}/${GITHUB_SHA}|" _site/index.html`
-	if !strings.Contains(string(pagesBytes), want) {
-		t.Fatalf("pages.yml must contain %q", want)
+	for _, want := range []string{
+		`sed -i "s|__PJPD_SAMPLES_SRC__|${GITHUB_REPOSITORY}/${GITHUB_SHA}|" _site/index.html`,
+		`cp examples/*` + exampleExt + ` _site/examples/`,
+	} {
+		if !strings.Contains(string(pagesBytes), want) {
+			t.Fatalf("pages.yml must contain %q", want)
+		}
 	}
 }
 
@@ -727,21 +746,17 @@ func TestThemeMenuPresentInEditorAndCompare(t *testing.T) {
 
 func TestExamplesIconKeysAndFallbackIcons(t *testing.T) {
 	root := repoRoot(t)
-	files, err := filepath.Glob(filepath.Join(root, "examples", "*.json"))
-	if err != nil {
-		t.Fatalf("glob examples/*.json: %v", err)
-	}
-	slices.Sort(files)
+	files := exampleFiles(t, root)
 
 	bom := []byte{0xef, 0xbb, 0xbf}
 	iconKeyRe := regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}/[a-z0-9][a-z0-9._-]{0,95}$`)
 	wantIconProvs := map[string]string{
-		"gcp-vaultwarden.json":    "gcp/",
-		"gcp-vaultwarden.ja.json": "gcp/",
-		"matrix-gcp.json":         "gcp/",
-		"matrix-gcp.ja.json":      "gcp/",
-		"k8s-platform.json":       "k8s/",
-		"k8s-platform.ja.json":    "k8s/",
+		"gcp-vaultwarden.pjpd.json":    "gcp/",
+		"gcp-vaultwarden.ja.pjpd.json": "gcp/",
+		"matrix-gcp.pjpd.json":         "gcp/",
+		"matrix-gcp.ja.pjpd.json":      "gcp/",
+		"k8s-platform.pjpd.json":       "k8s/",
+		"k8s-platform.ja.pjpd.json":    "k8s/",
 	}
 	seenWanted := make(map[string]bool)
 

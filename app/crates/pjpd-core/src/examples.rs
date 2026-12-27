@@ -1,4 +1,4 @@
-//! Dynamic discovery and read-only loading of `examples/*.pjpdjson` files.
+//! Dynamic discovery and read-only loading of `examples/*.pjpdjson` files (`examples/*.pjpd.json` in the repository).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -6,6 +6,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+/// Extensions of example files, the preferred one first: what the app ships, what the repository's `examples/` holds
+/// (for development runs), and plain JSON. `.pjpd.json` must stay before `.json`, which it also ends with.
+const EXAMPLE_SUFFIXES: [&str; 3] = [".pjpdjson", ".pjpd.json", ".json"];
 
 /// Metadata for a discovered example diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,20 +47,13 @@ fn split_localized_stem(stem: &str) -> (&str, bool) {
     (stem, false)
 }
 
-/// Picks the first existing candidate directory that contains `.pjpdjson` (preferred)
-/// or `.json` files.
+/// Picks the first existing candidate directory that contains example files with the most
+/// preferred of [`EXAMPLE_SUFFIXES`].
 pub fn discover_examples_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
-    for dir in candidates {
-        if dir_has_ext(dir, ".pjpdjson") {
-            return Some(dir.clone());
-        }
-    }
-    for dir in candidates {
-        if dir_has_ext(dir, ".json") {
-            return Some(dir.clone());
-        }
-    }
-    None
+    EXAMPLE_SUFFIXES.iter().find_map(|suffix| {
+        let dir = candidates.iter().find(|dir| dir_has_ext(dir, suffix))?;
+        Some(dir.clone())
+    })
 }
 
 fn dir_has_ext(dir: &Path, ext_lower: &str) -> bool {
@@ -80,14 +77,15 @@ struct ExampleVariants {
     ja_path: Option<String>,
 }
 
-/// Lists example diagrams in `dir`, preferring `.pjpdjson` files and falling back to `.json`
-/// (for development runs against the repository's `examples/` directory).
+/// Lists example diagrams in `dir`: the files with the most preferred of [`EXAMPLE_SUFFIXES`] found there.
 ///
-/// Bilingual pairs (`<id>.pjpdjson` and `<id>.ja.pjpdjson`, or `.json`) are grouped into a
+/// Bilingual pairs (`<id>.pjpdjson` and `<id>.ja.pjpdjson`, or the other suffixes) are grouped into a
 /// single logical [`ExampleMeta`] entry with `id = <id>` so `.ja` variants are not duplicated.
 pub fn list_examples_in_dir(dir: &Path) -> io::Result<Vec<ExampleMeta>> {
-    let use_pjpdjson = dir_has_ext(dir, ".pjpdjson");
-    let suffix = if use_pjpdjson { ".pjpdjson" } else { ".json" };
+    let suffix = EXAMPLE_SUFFIXES
+        .into_iter()
+        .find(|suffix| dir_has_ext(dir, suffix))
+        .unwrap_or(".json");
 
     let mut grouped: BTreeMap<String, ExampleVariants> = BTreeMap::new();
     for entry in fs::read_dir(dir)? {
@@ -158,19 +156,10 @@ pub fn load_example_localized_from_dir(
         [base.to_string(), format!("{base}.ja")]
     };
 
-    let mut found = None;
-    for stem in &stems {
-        let pjpd_path = dir.join(format!("{stem}.pjpdjson"));
-        if pjpd_path.is_file() {
-            found = Some(pjpd_path);
-            break;
-        }
-        let json_path = dir.join(format!("{stem}.json"));
-        if json_path.is_file() {
-            found = Some(json_path);
-            break;
-        }
-    }
+    let found = stems
+        .iter()
+        .flat_map(|stem| EXAMPLE_SUFFIXES.map(|suffix| dir.join(format!("{stem}{suffix}"))))
+        .find(|path| path.is_file());
 
     let Some(target) = found else {
         return Err(io::Error::new(
@@ -290,6 +279,93 @@ mod tests {
     }
 
     #[test]
+    fn drops_the_whole_extension_of_repository_and_plain_json_files() {
+        let dir = temp_test_dir("ext");
+        let ids = || -> Vec<String> {
+            let items = list_examples_in_dir(&dir).unwrap();
+            items.into_iter().map(|item| item.id).collect()
+        };
+
+        // Plain .json only, as in the repository before its examples were named .pjpd.json.
+        let plain = dir.join("alpha.json");
+        fs::write(&plain, r#"{"title":"Plain","nodes":[]}"#).unwrap();
+        assert_eq!(ids(), ["alpha"]);
+        assert_eq!(load_example_from_dir(&dir, "alpha").unwrap().0, plain);
+
+        // .pjpd.json, as in the repository: the ID has no ".pjpd" left, and these win over plain .json.
+        let en = dir.join("alpha.pjpd.json");
+        let ja = dir.join("alpha.ja.pjpd.json");
+        fs::write(&en, r#"{"title":"Alpha","nodes":[]}"#).unwrap();
+        fs::write(&ja, r#"{"title":"アルファ","nodes":[]}"#).unwrap();
+        fs::write(dir.join("other.json"), r#"{"title":"Other","nodes":[]}"#).unwrap();
+        let items = list_examples_in_dir(&dir).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "alpha");
+        assert_eq!(items[0].title, "Alpha");
+        assert_eq!(items[0].title_ja.as_deref(), Some("アルファ"));
+        assert_eq!(load_example_from_dir(&dir, "alpha").unwrap().0, en);
+        assert_eq!(
+            load_example_localized_from_dir(&dir, "alpha", Some("ja"))
+                .unwrap()
+                .0,
+            ja
+        );
+
+        // .pjpdjson, as an installed app has them, wins over both.
+        let shipped = dir.join("alpha.pjpdjson");
+        fs::write(&shipped, r#"{"title":"Shipped","nodes":[]}"#).unwrap();
+        assert_eq!(ids(), ["alpha"]);
+        assert_eq!(load_example_from_dir(&dir, "alpha").unwrap().0, shipped);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn discovery_prefers_the_extension_and_then_the_order_of_folders() {
+        let root = temp_test_dir("discover");
+        let folder = |name: &str, file: Option<&str>| {
+            let dir = root.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            if let Some(file) = file {
+                fs::write(dir.join(file), "{}").unwrap();
+            }
+            dir
+        };
+        let empty = folder("empty", Some("notes.txt"));
+        let plain = folder("plain", Some("a.json"));
+        let repo = folder("repo", Some("a.pjpd.json"));
+        let shipped = folder("shipped", Some("a.pjpdjson"));
+        let shipped_too = folder("shipped-too", Some("a.pjpdjson"));
+        let missing = root.join("missing");
+
+        let pick = |dirs: &[&PathBuf]| {
+            discover_examples_dir(&dirs.iter().map(|d| d.to_path_buf()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            pick(&[&missing, &plain, &repo, &shipped, &shipped_too]),
+            Some(shipped)
+        );
+        assert_eq!(pick(&[&plain, &repo]), Some(repo));
+        assert_eq!(pick(&[&empty, &plain]), Some(plain));
+        assert_eq!(pick(&[&missing, &empty]), None);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "pjpd_examples_{tag}_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
     fn deduplicates_repository_bilingual_examples() {
         let repo_examples = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -300,7 +376,8 @@ mod tests {
         let items = list_examples_in_dir(&repo_examples).unwrap();
         assert_eq!(items.len(), 12);
         for item in &items {
-            assert!(!item.id.ends_with(".ja"), "unexpected .ja id: {}", item.id);
+            // Neither ".ja" nor a piece of the extension (".pjpd") is left in an ID.
+            assert!(!item.id.contains('.'), "unexpected id: {}", item.id);
             assert!(
                 item.title_ja.is_some(),
                 "missing Japanese title for {}",
