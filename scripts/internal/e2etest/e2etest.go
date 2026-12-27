@@ -824,6 +824,12 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		r.failed++
 	}
 
+	// 9l. UML node shapes & group styles
+	umlHTML := filepath.Join(work, "uml-shapes.html")
+	_ = copyFile(indexHTML, umlHTML)
+	r.inject(umlHTML, "umlShapes", examplesJS)
+	r.runPage("umlShapes", umlHTML, "?lang=ja", "1400,900")
+
 	// 10. Headless export CLI tests
 	r.runExportSuite(examplesDir, fixturesDir)
 
