@@ -1,0 +1,69 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-swimlane-order",
+  "title": "架空の UML アクティビティ図: EC 注文処理 (スイムレーン)",
+  "source": {"repo":"example/order-workflow","commit":"0123abc","files":["docs/workflows/order-fulfillment.md","services/order/state.go"],"note":"4 本の縦スイムレーン (UML アクティビティ・パーティション) で注文検証・決済オーソリ・エラー中断・Fork/Join 並行出荷を描いた架空のワークフロー図"},
+  "legend": true,
+  "kinds": {"initial":{"name":"開始ノード","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"終了ノード","color":"#047857","dark":"#34d399","shape":"final"},"flowFinal":{"name":"フロー終了 (中断)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"action":{"name":"アクション","color":"#e0eaff","dark":"#1e3157","shape":"action"},"decision":{"name":"条件分岐","color":"#fef3c7","dark":"#453312","shape":"diamond"},"sync":{"name":"Fork / Join 同期バー","color":"#334155","dark":"#cbd5e1","shape":"bar"},"send":{"name":"シグナル送信","color":"#ede9fe","dark":"#31235c","shape":"send"},"receive":{"name":"イベント受信","color":"#dcfce7","dark":"#163d27","shape":"receive"},"note":{"name":"注釈","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"laneCustomer":{"name":"顧客レーン","color":"#2563eb","dark":"#60a5fa","fill":"#f8fbff","fillDark":"#111a28","line":"solid","style":"swimlane"},"laneOrder":{"name":"注文サービスレーン","color":"#4f46e5","dark":"#818cf8","fill":"#f8f8ff","fillDark":"#15162b","line":"solid","style":"swimlane"},"lanePayment":{"name":"決済ゲートウェイレーン","color":"#b45309","dark":"#fbbf24","fill":"#fffdf5","fillDark":"#221b10","line":"solid","style":"swimlane"},"laneWarehouse":{"name":"倉庫・配送レーン","color":"#0f766e","dark":"#2dd4bf","fill":"#f5fdfb","fillDark":"#0f2321","line":"solid","style":"swimlane"}},
+  "edgeKinds": {"happy":{"name":"制御フロー","color":"#047857","dark":"#34d399","line":"solid","width":2,"end":"arrow"},"error":{"name":"例外・エラー経路","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.6,"end":"arrow"},"signal":{"name":"非同期シグナル","color":"#7c3aed","dark":"#a78bfa","line":"dashed","width":1.6,"end":"open"},"annot":{"name":"注釈リンク","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"happy","label":"正常系フロー","color":"#047857"},
+    {"id":"error","label":"拒否・中断経路","color":"#dc2626"},
+    {"id":"parallel","label":"並行フルフィルメント","color":"#7c3aed"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"lane-customer","label":"顧客 (Customer)","kind":"laneCustomer","x":20,"y":20,"w":240,"h":855},
+    {"id":"lane-order","label":"注文サービス (Order)","kind":"laneOrder","x":260,"y":20,"w":290,"h":855},
+    {"id":"lane-payment","label":"決済ゲートウェイ (Payment)","kind":"lanePayment","x":550,"y":20,"w":270,"h":855},
+    {"id":"lane-warehouse","label":"倉庫・配送 (Warehouse)","kind":"laneWarehouse","x":820,"y":20,"w":250,"h":855}
+  ],
+  "nodes": [
+    {"id":"start","label":"注文開始","kind":"initial","x":114,"y":90,"w":32,"h":32,"layers":["happy"]},
+    {"id":"submit","label":"注文を送信","sub":"カート・配送先を指定","kind":"action","x":42,"y":156,"w":176,"h":52,"layers":["happy"],"detail":"顧客がカート内容・配送先・決済トークンを含めて注文を確定・送信します。"},
+    {"id":"validate","label":"注文内容を検証","sub":"スキーマ・在庫チェック","kind":"action","x":318,"y":156,"w":184,"h":52,"layers":["happy"],"detail":"注文サービスが SKU・金額合計およびリアルタイム在庫の引き当て可否を検証します。"},
+    {"id":"dec-stock","label":"在庫あり?","kind":"decision","x":340,"y":244,"w":140,"h":68,"layers":["happy","error"]},
+    {"id":"send-pay","label":"決済リクエスト送信","sub":"Idempotency-Key 付与","kind":"send","x":318,"y":350,"w":184,"h":50,"layers":["happy"],"detail":"{\"orderId\": \"ord-90210\", \"amount\": 4800, \"currency\": \"JPY\", \"idempotencyKey\": \"idem-7f2a9c\"}","detailFormat":"code"},
+    {"id":"auth-pay","label":"決済オーソリ実行","sub":"3-D Secure・不正検知","kind":"action","x":595,"y":348,"w":180,"h":54,"layers":["happy"],"detail":"決済ゲートウェイが不正検知スコア評価とカード与信確保を 10 秒以内で実行します。"},
+    {"id":"note-sla","label":"冪等性 SLA","sub":"Idempotency-Key 必須\n最大 3 回リトライ (10 秒上限)","kind":"note","x":585,"y":144,"w":200,"h":76,"layers":["happy"]},
+    {"id":"dec-pay","label":"承認された?","kind":"decision","x":615,"y":438,"w":140,"h":68,"layers":["happy","error"]},
+    {"id":"recv-fail","label":"注文エラー通知","sub":"理由と再試行案内","kind":"receive","x":42,"y":350,"w":176,"h":50,"layers":["error"],"detail":"顧客画面が在庫切れまたは決済拒否の通知を受け取り、カートを編集可能に戻します。"},
+    {"id":"stop-abort","label":"注文キャンセル","kind":"flowFinal","x":114,"y":456,"w":32,"h":32,"layers":["error"]},
+    {"id":"fork-fulfill","label":"Fork: 並行処理開始","kind":"sync","x":310,"y":534,"w":200,"h":24,"layers":["happy","parallel"]},
+    {"id":"issue-receipt","label":"領収書を発行","sub":"請求 PDF・税額確定","kind":"action","x":318,"y":594,"w":184,"h":52,"layers":["happy","parallel"],"detail":"税額確定済みの領収書レコードを作成し、署名付き PDF を保存します。"},
+    {"id":"pack-ship","label":"ピッキング・発送","sub":"追跡番号を採番","kind":"action","x":855,"y":594,"w":180,"h":52,"layers":["happy","parallel"],"detail":"倉庫が実在庫を引き当てて配送ラベルを印刷し、追跡番号を登録します。"},
+    {"id":"join-fulfill","label":"Join: 完了同期","kind":"sync","x":310,"y":682,"w":200,"h":24,"layers":["happy","parallel"]},
+    {"id":"send-confirm","label":"完了通知を送信","sub":"領収書＋追跡番号","kind":"send","x":318,"y":740,"w":184,"h":50,"layers":["happy"]},
+    {"id":"recv-confirm","label":"発送・完了通知","sub":"メール・アプリ通知","kind":"receive","x":42,"y":740,"w":176,"h":50,"layers":["happy"]},
+    {"id":"end-ok","label":"注文完了","kind":"final","x":114,"y":818,"w":32,"h":32,"layers":["happy"]}
+  ],
+  "edges": [
+    {"id":"e-start","from":"start","to":"submit","kind":"happy","layers":["happy"]},
+    {"id":"e-submit","from":"submit","to":"validate","label":"POST /orders","kind":"happy","layers":["happy"]},
+    {"id":"e-val","from":"validate","to":"dec-stock","kind":"happy","layers":["happy"]},
+    {"id":"e-nostock","from":"dec-stock","to":"recv-fail","label":"[在庫切れ]","kind":"error","layers":["error"],"pts":[{"x":396,"y":324},{"x":130,"y":324}]},
+    {"id":"e-instock","from":"dec-stock","to":"send-pay","label":"[在庫あり]","kind":"happy","layers":["happy"],"pts":[{"x":424,"y":331}]},
+    {"id":"e-charge","from":"send-pay","to":"auth-pay","label":"charge()","kind":"signal","layers":["happy"]},
+    {"id":"e-note","from":"note-sla","to":"auth-pay","kind":"annot","layers":["happy"]},
+    {"id":"e-auth","from":"auth-pay","to":"dec-pay","kind":"happy","layers":["happy"],"pts":[{"x":699,"y":420}]},
+    {"id":"e-declined","from":"dec-pay","to":"recv-fail","label":"[拒否]","kind":"error","layers":["error"],"pts":[{"x":671,"y":426},{"x":144,"y":426}]},
+    {"id":"e-abort","from":"recv-fail","to":"stop-abort","kind":"error","layers":["error"],"pts":[{"x":116,"y":430},{"x":130,"y":430}]},
+    {"id":"e-approved","from":"dec-pay","to":"fork-fulfill","label":"[承認]","kind":"happy","layers":["happy"],"pts":[{"x":685,"y":518},{"x":424,"y":518},{"x":424,"y":508},{"x":410,"y":508}]},
+    {"id":"e-fork-receipt","from":"fork-fulfill","to":"issue-receipt","kind":"happy","layers":["happy","parallel"],"pts":[{"x":396,"y":576}]},
+    {"id":"e-fork-ship","from":"fork-fulfill","to":"pack-ship","label":"出荷指示","kind":"signal","layers":["happy","parallel"],"pts":[{"x":424,"y":570},{"x":945,"y":570}]},
+    {"id":"e-join-receipt","from":"issue-receipt","to":"join-fulfill","kind":"happy","layers":["happy","parallel"],"pts":[{"x":396,"y":664}]},
+    {"id":"e-join-ship","from":"pack-ship","to":"join-fulfill","label":"発送完了","kind":"signal","layers":["happy","parallel"],"pts":[{"x":945,"y":658},{"x":424,"y":658}]},
+    {"id":"e-notify","from":"join-fulfill","to":"send-confirm","kind":"happy","layers":["happy"]},
+    {"id":"e-confirm","from":"send-confirm","to":"recv-confirm","label":"通知イベント","kind":"signal","layers":["happy"]},
+    {"id":"e-end","from":"recv-confirm","to":"end-ok","kind":"happy","layers":["happy"]}
+  ],
+  "steps": [
+    {"id":"s1-submit","title":"1. 注文の送信と検証","text":"顧客が注文を送信すると注文サービスレーンへ渡り、スキーマ検証と在庫確認を行います。","nodes":["start","submit","validate","dec-stock"],"edges":["e-start","e-submit","e-val"]},
+    {"id":"s2-pay","title":"2. 決済オーソリ実行","text":"在庫がある場合、注文サービスが Idempotency-Key 付きの決済シグナルを決済ゲートウェイへ送り与信を確保します。","nodes":["send-pay","auth-pay","dec-pay","note-sla"],"edges":["e-instock","e-charge","e-note","e-auth"]},
+    {"id":"s3-reject","title":"3. 拒否・エラーとフロー終了","text":"在庫切れや決済拒否時はエラー経路で顧客に通知し、フロー終了ノード (⊗) で注文を中断します。","nodes":["dec-stock","dec-pay","recv-fail","stop-abort"],"edges":["e-nostock","e-declined","e-abort"]},
+    {"id":"s4-parallel","title":"4. Fork / Join による並行出荷","text":"決済承認後、Fork バーで領収書発行と倉庫ピッキング・発送を並行実行し、Join バーで双方の完了を同期します。","nodes":["fork-fulfill","issue-receipt","pack-ship","join-fulfill"],"edges":["e-approved","e-fork-receipt","e-fork-ship","e-join-receipt","e-join-ship"]},
+    {"id":"s5-complete","title":"5. 完了通知と終了ノード","text":"並行処理の合流後、顧客へ領収書と追跡番号の完了通知を送り、終了ノード (◉) でワークフローを完了します。","nodes":["send-confirm","recv-confirm","end-ok"],"edges":["e-notify","e-confirm","e-end"]}
+  ]
+}

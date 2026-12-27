@@ -1,0 +1,69 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-activity-release",
+  "title": "Sample UML Activity: Release Approval Pipeline (Vertical Spine)",
+  "source": {"repo":"example/release-pipeline","commit":"0123abc","files":[".github/workflows/release.yml","docs/release-runbook.md"],"note":"Vertical happy-path spine with a left-wing retry & safety guard (Flow Final abort) and a right-wing Fork/Join parallel rollout (all names are fictional)"},
+  "legend": true,
+  "kinds": {"initial":{"name":"Initial Node","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"Activity Final","color":"#047857","dark":"#34d399","shape":"final"},"flowFinal":{"name":"Flow Final (Abort)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"action":{"name":"Action","color":"#e0eaff","dark":"#1e3157","shape":"action"},"decision":{"name":"Decision Gate","color":"#fef3c7","dark":"#453312","shape":"diamond"},"sync":{"name":"Fork / Join Bar","color":"#334155","dark":"#cbd5e1","shape":"bar"},"send":{"name":"Send Signal","color":"#ede9fe","dark":"#31235c","shape":"send"},"receive":{"name":"Wait Event","color":"#dcfce7","dark":"#163d27","shape":"receive"},"note":{"name":"Safety Note","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"guard":{"name":"Retry & Safety Wing","color":"#b91c1c","dark":"#f87171","fill":"#fff7f7","fillDark":"#241418","line":"dashed"},"rollout":{"name":"Parallel Rollout Wing","color":"#0369a1","dark":"#38bdf8","fill":"#f4faff","fillDark":"#101f2d","line":"solid"}},
+  "edgeKinds": {"spine":{"name":"Spine Flow","color":"#047857","dark":"#34d399","line":"solid","width":2.2,"end":"arrow"},"retry":{"name":"Retry Loop","color":"#d97706","dark":"#fbbf24","line":"dashed","width":1.6,"end":"arrow"},"abort":{"name":"Abort / Rejection","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.6,"end":"arrow"},"parallel":{"name":"Rollout Fan-out","color":"#0284c7","dark":"#38bdf8","line":"solid","width":1.8,"end":"arrow"},"annot":{"name":"Note Link","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"spine","label":"Happy Path Spine","color":"#047857"},
+    {"id":"guard","label":"Retry & Safety Guard","color":"#dc2626"},
+    {"id":"parallel","label":"Parallel Rollout","color":"#0284c7"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"g-guard","label":"Left Wing: Retry & Safety Valve","kind":"guard","x":30,"y":175,"w":270,"h":425},
+    {"id":"g-deploy","label":"Right Wing: Parallel Rollout (Fork / Join)","kind":"rollout","x":635,"y":420,"w":425,"h":295}
+  ],
+  "nodes": [
+    {"id":"start","label":"Release Triggered","kind":"initial","x":454,"y":54,"w":32,"h":32,"layers":["spine"]},
+    {"id":"build-test","label":"Build & Test Suite","sub":"Unit, Integration & SBOM","kind":"action","x":375,"y":122,"w":190,"h":54,"layers":["spine"],"detail":"Builds signed release artifacts, runs full test matrices, and generates SPDX SBOM attestations."},
+    {"id":"dec-ci","label":"Checks Pass?","kind":"decision","x":400,"y":216,"w":140,"h":68,"layers":["spine","guard"]},
+    {"id":"sec-review","label":"Change Approval","sub":"Security & Peer Sign-off","kind":"action","x":375,"y":324,"w":190,"h":54,"layers":["spine"],"detail":"Requires two independent approvals (code owner + security reviewer) before promoting to production."},
+    {"id":"dec-approve","label":"Approved?","kind":"decision","x":400,"y":418,"w":140,"h":68,"layers":["spine","guard","parallel"]},
+    {"id":"note-policy","label":"Safety Valve Rules","sub":"Max 3 CI retries before freeze\nSLO breach halts promotion","kind":"note","x":50,"y":64,"w":230,"h":74,"layers":["guard"]},
+    {"id":"wait-fix","label":"Wait for Fix Commit","sub":"CI Failure Feedback","kind":"receive","x":70,"y":225,"w":190,"h":50,"layers":["guard"],"detail":"Pauses the release candidate until the author pushes a verified fix commit."},
+    {"id":"dec-retry","label":"Retry <= 3?","kind":"decision","x":95,"y":318,"w":140,"h":66,"layers":["guard"]},
+    {"id":"send-alert","label":"Notify Release Blocked","sub":"Incident & Chat Alert","kind":"send","x":70,"y":427,"w":190,"h":50,"layers":["guard"],"detail":"Posts a release freeze alert with failing check links to the release coordination channel."},
+    {"id":"halt-abort","label":"Release Aborted","kind":"flowFinal","x":140,"y":526,"w":32,"h":32,"layers":["guard"]},
+    {"id":"fork-deploy","label":"Fork: Multi-Target Rollout","kind":"sync","x":670,"y":470,"w":355,"h":24,"layers":["spine","parallel"]},
+    {"id":"deploy-canary","label":"Canary Rollout","sub":"10% -> 50% -> 100%","kind":"action","x":662,"y":540,"w":176,"h":56,"layers":["spine","parallel"],"detail":"Gradually shifts production traffic across progressive canary weights with automated error-budget gates."},
+    {"id":"deploy-edge","label":"Edge & CDN Sync","sub":"Purge & Warm Cache","kind":"action","x":858,"y":540,"w":176,"h":56,"layers":["spine","parallel"],"detail":"Publishes static assets to edge locations and pre-warms critical regional caches."},
+    {"id":"join-deploy","label":"Join: All Targets Ready","kind":"sync","x":670,"y":644,"w":355,"h":24,"layers":["spine","parallel"]},
+    {"id":"verify-health","label":"Verify SLO & Metrics","sub":"5xx < 0.5% / p99 < 300ms","kind":"action","x":375,"y":698,"w":190,"h":54,"layers":["spine","guard"],"detail":"{\"windowMinutes\": 15, \"maxErrorRate\": 0.005, \"maxP99Ms\": 300}","detailFormat":"code"},
+    {"id":"announce","label":"Publish Release Notes","sub":"Changelog & Tag","kind":"send","x":375,"y":790,"w":190,"h":48,"layers":["spine"]},
+    {"id":"end-ok","label":"Released","kind":"final","x":454,"y":872,"w":32,"h":32,"layers":["spine"]}
+  ],
+  "edges": [
+    {"id":"e-start","from":"start","to":"build-test","kind":"spine","layers":["spine"]},
+    {"id":"e-ci","from":"build-test","to":"dec-ci","kind":"spine","layers":["spine"],"pts":[{"x":484,"y":196}]},
+    {"id":"e-ci-pass","from":"dec-ci","to":"sec-review","label":"[pass]","kind":"spine","layers":["spine"]},
+    {"id":"e-ci-fail","from":"dec-ci","to":"wait-fix","label":"[fail]","kind":"retry","layers":["guard"]},
+    {"id":"e-note","from":"note-policy","to":"wait-fix","kind":"annot","layers":["guard"]},
+    {"id":"e-wait-retry","from":"wait-fix","to":"dec-retry","kind":"retry","layers":["guard"],"pts":[{"x":151,"y":297}]},
+    {"id":"e-retry-loop","from":"dec-retry","to":"build-test","label":"[yes]","kind":"retry","layers":["guard"],"pts":[{"x":179,"y":306},{"x":363,"y":306},{"x":363,"y":202},{"x":456,"y":202}]},
+    {"id":"e-retry-max","from":"dec-retry","to":"send-alert","label":"[limit]","kind":"abort","layers":["guard"]},
+    {"id":"e-rev","from":"sec-review","to":"dec-approve","kind":"spine","layers":["spine"]},
+    {"id":"e-rejected","from":"dec-approve","to":"send-alert","label":"[rejected]","kind":"abort","layers":["guard"]},
+    {"id":"e-alert-stop","from":"send-alert","to":"halt-abort","kind":"abort","layers":["guard"],"pts":[{"x":151,"y":502}]},
+    {"id":"e-approved","from":"dec-approve","to":"fork-deploy","label":"[approved]","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":626,"y":452},{"x":626,"y":482}]},
+    {"id":"e-fork-canary","from":"fork-deploy","to":"deploy-canary","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":834,"y":514},{"x":750,"y":514}]},
+    {"id":"e-fork-edge","from":"fork-deploy","to":"deploy-edge","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":862,"y":514},{"x":946,"y":514}]},
+    {"id":"e-join-canary","from":"deploy-canary","to":"join-deploy","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":750,"y":618},{"x":834,"y":618}]},
+    {"id":"e-join-edge","from":"deploy-edge","to":"join-deploy","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":946,"y":618},{"x":862,"y":618}]},
+    {"id":"e-join-verify","from":"join-deploy","to":"verify-health","label":"ready","kind":"spine","layers":["spine","parallel"],"pts":[{"x":848,"y":680},{"x":498,"y":680},{"x":498,"y":672},{"x":484,"y":672}]},
+    {"id":"e-slo-breach","from":"verify-health","to":"send-alert","label":"[SLO breach]","kind":"abort","layers":["guard"],"pts":[{"x":456,"y":503},{"x":179,"y":503}]},
+    {"id":"e-announce","from":"verify-health","to":"announce","label":"[healthy]","kind":"spine","layers":["spine"]},
+    {"id":"e-end","from":"announce","to":"end-ok","kind":"spine","layers":["spine"]}
+  ],
+  "steps": [
+    {"id":"s1-ci","title":"1. Center Spine: Build & Quality Gate","text":"Every release enters the central vertical spine for reproducible builds, automated testing, and quality-gate evaluation.","nodes":["start","build-test","dec-ci"],"edges":["e-start","e-ci"]},
+    {"id":"s2-guard","title":"2. Left Wing: Retry Loop & Safety Valve","text":"Failed checks branch to the left wing, wait for a fix commit, and retry up to three times before tripping the Flow Final safety valve.","nodes":["dec-ci","wait-fix","dec-retry","send-alert","halt-abort","note-policy"],"edges":["e-ci-fail","e-note","e-wait-retry","e-retry-loop","e-retry-max","e-alert-stop"]},
+    {"id":"s3-approve","title":"3. Change Approval Gate","text":"Passing builds proceed down the spine to security and peer sign-off; rejected releases route directly to the left-wing abort notification.","nodes":["sec-review","dec-approve","send-alert"],"edges":["e-ci-pass","e-rev","e-rejected"]},
+    {"id":"s4-rollout","title":"4. Right Wing: Parallel Fork / Join Rollout","text":"Approved releases fan out in the right wing via a Fork bar to run progressive canary deployment and edge CDN cache sync in parallel before joining.","nodes":["fork-deploy","deploy-canary","deploy-edge","join-deploy"],"edges":["e-approved","e-fork-canary","e-fork-edge","e-join-canary","e-join-edge"]},
+    {"id":"s5-verify","title":"5. Post-Deploy SLO Verification & Release","text":"The flow returns to the central spine to verify SLO metrics, publish release notes, and finish at Activity Final.","nodes":["verify-health","announce","end-ok"],"edges":["e-join-verify","e-announce","e-end"]}
+  ]
+}

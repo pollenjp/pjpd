@@ -2,7 +2,7 @@
 
 English: [json-format.md](json-format.md)
 
-見本ファイルは [`examples/`](../examples/) に日英ペア（英語版 `<id>.pjpd.json`・日本語版 `<id>.ja.pjpd.json` の計 24 ファイル）で揃っています。
+見本ファイルは [`examples/`](../examples/) に日英ペア（英語版 `<id>.pjpd.json`・日本語版 `<id>.ja.pjpd.json` の計 30 ファイル）で揃っています。
 - `ecommerce-layers.ja.pjpd.json` / `ecommerce-layers.pjpd.json` — EC プラットフォーム (13 ノード・4 グループ・21 エッジ・4 レイヤー)
 - `webapp-layers.ja.pjpd.json` / `webapp-layers.pjpd.json` — 架空の Web アプリ (3 レイヤー付き)
 - `webapp.ja.pjpd.json` / `webapp.pjpd.json` — 架空の Web アプリ (基本、`layout: "lr"`)
@@ -14,6 +14,9 @@ English: [json-format.md](json-format.md)
 - `gcp-vaultwarden.ja.pjpd.json` / `gcp-vaultwarden.pjpd.json` — Google Cloud 上で Vaultwarden を self-host 運用する架空の 2D 密集構成図 (`layout: "keep"`)。プロジェクト › リージョン › VPC の入れ子境界、月額コスト札と内訳表 (HTML の説明)、手順、自作の MIT SVG アイコンと `gcp/*` の `iconKey` を持つ
 - `matrix-gcp.ja.pjpd.json` / `matrix-gcp.pjpd.json` — Google Cloud 上の架空の Matrix (Tuwunel) チャット基盤の 2D 密集構成図。OIDC 認証・モバイル Push 通知経路・IAP SSH・月額コスト目安、自作の MIT SVG アイコンと `gcp/*` の `iconKey` を持つ
 - `k8s-platform.ja.pjpd.json` / `k8s-platform.pjpd.json` — 架空の Kubernetes アプリ基盤 (`Cluster › Namespace / Control Plane`) の 2D 密集構成図。Ingress・API + HPA・非同期 Worker + CronJob・PostgreSQL StatefulSet + PVC・最小権限 RBAC・Default-Deny NetworkPolicy・YAML マニフェスト (`code` の説明)・自作の MIT SVG アイコンと `k8s/*` の `iconKey` を持つ
+- `uml-swimlane-order.ja.pjpd.json` / `uml-swimlane-order.pjpd.json` — 4 本の縦スイムレーン (`style: "swimlane"`) による架空の EC 注文処理 UML アクティビティ図。`initial`・`final`・`flow-final`・`action`・`diamond`・`bar`・`send`・`receive`・`note` を組み合わせたワークフロー見本
+- `uml-activity-release.ja.pjpd.json` / `uml-activity-release.pjpd.json` — 中央縦スパインに正常系、左翼にリトライと安全弁 (`flow-final`)、右翼に Fork/Join (`bar`) 並行ロールアウトを対称展開した架空のリリース承認パイプライン UML アクティビティ図
+- `uml-state-deployment.ja.pjpd.json` / `uml-state-deployment.pjpd.json` — 複合状態 (`style: "composite"`) と `entry/do/exit` 区切り線付き状態ボックス (`state`)・選択擬似状態 (`diamond`)・開始/終了/異常停止ノードで構成した架空のクラウドサービス デプロイメント UML 状態マシン図
 
 エディタの **「見本を選ぶ」** には、これらが全部並ぶ。ページには `webapp.pjpd.json` と `webapp.ja.pjpd.json` の日英両方が入っていて、ほかは選んだときに UI の言語に合わせて GitHub から読む ([README](../README.ja.md#見本))。
 
@@ -213,6 +216,7 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 | `label` | 表示名 (省略時は `id`)。 |
 | `sub` | 補足 (`\n` で複数行表示)。 |
 | `kind` | `kinds` のキー (省略時は先頭の種類)。未定義の種類はエラー。 |
+| `shape` | 任意。ノード個別の形状指定 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`)。`kinds.<k>.shape` や `round` より優先する ([ノードの形状](#ノードの形状-kindskshape-nodesshape))。 |
 | `group` | 自動配置 (`"lr"`・`"tb"`・`"tree"`) で使う所属グループ `id`。配置後は中心座標から所属を判定する。 |
 | `x`, `y` | 座標 (`layout: "keep"` 時に必須)。 |
 | `w`, `h` | サイズ (既定 `170` × `60`)。 |
@@ -332,14 +336,15 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 | `dark` | 暗い表示での `color` (既定は `color`)。 |
 | `fill` | 枠の中の塗り (既定はグループの塗り)。 |
 | `fillDark` | 暗い表示での `fill` (既定は暗い表示のグループの塗り。明るい `fill` がまぶしくならないように)。 |
-| `line` | `"solid"`・`"dashed"` (既定。種類の無いグループと同じ)・`"dotted"`。 |
+| `line` | `"solid"`・`"dashed"` (`"box"` の既定。種類の無いグループと同じ)・`"dotted"`。`style` が `"swimlane"` または `"composite"` のときの既定は `"solid"`。 |
+| `style` | 任意。境界の見た目スタイル: `"box"` (既定の角丸 `rx=10` 枠)・`"swimlane"` (UML アクティビティ・パーティション: 角丸なし `rx=0`、高さ 34px のヘッダ帯＋下辺の水平区切り線、中央揃えタイトル)・`"composite"` (UML 複合状態: 大きめ角丸 `rx=16`、上部角丸ヘッダ帯＋下辺の水平区切り線)。既定の `"box"` は「JSON を出す」では出力しない。 |
 | `icon` | 左上、題の左に出すアイコン。SVG のマークアップか `data:image/…` の URI で、箱のアイコンと同じく画像としてだけ描く ([アイコンと公式アイコンパック](#アイコンと公式アイコンパック-icon-iconkey))。 |
 | `iconKey` | 任意。ローカル読込した公式アイコンパックと照合する識別キー `"<provider>/<name>"` (`"gcp/vpc"`・`"k8s/ns"` など)。未読込・未一致時は `icon` にフォールバックする ([アイコンと公式アイコンパック](#アイコンと公式アイコンパック-icon-iconkey))。 |
 
 - **エディタで**
-  - グループの横の欄で種類を選べる (なしも選べる)。
-  - 選んだグループの枠は強調の色のまま。
-  - 凡例に、見え方が描いている境界の種類を並べる。
+  - グループの横の欄で種類を選べ (なしも選べる)、種類が付いているときはその種類の `style` (`box` / `swimlane` / `composite`) も編集できる。
+  - 選んだグループの枠は強調の色のまま (`"swimlane"`・`"composite"` のヘッダ区切り線も強調色に揃う)。
+  - 凡例に、見え方が描いている境界の種類をスタイルごとのスウォッチ付きで並べる。
 - **並べ方とラベル**
   - アイコンのある種類は、並べ方がグループの題に残す幅を広げ、線のラベルは題と同じくアイコンも避ける。
 
@@ -638,11 +643,36 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 ```json
 "kinds": {
   "svc": { "name": "サービス", "color": "#e0eaff", "dark": "#1e3157" },
-  "store": { "name": "保管", "color": "#fbf3dc", "dark": "#3f3418", "round": true, "iconKey": "gcp/cloud-storage", "icon": "<svg viewBox=\"0 0 16 16\">…</svg>" }
+  "store": { "name": "保管", "color": "#fbf3dc", "dark": "#3f3418", "round": true, "iconKey": "gcp/cloud-storage", "icon": "<svg viewBox=\"0 0 16 16\">…</svg>" },
+  "step": { "name": "アクション", "color": "#e0eaff", "dark": "#1e3157", "shape": "action" },
+  "decision": { "name": "条件分岐", "color": "#fef3c7", "dark": "#453312", "shape": "diamond" },
+  "state": { "name": "状態", "color": "#e0eaff", "dark": "#1e3157", "shape": "state" }
 }
 ```
 
 `kinds` 省略時の既定 8 種: `actor`・`entry`・`service`・`job`・`db` (`round: true`)・`ai`・`unused`・`ext`。種類の `icon` / `iconKey` は、箱の側で上書きしない限りその種類の箱にみな効く ([アイコンと公式アイコンパック](#アイコンと公式アイコンパック-icon-iconkey))。
+
+### ノードの形状 (`kinds.<k>.shape`・`nodes[].shape`)
+
+`kinds.<k>.shape` およびノード個別の `nodes[].shape` に 12 種類の形状を指定できる (解決順: `node.shape` → `kinds[node.kind].shape` → `kinds[node.kind].round ? "round" : "rect"`):
+
+| `shape` | 見た目と UML での役割 |
+| --- | --- |
+| `"rect"` | 既定の角丸長方形 (`rx=8`)。 |
+| `"round"` | 大きめ角丸 (`rx=18`、`round: true` と等価)。 |
+| `"action"` | UML アクション (角丸大きめ `rx=22`)。 |
+| `"diamond"` | UML 条件分岐 / 選択ノード (◇)。線の端点はひし形の 4 斜辺・4 頂点 (`|dx|/(w/2) + |dy|/(h/2) = 1`) に正確に吸着する。 |
+| `"initial"` | UML 開始ノード / 初期擬似状態 (●)。ラベルを上部外側に表示し、線の端点は円周 (`r = min(w, h)/2`) に吸着する。 |
+| `"final"` | UML 終了ノード / 終了状態 (◉ 二重丸)。ラベルを下部外側に表示し、線の端点は円周に吸着する。 |
+| `"flow-final"` | UML フロー終了 / 異常停止 (⊗ 円内に ×)。ラベルを下部外側に表示し、線の端点は円周に吸着する。 |
+| `"bar"` | UML Fork / Join 同期バー。塗りつぶしバーとコントラストを確保した中央テキストを描く。 |
+| `"send"` | UML シグナル送信 (▶ 右端が尖った五角形)。 |
+| `"receive"` | UML イベント受信 (▷ 左端が凹んだ五角形)。 |
+| `"note"` | UML 注釈 (右上折れ紙の付箋風カード、複数行テキスト左揃え)。 |
+| `"state"` | UML 状態ボックス (角丸 `rx=14`・タイトル下の水平区切り線・`sub` 各行を `entry / …` `do / …` `exit / …` として左揃え表示)。 |
+
+- **後方互換性**: `shape`（および `groupKinds.<k>.style`）を使わない既存図では状態・fingerprint・描画・凡例既定表示・「JSON を出す」のキー構成は一切変わらない（既定値の `"rect"`・`"box"` を不要に出力しない）。
+- **編集と書き出し**: ノードを選ぶと横の欄でノード個別の形状と種類の形状を編集できる (`Ctrl+Z` 対応)。凡例は各 UML 形状のスウォッチを描き、「画像を出す」も一貫して書き出し、「変更点を出す」は形状・境界スタイルの変更を検出する。
 
 ## 書き出し枠 (`frame`) と位置揃え
 
@@ -662,8 +692,9 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 - `edgeKinds` がオブジェクトのオブジェクトで、色が CSS 色、`line` が `"solid"`・`"dashed"`・`"dotted"`、`width` が 0.5 〜 6、`start` / `end` が決まった印で、線の `kind` がそのキーであること
 - ノードの `badges` が、空でない文字列か、色の正しい `{ "text", "color" }` の配列であること
 - ノードと種類の `icon` が SVG のマークアップか `data:image/…` の URI であり、`iconKey` (`nodes`・`kinds`・`groupKinds`) が `"<provider>/<name>"` (`^[a-z0-9][a-z0-9_-]{0,31}/[a-z0-9][a-z0-9._-]{0,95}$`) の形であること
+- `kinds.<k>.shape` と `nodes[].shape`（指定時）が対応する 12 種の形状名 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`) のどれかであること
 - `legend` が `true` か `false` であること
-- `groupKinds` がオブジェクトのオブジェクトで、色が CSS 色、`line` が `"solid"`・`"dashed"`・`"dotted"`、`icon` が上と同じ形で、グループの `kind` がそのキーであること
+- `groupKinds` がオブジェクトのオブジェクトで、色が CSS 色、`line` が `"solid"`・`"dashed"`・`"dotted"`、`style` が `"box"`・`"swimlane"`・`"composite"`、`icon` が上と同じ形で、グループの `kind` がそのキーであること
 - グループの `parent` がほかの定義済みのグループを指し、`parent` をたどっても元のグループに戻らないこと
 - `steps` がオブジェクトの配列で、`id` が空でなく重複せず、`title` と `text` が文字列で、`nodes`・`edges` が配列で定義済みの箱と線の `id` を指すこと
 - `layerPos` がオブジェクトで、キーが定義済みのレイヤーの `id` で、箱は `x`・`y`、グループは `x`・`y` (と `w`・`h` は 0 より大きい) の数、線は `pts` が `{ "x", "y" }` の配列であること

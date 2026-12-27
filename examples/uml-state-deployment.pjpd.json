@@ -1,0 +1,58 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-state-deployment",
+  "title": "Sample UML State Machine: Service Deployment Lifecycle (Composite States)",
+  "source": {"repo":"example/deploy-controller","commit":"0123abc","files":["controller/fsm.go","docs/deployment-states.md"],"note":"UML State Machine using composite states, entry/do/exit state compartments, choice pseudostates, and terminal/halted endpoints (all names are fictional)"},
+  "legend": true,
+  "kinds": {"initial":{"name":"Initial Pseudostate","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"Final State","color":"#047857","dark":"#34d399","shape":"final"},"halted":{"name":"Halted (Fault Stop)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"state":{"name":"State (entry/do/exit)","color":"#e0eaff","dark":"#1e3157","shape":"state"},"liveState":{"name":"Live State","color":"#dcfce7","dark":"#163d27","shape":"state"},"warnState":{"name":"Recovery State","color":"#fee2e2","dark":"#4a2424","shape":"state"},"choice":{"name":"Choice Pseudostate","color":"#fef3c7","dark":"#453312","shape":"diamond"},"note":{"name":"State Invariant","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"compRollout":{"name":"Composite: Rollout","color":"#2563eb","dark":"#60a5fa","fill":"#f8fbff","fillDark":"#111a28","line":"solid","style":"composite"},"compServing":{"name":"Composite: Active","color":"#047857","dark":"#34d399","fill":"#f3fdf8","fillDark":"#0f241c","line":"solid","style":"composite"},"compRecovery":{"name":"Composite: Recovery","color":"#be123c","dark":"#fb7185","fill":"#fff5f7","fillDark":"#2a1219","line":"solid","style":"composite"}},
+  "edgeKinds": {"transition":{"name":"Normal Transition","color":"#047857","dark":"#34d399","line":"solid","width":2,"end":"arrow"},"fault":{"name":"Failure / Rollback","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.7,"end":"arrow"},"retry":{"name":"Recovery Retry","color":"#d97706","dark":"#fbbf24","line":"dashed","width":1.6,"end":"arrow"},"annot":{"name":"Invariant Link","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"lifecycle","label":"Normal Lifecycle","color":"#047857"},
+    {"id":"recovery","label":"Rollback & Recovery","color":"#dc2626"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"g-rollout","label":"Rolling Out","kind":"compRollout","x":300,"y":30,"w":555,"h":310},
+    {"id":"g-serving","label":"Active Serving","kind":"compServing","x":925,"y":30,"w":265,"h":310},
+    {"id":"g-recovery","label":"Rollback & Recovery","kind":"compRecovery","x":300,"y":420,"w":555,"h":200}
+  ],
+  "nodes": [
+    {"id":"s-init","label":"Deploy Requested","kind":"initial","x":114,"y":64,"w":32,"h":32,"layers":["lifecycle"]},
+    {"id":"s-queued","label":"Queued","sub":"entry / enqueueJob()\ndo / waitForSlot()\nexit / acquireLock()","kind":"state","x":25,"y":146,"w":210,"h":92,"layers":["lifecycle","recovery"],"detail":"Deployment job waits in FIFO order until the environment mutex lock is free."},
+    {"id":"s-ro-init","label":"","kind":"initial","x":320,"y":114,"w":22,"h":22,"layers":["lifecycle"]},
+    {"id":"s-staging","label":"Provisioning","sub":"entry / pullImage()\ndo / startCanary()\nexit / registerTarget()","kind":"state","x":382,"y":82,"w":205,"h":92,"layers":["lifecycle"],"detail":"Pulls the verified container digest and brings up canary replicas behind the load balancer."},
+    {"id":"s-probing","label":"Health Probing","sub":"entry / shiftTraffic(10%)\ndo / sampleLatency()\nexit / emitProbeReport()","kind":"state","x":382,"y":216,"w":205,"h":92,"layers":["lifecycle","recovery"],"detail":"{\"canaryWeight\": 10, \"probeIntervalSec\": 15, \"minHealthySamples\": 6}","detailFormat":"code"},
+    {"id":"s-choice-health","label":"SLO OK?","kind":"choice","x":698,"y":228,"w":130,"h":68,"layers":["lifecycle","recovery"]},
+    {"id":"s-active","label":"Serving Traffic","sub":"entry / shiftTraffic(100%)\ndo / serveRequests()\nexit / startDrain()","kind":"liveState","x":950,"y":82,"w":215,"h":92,"layers":["lifecycle","recovery"],"detail":"Revision handles 100% of production traffic under continuous SLO monitoring."},
+    {"id":"s-draining","label":"Draining","sub":"entry / closeIngress()\ndo / awaitInFlight(30s)\nexit / flushTelemetry()","kind":"liveState","x":950,"y":216,"w":215,"h":92,"layers":["lifecycle"],"detail":"Gracefully completes in-flight requests before releasing compute resources."},
+    {"id":"s-final","label":"Retired","kind":"final","x":1042,"y":420,"w":32,"h":32,"layers":["lifecycle"]},
+    {"id":"s-rollback","label":"Rolling Back","sub":"entry / restorePrevRev()\ndo / verifyBaseline()\nexit / releaseLock()","kind":"warnState","x":330,"y":496,"w":215,"h":92,"layers":["recovery"],"detail":"Reverts traffic routing immediately to the previous known-good revision and checks baseline metrics."},
+    {"id":"s-choice-rb","label":"Recovered?","kind":"choice","x":685,"y":508,"w":140,"h":68,"layers":["recovery"]},
+    {"id":"s-halted","label":"Halted (Manual Ops)","kind":"halted","x":739,"y":664,"w":32,"h":32,"layers":["recovery"]},
+    {"id":"s-note","label":"State Invariants","sub":"1 deploy lock per environment\nAuto-rollback within 60s when\n5xx > 1% or p99 > 500ms","kind":"note","x":25,"y":494,"w":215,"h":94,"layers":["recovery"]}
+  ],
+  "edges": [
+    {"id":"e-init","from":"s-init","to":"s-queued","kind":"transition","layers":["lifecycle"]},
+    {"id":"e-start-ro","from":"s-queued","to":"s-staging","label":"startRollout","kind":"transition","layers":["lifecycle"],"pts":[{"x":356,"y":192},{"x":356,"y":137}]},
+    {"id":"e-ro-init","from":"s-ro-init","to":"s-staging","kind":"transition","layers":["lifecycle"],"pts":[{"x":362,"y":119}]},
+    {"id":"e-ready","from":"s-staging","to":"s-probing","label":"readyProbeOK","kind":"transition","layers":["lifecycle"],"pts":[{"x":485,"y":195}]},
+    {"id":"e-eval","from":"s-probing","to":"s-choice-health","label":"probeComplete","kind":"transition","layers":["lifecycle","recovery"]},
+    {"id":"e-promote","from":"s-choice-health","to":"s-active","label":"[healthy]","kind":"transition","layers":["lifecycle"],"pts":[{"x":763,"y":200},{"x":1058,"y":200}]},
+    {"id":"e-retire","from":"s-active","to":"s-draining","label":"retireVersion","kind":"transition","layers":["lifecycle"],"pts":[{"x":1086,"y":195}]},
+    {"id":"e-final","from":"s-draining","to":"s-final","label":"drained","kind":"transition","layers":["lifecycle"]},
+    {"id":"e-degraded","from":"s-choice-health","to":"s-rollback","label":"[degraded]","kind":"fault","layers":["recovery"],"pts":[{"x":763,"y":408},{"x":424,"y":408}]},
+    {"id":"e-runtime-fault","from":"s-active","to":"s-rollback","label":"runtimeAlert","kind":"fault","layers":["recovery"],"pts":[{"x":1030,"y":186},{"x":873,"y":186},{"x":873,"y":470},{"x":452,"y":470}]},
+    {"id":"e-check-rb","from":"s-rollback","to":"s-choice-rb","label":"baselineChecked","kind":"fault","layers":["recovery"]},
+    {"id":"e-requeue","from":"s-choice-rb","to":"s-queued","label":"[yes / retry]","kind":"retry","layers":["recovery"],"pts":[{"x":755,"y":454},{"x":130,"y":454}]},
+    {"id":"e-halt","from":"s-choice-rb","to":"s-halted","label":"[no / escalate]","kind":"fault","layers":["recovery"]},
+    {"id":"e-note","from":"s-note","to":"s-rollback","kind":"annot","layers":["recovery"],"pts":[{"x":285,"y":542}]}
+  ],
+  "steps": [
+    {"id":"s1-queue","title":"1. Queued State & Lock Acquisition","text":"A deployment request enters the Queued state, waits for an open execution slot, and acquires the environment lock on exit.","nodes":["s-init","s-queued"],"edges":["e-init"]},
+    {"id":"s2-rollout","title":"2. Composite State: Rolling Out","text":"Inside the Rolling Out composite state, Provisioning brings up canary replicas and Health Probing evaluates SLOs at the Choice pseudostate.","nodes":["s-ro-init","s-staging","s-probing","s-choice-health"],"edges":["e-start-ro","e-ro-init","e-ready","e-eval"]},
+    {"id":"s3-serving","title":"3. Composite State: Active Serving & Retirement","text":"Healthy revisions promote into Active Serving (100% traffic) and eventually drain gracefully to the Retired final state.","nodes":["s-active","s-draining","s-final"],"edges":["e-promote","e-retire","e-final"]},
+    {"id":"s4-recovery","title":"4. Composite State: Rollback & Halted","text":"A failed canary probe or runtime alert transitions into Rollback & Recovery; recovered baselines can re-queue while unrecovered faults escalate to Halted.","nodes":["s-rollback","s-choice-rb","s-halted","s-note"],"edges":["e-degraded","e-runtime-fault","e-check-rb","e-requeue","e-halt","e-note"]}
+  ]
+}

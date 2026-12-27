@@ -1,0 +1,69 @@
+{
+  "editor": {"name":"pJPD","url":"https://github.com/pollenjp/pjpd","license":"MIT"},
+  "id": "example-uml-activity-release",
+  "title": "架空の UML アクティビティ図: リリース承認パイプライン (縦スパイン)",
+  "source": {"repo":"example/release-pipeline","commit":"0123abc","files":[".github/workflows/release.yml","docs/release-runbook.md"],"note":"中央の縦スパインに正常系を置き、左翼にリトライ・安全弁 (フロー終了)、右翼に Fork/Join 並行デプロイを対称展開した架空のパイプライン図"},
+  "legend": true,
+  "kinds": {"initial":{"name":"開始ノード","color":"#1e293b","dark":"#e2e8f0","shape":"initial"},"final":{"name":"終了ノード","color":"#047857","dark":"#34d399","shape":"final"},"flowFinal":{"name":"フロー終了 (異常停止)","color":"#dc2626","dark":"#f87171","shape":"flow-final"},"action":{"name":"アクション","color":"#e0eaff","dark":"#1e3157","shape":"action"},"decision":{"name":"条件ゲート","color":"#fef3c7","dark":"#453312","shape":"diamond"},"sync":{"name":"Fork / Join 同期バー","color":"#334155","dark":"#cbd5e1","shape":"bar"},"send":{"name":"シグナル送信","color":"#ede9fe","dark":"#31235c","shape":"send"},"receive":{"name":"イベント待機","color":"#dcfce7","dark":"#163d27","shape":"receive"},"note":{"name":"安全弁メモ","color":"#fef9c3","dark":"#3b3413","shape":"note"}},
+  "groupKinds": {"guard":{"name":"左翼: リトライ・安全弁","color":"#b91c1c","dark":"#f87171","fill":"#fff7f7","fillDark":"#241418","line":"dashed"},"rollout":{"name":"右翼: 並行デプロイ戦略","color":"#0369a1","dark":"#38bdf8","fill":"#f4faff","fillDark":"#101f2d","line":"solid"}},
+  "edgeKinds": {"spine":{"name":"正常フロー","color":"#047857","dark":"#34d399","line":"solid","width":2.2,"end":"arrow"},"retry":{"name":"リトライ経路","color":"#d97706","dark":"#fbbf24","line":"dashed","width":1.6,"end":"arrow"},"abort":{"name":"中止・拒否経路","color":"#dc2626","dark":"#f87171","line":"dashed","width":1.6,"end":"arrow"},"parallel":{"name":"並行展開フロー","color":"#0284c7","dark":"#38bdf8","line":"solid","width":1.8,"end":"arrow"},"annot":{"name":"注釈リンク","color":"#94a3b8","dark":"#64748b","line":"dotted","width":1.5,"end":"none"}},
+  "layers": [
+    {"id":"spine","label":"正常系スパイン","color":"#047857"},
+    {"id":"guard","label":"リトライ・安全弁","color":"#dc2626"},
+    {"id":"parallel","label":"並行ロールアウト","color":"#0284c7"}
+  ],
+  "layout": "keep",
+  "direction": "tb",
+  "groups": [
+    {"id":"g-guard","label":"左翼: 待機・リトライと安全弁","kind":"guard","x":30,"y":175,"w":270,"h":425},
+    {"id":"g-deploy","label":"右翼: 並行デプロイ戦略 (Fork / Join)","kind":"rollout","x":635,"y":420,"w":425,"h":295}
+  ],
+  "nodes": [
+    {"id":"start","label":"リリース開始","kind":"initial","x":454,"y":54,"w":32,"h":32,"layers":["spine"]},
+    {"id":"build-test","label":"ビルド・自動テスト","sub":"単体・結合テスト・SBOM","kind":"action","x":375,"y":122,"w":190,"h":54,"layers":["spine"],"detail":"署名済みリリース成果物のビルド、テスト群の実行、SPDX 形式の SBOM 生成を行います。"},
+    {"id":"dec-ci","label":"品質ゲート通過?","kind":"decision","x":400,"y":216,"w":140,"h":68,"layers":["spine","guard"]},
+    {"id":"sec-review","label":"リリース承認レビュー","sub":"セキュリティ・相互確認","kind":"action","x":375,"y":324,"w":190,"h":54,"layers":["spine"],"detail":"本番昇格前にコード所有者とセキュリティ担当の 2 名による承認を取得します。"},
+    {"id":"dec-approve","label":"承認された?","kind":"decision","x":400,"y":418,"w":140,"h":68,"layers":["spine","guard","parallel"]},
+    {"id":"note-policy","label":"安全弁ルール","sub":"CI 再試行は最大 3 回で凍結\nSLO 逸脱時は即時昇格停止","kind":"note","x":50,"y":64,"w":230,"h":74,"layers":["guard"]},
+    {"id":"wait-fix","label":"修正コミット待機","sub":"CI 失敗の修正待ち","kind":"receive","x":70,"y":225,"w":190,"h":50,"layers":["guard"],"detail":"作成者が修正コミットを push するまでリリース候補を一時待機します。"},
+    {"id":"dec-retry","label":"再試行 3 回以内?","kind":"decision","x":95,"y":318,"w":140,"h":66,"layers":["guard"]},
+    {"id":"send-alert","label":"リリース中止通知","sub":"障害・チャット通知","kind":"send","x":70,"y":427,"w":190,"h":50,"layers":["guard"],"detail":"失敗したチェックのリンク付きでリリース凍結アラートを連絡チャネルへ送信します。"},
+    {"id":"halt-abort","label":"リリース異常停止","kind":"flowFinal","x":140,"y":526,"w":32,"h":32,"layers":["guard"]},
+    {"id":"fork-deploy","label":"Fork: マルチターゲット展開","kind":"sync","x":670,"y":470,"w":355,"h":24,"layers":["spine","parallel"]},
+    {"id":"deploy-canary","label":"カナリア配信","sub":"10% -> 50% -> 100%","kind":"action","x":662,"y":540,"w":176,"h":56,"layers":["spine","parallel"],"detail":"エラーバジェットを監視しながら本番トラフィックの比率を段階的に切り替えます。"},
+    {"id":"deploy-edge","label":"エッジ・CDN 同期","sub":"キャッシュ更新・予熱","kind":"action","x":858,"y":540,"w":176,"h":56,"layers":["spine","parallel"],"detail":"静的アセットをエッジ拠点へ配信し、主要リージョンのキャッシュを事前ウォームアップします。"},
+    {"id":"join-deploy","label":"Join: 全展開完了同期","kind":"sync","x":670,"y":644,"w":355,"h":24,"layers":["spine","parallel"]},
+    {"id":"verify-health","label":"SLO・メトリクス検証","sub":"5xx < 0.5% / p99 < 300ms","kind":"action","x":375,"y":698,"w":190,"h":54,"layers":["spine","guard"],"detail":"{\"windowMinutes\": 15, \"maxErrorRate\": 0.005, \"maxP99Ms\": 300}","detailFormat":"code"},
+    {"id":"announce","label":"リリースノート配信","sub":"変更履歴・タグ公開","kind":"send","x":375,"y":790,"w":190,"h":48,"layers":["spine"]},
+    {"id":"end-ok","label":"リリース完了","kind":"final","x":454,"y":872,"w":32,"h":32,"layers":["spine"]}
+  ],
+  "edges": [
+    {"id":"e-start","from":"start","to":"build-test","kind":"spine","layers":["spine"]},
+    {"id":"e-ci","from":"build-test","to":"dec-ci","kind":"spine","layers":["spine"],"pts":[{"x":484,"y":196}]},
+    {"id":"e-ci-pass","from":"dec-ci","to":"sec-review","label":"[通過]","kind":"spine","layers":["spine"]},
+    {"id":"e-ci-fail","from":"dec-ci","to":"wait-fix","label":"[失敗]","kind":"retry","layers":["guard"]},
+    {"id":"e-note","from":"note-policy","to":"wait-fix","kind":"annot","layers":["guard"]},
+    {"id":"e-wait-retry","from":"wait-fix","to":"dec-retry","kind":"retry","layers":["guard"],"pts":[{"x":151,"y":297}]},
+    {"id":"e-retry-loop","from":"dec-retry","to":"build-test","label":"[再試行]","kind":"retry","layers":["guard"],"pts":[{"x":179,"y":306},{"x":363,"y":306},{"x":363,"y":202},{"x":456,"y":202}]},
+    {"id":"e-retry-max","from":"dec-retry","to":"send-alert","label":"[上限超過]","kind":"abort","layers":["guard"]},
+    {"id":"e-rev","from":"sec-review","to":"dec-approve","kind":"spine","layers":["spine"]},
+    {"id":"e-rejected","from":"dec-approve","to":"send-alert","label":"[却下]","kind":"abort","layers":["guard"]},
+    {"id":"e-alert-stop","from":"send-alert","to":"halt-abort","kind":"abort","layers":["guard"],"pts":[{"x":151,"y":502}]},
+    {"id":"e-approved","from":"dec-approve","to":"fork-deploy","label":"[承認]","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":626,"y":452},{"x":626,"y":482}]},
+    {"id":"e-fork-canary","from":"fork-deploy","to":"deploy-canary","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":834,"y":514},{"x":750,"y":514}]},
+    {"id":"e-fork-edge","from":"fork-deploy","to":"deploy-edge","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":862,"y":514},{"x":946,"y":514}]},
+    {"id":"e-join-canary","from":"deploy-canary","to":"join-deploy","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":750,"y":618},{"x":834,"y":618}]},
+    {"id":"e-join-edge","from":"deploy-edge","to":"join-deploy","kind":"parallel","layers":["spine","parallel"],"pts":[{"x":946,"y":618},{"x":862,"y":618}]},
+    {"id":"e-join-verify","from":"join-deploy","to":"verify-health","label":"展開完了","kind":"spine","layers":["spine","parallel"],"pts":[{"x":848,"y":680},{"x":498,"y":680},{"x":498,"y":672},{"x":484,"y":672}]},
+    {"id":"e-slo-breach","from":"verify-health","to":"send-alert","label":"[SLO 逸脱]","kind":"abort","layers":["guard"],"pts":[{"x":456,"y":503},{"x":179,"y":503}]},
+    {"id":"e-announce","from":"verify-health","to":"announce","label":"[正常]","kind":"spine","layers":["spine"]},
+    {"id":"e-end","from":"announce","to":"end-ok","kind":"spine","layers":["spine"]}
+  ],
+  "steps": [
+    {"id":"s1-ci","title":"1. 中央スパイン: ビルドと品質ゲート","text":"すべてのリリースは中央の縦スパインを真っ直ぐ進み、再現ビルド・自動テスト・品質ゲートの判定を受けます。","nodes":["start","build-test","dec-ci"],"edges":["e-start","e-ci"]},
+    {"id":"s2-guard","title":"2. 左翼: リトライと安全弁","text":"品質ゲート失敗時は左翼へ分岐して修正コミットを待機し、最大 3 回まで再試行します。上限超過時は安全弁としてフロー終了 (⊗) で異常停止します。","nodes":["dec-ci","wait-fix","dec-retry","send-alert","halt-abort","note-policy"],"edges":["e-ci-fail","e-note","e-wait-retry","e-retry-loop","e-retry-max","e-alert-stop"]},
+    {"id":"s3-approve","title":"3. リリース承認ゲート","text":"テスト通過後はセキュリティ・相互レビューへ進み、却下された場合は左翼の中止通知・異常停止へ合流します。","nodes":["sec-review","dec-approve","send-alert"],"edges":["e-ci-pass","e-rev","e-rejected"]},
+    {"id":"s4-rollout","title":"4. 右翼: Fork / Join 並行ロールアウト","text":"承認後は右翼の Fork バーからカナリア配信とエッジ・CDN 同期を対称に並行実行し、Join バーで完了を待ち合わせます。","nodes":["fork-deploy","deploy-canary","deploy-edge","join-deploy"],"edges":["e-approved","e-fork-canary","e-fork-edge","e-join-canary","e-join-edge"]},
+    {"id":"s5-verify","title":"5. SLO 検証とリリース完了","text":"並行展開が完了すると中央スパインへ戻り、SLO・メトリクス検証を経てリリースノートを配信し終了ノード (◉) に到達します。","nodes":["verify-health","announce","end-ok"],"edges":["e-join-verify","e-announce","e-end"]}
+  ]
+}
