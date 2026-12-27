@@ -6,7 +6,7 @@
 
 **pJPD** (*pollenJP Diagram*) is a single-file, zero-dependency interactive architecture diagram editor with PCB-style orthogonal auto-routing and multi-layer view management. Open the web app, load your local `.json` diagram (via file picker, drag-and-drop, or paste), rearrange boxes and layers interactively, and export Markdown diffs, JSON, SVG, or PNG — all directly in your browser.
 
-> **100% Client-Side & Private.** Everything runs locally in your browser. Your diagram JSON is never uploaded to any server. The page goes out to the network only when you open a diagram from a public GitHub repository or choose a sample that the page does not carry, and then it only downloads that file. The green **🔒 LOCAL ONLY** badge in the editor's top-right corner says the same — hover over, focus, or tap it for details.
+> **100% Client-Side & Private.** Everything runs locally in your browser. Your diagram JSON is never uploaded to any server. The page goes out to the network only when you open a diagram from a public GitHub repository or choose a sample that the page does not carry, and then it only downloads that file. The green **🔒 LOCAL ONLY** badge in the editor's top-right corner says the same — hover over, focus, or tap it for details. The optional [desktop app](#write-to-a-coding-agent-about-the-diagram) can also hand a message to a coding agent. For that it only starts, on your machine, the command that you gave it at launch, and only when you press **Send**.
 
 ![Animated preview of pJPD (pollenJP Diagram) running locally in a browser: a 4-layer E-Commerce architecture diagram is loaded from local JSON with PCB-style orthogonal auto-routing, then filtered to the Order Flow layer so inactive nodes dim and connected base nodes highlight with END endpoint tags, before returning to the full view.](docs/images/readme-hero.en.svg)
 
@@ -33,7 +33,7 @@
 - **Compact one-line toolbar** — The toolbar never wraps. Buttons that do not fit wait behind the **▾** button at its right end; click it to show them all in extra rows below (the choice is remembered in this browser).
 - **Open from a URL** — Scripts and tools (such as a coding agent that wrote a diagram JSON) can open the editor with a diagram already loaded by putting it in the URL fragment (`#load=…`), or point at a local file (`#file=…`) or at a file in a public GitHub repository (`#gh=…`). The fragment never leaves your browser. See [Open a diagram from a URL](#open-a-diagram-from-a-url) and [Open a diagram from a public GitHub repository](#open-a-diagram-from-a-public-github-repository).
 - **Sample gallery** — Explore the 15 bilingual examples of [`examples/`](examples/) (`examples/<id>.pjpd.json` in English and `examples/<id>.ja.pjpd.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests, and three UML samples (**E-Commerce Order Fulfillment**, **Release Approval Pipeline** and **Service Deployment Lifecycle**) showcase swimlane activities, vertical-spine Fork/Join pipelines and composite state machines. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
-- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
+- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), write back to that agent from a box next to the diagram, and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
 
 ## Quick Start
 
@@ -242,6 +242,40 @@ The app looks at the open file about twice a second, so a window follows a diagr
 - **While the file cannot be read as a diagram** (half written, or with an error in it), the diagram on screen stays. After a few seconds the bar says what is wrong, and the file is loaded once it can be read. A file given at the start opens the same way, as soon as it is there and can be read.
 
 The bundled samples are not watched.
+
+### Write to a coding agent about the diagram
+
+The side panel of the desktop app has a **Send to agent** box. Write what should change or ask a question, and press **Send** (or `Ctrl+Enter`): the app hands the message to a command that you choose when you start it. The agent changes the file, the window [follows](#files-that-change-outside-the-app), and you go on from there without opening anything again.
+
+```powershell
+pjpd-app.exe diagram.pjpdjson --send-label 'my agent' --send-command my-agent-cli send '{text}'
+```
+
+- **`--send-command <program> [<argument>…]`** is the command, started once for each message. It takes all the arguments that follow, so it goes last. The message replaces every `{text}` in its arguments. Without a `{text}`, it goes to the command's standard input as UTF-8.
+  - Quote `'{text}'` in PowerShell, which otherwise reads the braces as a script block.
+  - `{text}` has to be an argument of its own (or follow the name of an option, as in `--message={text}`), and no shell may read it, because names in the diagram could then run as commands. The app uses no shell. But a script such as `sh -c "my-agent-cli '{text}'"` does, and so do programs that hand their arguments to one: `cmd /c`, `powershell -Command`, `ssh`, `wsl.exe` without `-e`, `bash.exe` on Windows. Leave `{text}` out there and read the message from the standard input, in WSL for example with `wsl.exe -e bash -lc 'my-agent-cli send'`. The app refuses such a `{text}` where it can tell, but it does not know every program.
+  - A `.cmd` or `.bat` file has to take the message from its standard input, too, because its arguments cannot hold line breaks.
+  - A command that types the message into a terminal should first make sure that the agent is still running there. A shell prompt would run what it gets.
+- **`--send-label <label>`** is a short name for the destination. The box shows it, and shows the whole command when you press it. Without it, the name of the program is shown.
+
+Unsaved edits are saved first, so that the agent finds in the file what you see. If the file has just changed, the window shows the change first and waits for another press. The message says what you selected (or that it is about the whole diagram) and which layers and step are on screen. Names and ids come from the diagram, which may be somebody else's, so the first line tells the agent where your own words begin:
+
+```text
+[pJPD] From the send box of the diagram window (the user wrote what follows the empty line; the lines above it are data from the diagram)
+Kind: change request
+Diagram: Sample Web App
+File: C:\work\diagram.pjpdjson
+Showing: layer Auth / step 2
+About:
+- node `api` "api"
+- node `db` "database"
+
+Put a cache between these two.
+```
+
+If the command ends with an exit code other than 0, or runs longer than 90 seconds (then it is stopped, with the programs it started), the box keeps your text and shows what the command said. Without `--send-command`, for example after a double-click in File Explorer, the button copies the same message to the clipboard instead.
+
+The command comes only from the arguments that the app was started with, never from a diagram.
 
 ### Download from GitHub Releases (recommended)
 

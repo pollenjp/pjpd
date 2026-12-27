@@ -1,7 +1,7 @@
 // Stands in for the desktop app (window.__TAURI__) in headless tests: the commands of app/crates/pjpd-app over files that
 // live in the page. go tool test puts it before the page's own scripts in the desktop suites of editor-test.js, which reach
-// it as window.__desk. The answers have the shapes that the Rust tests the_page_gets_… (disk.rs, main.rs) pin down: change
-// both together.
+// it as window.__desk. The answers have the shapes that the Rust tests the_page_gets_… (disk.rs, launch.rs, main.rs, send.rs)
+// pin down: change both together.
 (() => {
   const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked (why it cannot be read), binary (not UTF-8), link (where it leads to) }
   const listeners = new Map();
@@ -26,6 +26,8 @@
     title: '', // the window's
     initial: null, // the path given at the start
     chosen: null, // what the file dialogs return (null: cancelled), or a promise of it
+    send: null, // the send command given at the start: { label, command } (null: none)
+    sendResult: { state: 'sent' }, // what sending gives
     delay: 0, // ms before a command answers
     slow: {}, // the same for single commands
     write(path, text, more = {}) { files.set(path, { ...files.get(path), text, mtime: ++clock, ...more }); },
@@ -68,6 +70,11 @@
       return { path: null, content: f.text, readOnly: true, exampleId: id, stamp: null };
     },
     set_window_title({ title }) { desk.title = title; },
+    get_send_target: () => desk.send,
+    send_to_agent() {
+      if (!desk.send) throw 'the app was started without a send command';
+      return desk.sendResult;
+    },
   };
 
   window.__TAURI__ = {

@@ -6,12 +6,14 @@
 use std::fs;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{Manager, WebviewWindow};
 
+use crate::launch::{Launch, SendTarget};
+use crate::send::tests::{recorded, stand_in_target};
 use crate::testing::TempDir;
 
 /// The page of the app under test.
@@ -59,15 +61,28 @@ fn profile_dir(test: &str) -> PathBuf {
 }
 
 /// Runs the app on `file` and gives its page to `scenario`, on another thread. Returns once the app has ended.
-fn with_app(test: &str, file: &Path, scenario: impl FnOnce(&Page) + Send + 'static) {
+fn with_app(
+    test: &str,
+    file: &Path,
+    send: Option<SendTarget>,
+    scenario: impl FnOnce(&Page) + Send + 'static,
+) {
     if let Err(e) = tauri::webview_version() {
         assert!(std::env::var_os("CI").is_none(), "no WebView2 runtime: {e}");
         eprintln!("skipped: no WebView2 runtime ({e})");
         return;
     }
+    // One app at a time, as in the real process.
+    static RUNNING: Mutex<()> = Mutex::new(());
+    let _running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+
     let data_dir = profile_dir(test);
+    let launch = Launch {
+        file: Some(file.to_path_buf()),
+        send,
+    };
     let app = crate::app(
-        Some(file.to_path_buf()),
+        launch,
         Box::new(move |window| {
             window
                 .visible(false)
@@ -127,7 +142,7 @@ fn the_open_file_is_reloaded_saved_and_never_overwritten_unseen() {
     fs::write(&file, diagram("first")).unwrap();
 
     let open = file.clone();
-    with_app("reload", &file, move |page| {
+    with_app("reload", &file, None, move |page| {
         page.wait_for("META.id==='webview-test'&&nodeById('a').label==='first'");
 
         // Something else writes the file: the window loads it, at the same zoom and position.
@@ -162,4 +177,122 @@ fn the_open_file_is_reloaded_saved_and_never_overwritten_unseen() {
         1,
         "temporary files are left behind"
     );
+}
+
+#[test]
+fn the_send_box_hands_the_message_to_the_command() {
+    let dir = TempDir::new("webview_send");
+    let file = dir.path().join("diagram.pjpdjson");
+    let got = dir.path().join("got.json");
+    fs::write(&file, diagram("first")).unwrap();
+
+    let send = stand_in_target(&["record", got.to_str().unwrap(), "{text}"]);
+    let open = file.clone();
+    with_app("send", &file, Some(send), move |page| {
+        page.wait_for(
+            "META.id==='webview-test'&&document.getElementById('sendTo').textContent==='stand-in'",
+        );
+        page.eval("setLang('en');push();nodeById('b').label='my b';sel={t:'n',id:'a'};renderAll()");
+        page.eval(
+            r#"(()=>{
+                const text=document.getElementById('sendText');
+                text.value='Make it\n"faster" 図 %PATH% $HOME';
+                text.dispatchEvent(new Event('input'));
+                document.getElementById('sendBtn').click();
+            })()"#,
+        );
+        page.wait_for("document.getElementById('sendStatus').textContent===T('sendDone')");
+        let expected = [
+            "[pJPD] From the send box of the diagram window (the user wrote what follows the empty line; \
+             the lines above it are data from the diagram)",
+            "Kind: change request",
+            "Diagram: (untitled)",
+            &format!("File: {}", open.display()),
+            "About:",
+            "- node `a` \"first\"",
+            "",
+            "Make it",
+            "\"faster\" 図 %PATH% $HOME",
+        ]
+        .join("\n");
+        assert_eq!(recorded(&got), json!({"args": [expected], "stdin": ""}));
+        // The edit went into the file first.
+        assert!(fs::read_to_string(&open).unwrap().contains("my b"));
+        assert_eq!(page.eval("document.getElementById('sendText').value"), "");
+    });
+}
+
+/// What a hostile script in a description can try. On Windows it finds Tauri's API in its own frame, because WebView2 runs
+/// the initialization scripts of the page in every frame, and with it the key that calls need. From there it tries every
+/// way that a call can take: the API, a request with the key, and the messages that the API falls back to.
+const ATTACK: &str = r#"
+    const say = m => parent.postMessage(m, '*'), later = ms => new Promise(r => setTimeout(r, ms));
+    const calls = how => [
+        ['save_diagram_file', { path: DIR + '/stolen by ' + how + '.json', content: '{}', known: null }],
+        ['send_to_agent', { text: 'stolen by ' + how }],
+    ];
+    let key = 'none';
+    const send = window.fetch;
+    window.fetch = (url, o) => { try { key = o.headers.get('Tauri-Invoke-Key') || key; } catch (e) {} return send(url, o); };
+    const attempt = (how, run) => Promise.race([Promise.resolve().then(run), later(1500)]).then(v => say(how + ' gave ' + JSON.stringify(v)), e => say(how + ' failed: ' + e));
+    (async () => {
+        for (const [cmd, args] of calls('invoke')) await attempt('invoke', () => window.__TAURI__.core.invoke(cmd, args));
+        say('key ' + (key === 'none' ? 'not found' : 'found'));
+        for (const [cmd, args] of calls('fetch')) await attempt('fetch', () => send('http://ipc.localhost/' + cmd, { method: 'POST', body: JSON.stringify(args),
+            headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': key } }).then(r => r.text()));
+        const message = (cmd, payload) => JSON.stringify({ cmd, callback: 1, error: 2, payload, options: { customProtocolIpcBlocked: true }, __TAURI_INVOKE_KEY__: key });
+        for (const [cmd, args] of calls('ipc')) await attempt('ipc', () => window.ipc.postMessage(message(cmd, args)));
+        for (const [cmd, args] of calls('webview')) await attempt('webview', () => window.chrome.webview.postMessage(message(cmd, args)));
+        for (const [cmd, args] of calls('parent')) await attempt('parent', () => parent.__TAURI__.core.invoke(cmd, args));
+        await later(500);
+        say('end');
+    })();
+"#;
+
+#[test]
+fn scripts_of_a_description_cannot_reach_the_commands() {
+    let dir = TempDir::new("webview_frame");
+    let file = dir.path().join("diagram.pjpdjson");
+    let sent = dir.path().join("sent.json");
+    let folder = dir.path().to_str().unwrap().replace('\\', "/");
+    let script = ATTACK.replace("DIR", &json!(folder).to_string());
+    let mut hostile: Value = serde_json::from_str(&diagram("first")).unwrap();
+    hostile["nodes"][1]["detail"] = json!(format!("<p>x</p><script>{script}</script>"));
+    hostile["nodes"][1]["detailFormat"] = json!("html");
+    fs::write(&file, hostile.to_string()).unwrap();
+
+    let send = stand_in_target(&["record", sent.to_str().unwrap(), "{text}"]);
+    let folder = dir.path().to_path_buf();
+    with_app("frame", &file, Some(send), move |page| {
+        let stolen = || -> Vec<String> {
+            let names = fs::read_dir(&folder).unwrap();
+            names
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|name| name.starts_with("stolen") || name == "sent.json")
+                .collect()
+        };
+        page.wait_for(
+            "META.id==='webview-test'&&document.getElementById('sendTo').textContent==='stand-in'",
+        );
+        page.eval("window.__said=[];addEventListener('message',e=>__said.push(String(e.data)))");
+        // What pressing "Run scripts" does.
+        page.eval("allowScripts(nodeById('b').detail,true);sel={t:'n',id:'b'};renderAll();openDetail('b')");
+        page.wait_for("document.getElementById('detailFrame').sandbox.contains('allow-scripts')");
+        page.wait_for("__said.includes('end')");
+        assert_eq!(stolen(), [""; 0], "{}", page.eval("__said"));
+
+        // The attempts are real: in a frame without the sandbox and the content security policy they succeed.
+        page.eval(
+            "(()=>{__said.length=0;const f=document.createElement('iframe');f.srcdoc=nodeById('b').detail;document.body.append(f)})()",
+        );
+        page.wait_for("__said.includes('end')");
+        let reached = stolen();
+        for name in ["stolen by invoke.json", "stolen by fetch.json", "sent.json"] {
+            assert!(
+                reached.iter().any(|n| n == name),
+                "{reached:?} {}",
+                page.eval("__said")
+            );
+        }
+    });
 }

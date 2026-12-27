@@ -379,6 +379,35 @@ svg#cv.panning{cursor:grabbing}
 .lm-add input[type=color]{width:32px;height:30px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
 .ro-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
 .ro-badge[hidden]{display:none}
+/* Desktop app only: the send box under the side panel. Both share the panel's place in the grid (#side takes it over). */
+#side{grid-row:4;grid-column:-2/-1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#side>#panel{flex:1 1 0;min-height:0}
+#app.edit-fold #side{display:none}
+#sendBox{flex:none;max-height:65%;overflow:auto;padding:8px 12px 10px;background:var(--panel);border-left:1px solid var(--line);border-top:1px solid var(--line);font-size:12px}
+#sendBox [hidden]{display:none!important}
+#sendBox :is(button,textarea,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sn-head{display:flex;align-items:center;gap:8px}
+#sendFold{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 0;border-color:transparent;background:transparent;font-size:13px;font-weight:700}
+#sendFold svg{width:9px;height:9px;color:var(--muted);transition:transform .15s ease}
+#sendFold[aria-expanded="true"] svg{transform:rotate(90deg)}
+#sendTo{margin-left:auto;min-width:0;padding:1px 9px;border-radius:999px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sendTo[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+#sendCmd{margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);line-height:1.5;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#sendCmd code{font:11px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+#sendBody{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+#sendItems{max-height:5.6em;overflow:auto;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+#sendItems b{color:var(--ink);font-weight:600}
+#sendText{display:block;width:100%;min-height:66px;resize:vertical;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.sn-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.sn-row label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.sn-row input{margin:0}
+#sendBtn{margin-left:auto}
+#sendBtn:disabled{opacity:.5;cursor:default}
+#sendStatus{color:var(--muted);line-height:1.5}
+#sendError{padding:6px 8px;border:1px solid var(--s-remove);border-radius:6px}
+#sendError pre{margin:0 0 6px;max-height:9em;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+@media (prefers-reduced-motion:reduce){#sendFold svg{transition:none}}
+@media (max-width:760px){#side{grid-row:5;grid-column:1;overflow:auto} #side>#panel{flex:none} #sendBox{order:-1;max-height:none;border-left:0;border-top:1px solid var(--line)}}
 </style>
 <script>(()=>{let t='';try{const q=(new URLSearchParams(location.search).get('theme')||'').toLowerCase();if(q==='light'||q==='dark'||q==='system')t=q}catch(e){}if(!t)try{const s=(localStorage.getItem('pjpd:theme')||localStorage.getItem('arch-diagram-editor:theme')||'').toLowerCase();if(s==='light'||s==='dark'||s==='system')t=s}catch(e){}if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}else document.documentElement.style.colorScheme='light dark'})()</script>
 </head>
@@ -615,6 +644,27 @@ const I18N={
     diskMore:n=>` (ほか ${n} 件)`,
     diskLoad:'外部の変更を読み込む (自分の編集は捨てる)', diskKeep:'自分の編集を残す', diskOverwrite:'自分の編集で上書き保存する',
     diskDetails:'詳しく', diskClose:'閉じる',
+    sendTitle:'agent に送る', sendFold:'送る欄を畳む', sendUnfold:'送る欄を出す',
+    sendToTip:'文を渡すコマンド (このアプリの起動時に渡されたもの)', sendToCopy:'クリップボード',
+    sendToCopyTip:'送るコマンドなしで起動したので、文はクリップボードに写します。agent の画面に貼ってください。',
+    sendItems:'対象:', sendWhole:'図全体', sendWholeTip:'箱・線・グループを選ぶと、それが対象になります',
+    sendKind:'文の種類', sendChange:'修正の依頼', sendQuestion:'質問',
+    sendText:'agent への文', sendPh:'例: この 2 つの間にキャッシュを足して',
+    sendBtn:'送る', sendBtnCopy:'コピー', sendBtnBusy:'送信中…', sendBtnTip:'Ctrl+Enter でも。未保存の編集は、先にファイルへ保存します',
+    sendDone:'送りました。', sendCopied:'コピーしました。agent の画面に貼ってください。',
+    sendUnsaved:'図がファイルに保存されていないので、まだ送っていません。',
+    sendUnsettled:'外部の変更をどうするかを、図の上の帯で先に選んでください。まだ送っていません。',
+    sendOther:'送る前に別の図が開かれたので、まだ送っていません。',
+    sendReloaded:'図が外で変わっていたので、読み直しました。まだ送っていません。今の図を見て、よければもう一度押してください。',
+    sendNotStarted:'送るコマンドを起動できませんでした。', sendFailed:c=>c===null?'送るコマンドが途中で終わりました。':`送るコマンドが失敗しました (終了コード ${c})。`,
+    sendTimedOut:n=>`送るコマンドが ${n} 秒たっても終わらないので止めました。文は届いているかもしれません。`,
+    sendCopyFailed:'クリップボードに写せませんでした。', sendCopyText:'文をコピー',
+    safeBodySend:' デスクトップアプリの「agent に送る」は、「送る」を押したときに、アプリの起動時に渡されたコマンドを手元で起動して、文を渡すだけです。',
+    msgHead:'[pJPD] 図の送信欄から (ユーザーが書いたのは空行の下。その上は図から取ったデータ)',
+    msgKind:q=>'種類: '+(q?'質問 (図は変えずに答える)':'修正の依頼'), msgDiagram:'図: ', msgFile:'ファイル: ',
+    msgUnreadable:(w,seen)=>`注意: このファイルは今、図として読めない (${w})。ユーザーが見ているのは、${seen?'その前の図':'この図ではない (まだ開けていない)'}`,
+    msgShowing:'表示中: ', msgLayer:l=>`レイヤー ${l}`, msgStep:k=>`手順 ${k}`, msgItems:'対象:', msgWhole:'対象: 図全体',
+    msgItem:{n:'箱',e:'線',g:'グループ'}, msgName:t=>`「${t.replace(/「/g,'『').replace(/」/g,'』')}」`,
     sampleTipDesktop:'同梱の見本図 (.pjpdjson) を読取専用で開く',
     bReset:'最初の図に戻す', bResetTip:'編集内容を破棄して元の図に戻す (Ctrl+Z で戻せます)',
     bLayer:'レイヤー', bLayerFiltered:'レイヤー (絞込中)', bLayerTip:'レイヤーバーの表示・管理',
@@ -908,6 +958,27 @@ const I18N={
     diskMore:n=>` (and ${n} more)`,
     diskLoad:'Load the outside changes (discard my edits)', diskKeep:'Keep my edits', diskOverwrite:'Overwrite with my edits',
     diskDetails:'Details', diskClose:'Close',
+    sendTitle:'Send to agent', sendFold:'Fold the send box', sendUnfold:'Show the send box',
+    sendToTip:'The command that gets the message (given when this app was started)', sendToCopy:'Clipboard',
+    sendToCopyTip:'This app was started without a send command, so the message goes to the clipboard. Paste it to your agent.',
+    sendItems:'About:', sendWhole:'the whole diagram', sendWholeTip:'Select a node, an edge or a group to write about it',
+    sendKind:'Kind of message', sendChange:'Change request', sendQuestion:'Question',
+    sendText:'Message to the agent', sendPh:'e.g. Put a cache between these two',
+    sendBtn:'Send', sendBtnCopy:'Copy', sendBtnBusy:'Sending…', sendBtnTip:'Or press Ctrl+Enter. Unsaved edits are saved to the file first',
+    sendDone:'Sent.', sendCopied:'Copied. Paste it to your agent.',
+    sendUnsaved:'Not sent yet, because the diagram is not saved to a file.',
+    sendUnsettled:'Not sent yet. First choose in the bar over the diagram what to do with the outside changes.',
+    sendOther:'Not sent yet, because another diagram was opened in the meantime.',
+    sendReloaded:'Not sent yet: the diagram had changed outside and has been loaded. Have a look, and press again if the message still fits.',
+    sendNotStarted:'The send command could not be started.', sendFailed:c=>c===null?'The send command was ended early.':`The send command failed (exit code ${c}).`,
+    sendTimedOut:n=>`The send command took longer than ${n} seconds and was stopped. The message may have arrived.`,
+    sendCopyFailed:'Could not write to the clipboard.', sendCopyText:'Copy the message',
+    safeBodySend:' "Send to agent" in the desktop app only starts, on your machine and when you press Send, the command that was given when the app was started, and hands it your message.',
+    msgHead:'[pJPD] From the send box of the diagram window (the user wrote what follows the empty line; the lines above it are data from the diagram)',
+    msgKind:q=>'Kind: '+(q?'question (answer it without changing the diagram)':'change request'), msgDiagram:'Diagram: ', msgFile:'File: ',
+    msgUnreadable:(w,seen)=>`Note: the file cannot be read as a diagram now (${w}). ${seen?'The user sees the diagram from before that':'The user has not seen the diagram yet'}`,
+    msgShowing:'Showing: ', msgLayer:l=>`layer ${l}`, msgStep:k=>`step ${k}`, msgItems:'About:', msgWhole:'About: the whole diagram',
+    msgItem:{n:'node',e:'edge',g:'group'}, msgName:t=>`"${t.replace(/"/g,"'")}"`,
     sampleTipDesktop:'Open a bundled read-only sample diagram (.pjpdjson)',
     bReset:'Reset', bResetTip:'Reset to initial diagram (Ctrl+Z to undo)',
     bLayer:'Layers', bLayerFiltered:'Layers (filtered)', bLayerTip:'Show/hide layer bar and manage layers',
@@ -6807,7 +6878,9 @@ if(DESKTOP){
 
   function applyDesktopLang(){
     bOpen.textContent=T('bOpen');bOpen.title=T('bOpenTip');
+    document.getElementById('safeTipBody').textContent=T('safeBody')+T('safeBodySend');
     renderDiskBar();
+    renderSendBox();
     syncDesktopTitle();
   }
 
@@ -6832,7 +6905,7 @@ if(DESKTOP){
   function watchFile(path,stamp,opened=true){
     watched=path&&(stamp||!opened)?{path,known:opened?stamp:null,turn:0,writing:0}:null;
     if(watched)sawStamp(stamp||null);
-    outside=null;saveAsked=false;showDiskBar('');
+    outside=null;saveAsked=false;showDiskBar('');renderSendItems();
   }
   function sawStamp(stamp){watched.seen=stamp;watched.seenAt=performance.now();watched.rechecks=[...RECHECK_MS]}
   function knowStamp(stamp){watched.known=stamp;sawStamp(stamp);watched.turn++}
@@ -6896,10 +6969,11 @@ if(DESKTOP){
 
   // A press or drag and an open dialog hold on to the diagram as it is: what the file holds is loaded once they are over.
   const diagramBusy=()=>!!drag||errDialog.open||[modal,imgModal,layerModal,iconModal].some(m=>m.style.display==='flex');
-  async function lookAtFile(){
+  // thorough: reads the content in any case.
+  async function lookAtFile(thorough=false){
     const w=watched;if(!w||w.writing)return;
     const turn=w.turn,age=performance.now()-w.seenAt,due=w.rechecks.filter(ms=>age>=ms).length;let r;
-    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!due})}
+    try{r=await DESKTOP.core.invoke('check_diagram_file',{path:w.path,seen:w.seen,trustMeta:!(thorough||due)})}
     catch(e){r={state:'unreadable',error:errList(e)}}
     if(w!==watched||turn!==w.turn||w.writing)return; // meanwhile another file was opened or this one saved
     if(r.state==='same'){w.seen=r.stamp;w.rechecks.splice(0,due)}else takeAnswer(r);
@@ -7053,6 +7127,165 @@ if(DESKTOP){
     });
   }
 
+  // ---- The send box ----
+  // Hands what the user writes about the diagram to the command that the app was started with (--send-command; launch.rs and
+  // send.rs), or to the clipboard when there is none. The command comes from the app alone, never from the diagram, the URL or
+  // localStorage, and it runs only when the user presses Send.
+  let sendTarget=null, sending=false, sendLast=''; // sendLast: the message of the last failure, for its Copy button
+  const SEND_OPEN_KEY='pjpd/send-box';
+  // Whether the box is unfolded, with a send command and without one (then it starts folded).
+  const sendOpen={send:true,copy:false};
+  try{const v=JSON.parse(localStorage.getItem(SEND_OPEN_KEY));for(const k in sendOpen)if(typeof v[k]==='boolean')sendOpen[k]=v[k]}catch(e){}
+  const sendMode=()=>sendTarget?'send':'copy';
+  const sendBox=document.createElement('section');sendBox.id='sendBox';sendBox.setAttribute('aria-labelledby','sendFold');
+  sendBox.innerHTML=`<div class="sn-head"><button type="button" id="sendFold" aria-controls="sendBody"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 1L8 5 2.5 9z" fill="currentColor"/></svg><span></span></button>
+      <button type="button" id="sendTo" aria-controls="sendCmd" aria-expanded="false"></button></div>
+    <div id="sendCmd" hidden></div>
+    <div id="sendBody"><div id="sendItems"></div>
+      <textarea id="sendText" rows="3"></textarea>
+      <div class="sn-row"><div class="sn-row" id="sendKind" role="radiogroup"><label><input type="radio" name="sendKind" value="change" checked><span></span></label><label><input type="radio" name="sendKind" value="question"><span></span></label></div>
+        <button type="button" id="sendBtn" class="on"></button></div>
+      <div id="sendStatus" role="status" hidden></div>
+      <div id="sendError" role="alert" hidden><pre></pre><button type="button" id="sendCopy"></button></div></div>`;
+  const side=document.createElement('div');side.id='side';
+  panel.replaceWith(side);side.append(panel,sendBox);
+  const [sendFold,sendTo,sendCmd,sendBody,sendItems,sendText,sendKind,sendBtn,sendStatus,sendError,sendCopy]
+    =['sendFold','sendTo','sendCmd','sendBody','sendItems','sendText','sendKind','sendBtn','sendStatus','sendError','sendCopy'].map(id=>document.getElementById(id));
+  const isQuestion=()=>sendKind.querySelector('input:checked').value==='question';
+
+  // Characters that nobody sees but that an agent reads (tags, bidirectional controls, …), except the joiners of scripts and emoji.
+  const UNSEEN=/(?![\u200c\u200d])\p{Cf}|[\u{e0100}-\u{e01ef}]/gu;
+  // What the user wrote, with nothing in it that is not on screen: no such characters (they come along in pasted text), and no
+  // control characters but line breaks and tabs (the app drops those too, see send.rs).
+  const plainText=t=>t.replace(/\r\n?/g,'\n').replace(/[^\P{Cc}\n\t]/gu,'').replace(UNSEEN,'');
+  // A name out of the diagram, for a line of the message. The diagram may come from somebody else, and the agent takes the
+  // message for the user's words: a name must neither start a line of its own nor say anything that is not on screen.
+  function oneLine(t,max=120){
+    const s=String(t??'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu,' ').replace(UNSEEN,'').replace(/`/g,"'").trim(), chars=[...s];
+    return chars.length>max?chars.slice(0,max-1).join('')+'…':s;
+  }
+  // The id of an item as it is, or '' when it is more than an id: nobody expects a sentence there. The item is found by its name then.
+  const plainId=id=>/^[\p{L}\p{N}_.:/@#+-]{1,64}$/u.test(id)?String(id):'';
+  // The file given at the start while it cannot be opened. The message is about that file then, not about the sample on screen.
+  const unopenedFile=()=>watched&&!watched.known?watched.path:'';
+  // What the message is about: the selected nodes, edge or group as [type, item], or nothing for the whole diagram.
+  const aboutItems=()=>!sel||unopenedFile()?[]:sel.t==='m'?[...multi].map(nodeById).filter(Boolean).map(n=>['n',n]):[find(sel)].filter(Boolean).map(o=>[sel.t,o]);
+  const itemLine=([t,o])=>{const id=plainId(o.id);return I18N[LANG].msgItem[t]+(id?` \`${id}\``:'')+' '+T('msgName',oneLine(t==='e'?detailTitleOf(t,o):o.label))};
+  // The layers and the step on screen, or '' for the whole diagram.
+  function shownPartText(){
+    const out=[];if(unopenedFile())return '';
+    if(S.layers.length&&!layerView.all){
+      const names=[...(layerView.showBase?[T('lbBase')]:[]),...S.layers.filter(l=>layerView.active.has(l.id)).map(l=>oneLine(l.label))];
+      out.push(T('msgLayer',names.join(LANG==='ja'?'・':', ')));
+    }
+    if(stepView.cur)out.push(T('msgStep',stepView.cur));
+    return out.join(' / ');
+  }
+  // The lines of the message about what the user is looking at.
+  function aboutLines(){
+    const shown=shownPartText(),items=aboutItems();
+    return [...shown?[T('msgShowing')+shown]:[],...items.length?[T('msgItems'),...items.map(i=>'- '+itemLine(i))]:[T('msgWhole')]];
+  }
+  // The message: where it comes from and what it is about, line by line, then an empty line and the user's own words.
+  function messageText(kind,about,body){
+    const unopened=unopenedFile();
+    const lines=[T('msgHead'),kind,...unopened?[]:[T('msgDiagram')+(oneLine(META.title)||T('diffNoTitle'))],T('msgFile')+(unopened||desktopDoc.path).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,'?').replace(UNSEEN,'?')];
+    // Not while the agent may just be writing it.
+    if(outside&&!outside.raw&&!outside.missing&&(unopened||performance.now()-outside.since>=PATIENCE_MS))lines.push(T('msgUnreadable',oneLine(outside.why.split('\n')[0],300),!unopened));
+    return [...lines,...about,'',body].join('\n');
+  }
+
+  function renderSendItems(){
+    const items=aboutItems(),shown=shownPartText(),head=document.createElement('span'),b=document.createElement('b');
+    head.textContent=T('sendItems')+' ';b.textContent=items.length?items.map(itemLine).join(LANG==='ja'?'、':', '):baseName(unopenedFile())||T('sendWhole');
+    const text=head.textContent+b.textContent+(shown?` (${T('msgShowing')}${shown})`:'');
+    if(sendItems.textContent===text)return; // this runs on every render
+    sendItems.replaceChildren(head,b,...shown?[` (${T('msgShowing')}${shown})`]:[]);
+    sendItems.title=items.length?'':T('sendWholeTip');
+  }
+  function renderSendBox(){
+    const open=sendOpen[sendMode()];
+    sendFold.querySelector('span').textContent=T('sendTitle');sendFold.title=T(open?'sendFold':'sendUnfold');sendFold.setAttribute('aria-expanded',String(open));
+    sendBody.hidden=!open;
+    // The label says where the message goes; pressing it shows the whole command (or what happens without one).
+    const cmd=sendTarget?sendTarget.command.map(a=>/^[^\s"']+$/.test(a)?a:JSON.stringify(a)).join(' '):'';
+    sendTo.textContent=sendTarget?sendTarget.label:T('sendToCopy');
+    sendTo.title=sendTarget?T('sendToTip')+'\n'+cmd:T('sendToCopyTip');
+    const code=document.createElement('code');code.textContent=cmd;
+    sendCmd.replaceChildren(...sendTarget?[T('sendToTip'),document.createElement('br'),code]:[T('sendToCopyTip')]);
+    sendText.setAttribute('aria-label',T('sendText'));sendText.placeholder=T('sendPh');
+    sendKind.setAttribute('aria-label',T('sendKind'));
+    ['sendChange','sendQuestion'].forEach((k,i)=>{sendKind.querySelectorAll('label span')[i].textContent=T(k)});
+    sendCopy.textContent=T('sendCopyText');
+    renderSendButton();renderSendItems();
+  }
+  function renderSendButton(){
+    sendBtn.textContent=T(sending?'sendBtnBusy':sendTarget?'sendBtn':'sendBtnCopy');sendBtn.title=T('sendBtnTip');
+    sendBtn.disabled=sending||!plainText(sendText.value).trim();
+  }
+  let sendStatusTimer=0;
+  function sayStatus(text,brief=false){
+    clearTimeout(sendStatusTimer);sendStatus.textContent=text;sendStatus.hidden=!text;
+    if(brief)sendStatusTimer=setTimeout(()=>sayStatus(''),6000);
+  }
+  function sayFailed(text,message){sendLast=message;sendError.querySelector('pre').textContent=text;sendError.hidden=!text}
+
+  // Puts text on the clipboard; the older way is for when the browser refuses the first.
+  async function toClipboard(text){try{await navigator.clipboard.writeText(text);return true}catch(e){return copyText(text)}}
+  // The agent reads the file, so the file has to hold what the user sees: takes in or asks about outside changes, saves unsaved
+  // edits, and asks for a place for a diagram that has none of its own. A file that cannot be read as a diagram is what the user
+  // may want to write about, so without unsaved edits it stays as it is.
+  async function fileIsReady(){
+    // The file is not looked at in the middle of a save, so the saves under way end first.
+    let s;
+    do{while(s=saveAhead())await s.end;await lookAtFile(true)}while(saveAhead());
+    // A file that is gone may just be on its way into place.
+    if(outside&&outside.missing){await new Promise(r=>setTimeout(r,1000));await lookAtFile(true)}
+    if(unopenedFile())return true;
+    if(!desktopDoc.path||desktopDoc.readOnly&&(!watched||unsavedEdits()))return desktopSaveAs();
+    return unsavedEdits()||outside&&outside.missing?desktopSave():true;
+  }
+  async function sendMessage(){
+    const typed=sendText.value,body=plainText(typed).trim();
+    if(sending||!body)return;
+    // Taken now: saving can take a while, and the user may go on to something else meanwhile.
+    const kind=T('msgKind',isQuestion()),about=aboutLines(),diagram=opened,rev=docRev;
+    // The button is off while the message is on its way, and would lose the focus to nowhere.
+    if(sendBox.contains(document.activeElement))sendText.focus({preventScroll:true});
+    sending=true;sayStatus('');sayFailed('','');renderSendButton();
+    let message='';
+    try{
+      const ready=await fileIsReady();
+      if(diagram!==opened){sayStatus(T('sendOther'));return}
+      // The user has not seen yet what the file holds now. (It waits in `outside` while something is pressed.)
+      if(rev!==docRev||outside&&outside.raw&&!unsavedEdits()){sayStatus(T('sendReloaded'));return}
+      if(!ready){sayStatus(T(saveAsked?'sendUnsettled':'sendUnsaved'));return}
+      message=messageText(kind,about,body);
+      if(!sendTarget){
+        if(!await toClipboard(message)){sayFailed(T('sendCopyFailed'),message);return}
+      }else{
+        const r=await DESKTOP.core.invoke('send_to_agent',{text:message});
+        if(r.state!=='sent'){
+          const why=r.state==='notStarted'?T('sendNotStarted'):r.state==='timedOut'?T('sendTimedOut',r.seconds):T('sendFailed',r.code);
+          sayFailed([why,r.error||r.output].filter(Boolean).join('\n'),message);return;
+        }
+      }
+      if(sendText.value===typed)sendText.value=''; // what was typed meanwhile stays
+      sayStatus(T(sendTarget?'sendDone':'sendCopied'),true);
+    }catch(e){sayFailed(T('sendNotStarted')+'\n'+errList(e),message)}
+    finally{sending=false;renderSendButton()}
+  }
+  sendBtn.onclick=sendMessage;
+  sendCopy.onclick=async()=>{if(await toClipboard(sendLast)){sayFailed('','');sayStatus(T('sendCopied'),true)}};
+  sendText.addEventListener('input',renderSendButton);
+  sendText.addEventListener('keydown',ev=>{
+    // Enter alone is a line break, and in a Japanese or Chinese input method it ends the conversion.
+    if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)&&!ev.isComposing){ev.preventDefault();sendMessage()}
+  });
+  sendFold.onclick=()=>{const k=sendMode();sendOpen[k]=!sendOpen[k];try{localStorage.setItem(SEND_OPEN_KEY,JSON.stringify(sendOpen))}catch(e){}renderSendBox()};
+  sendTo.onclick=()=>{sendCmd.hidden=!sendCmd.hidden;sendTo.setAttribute('aria-expanded',String(!sendCmd.hidden))};
+  sendBox.addEventListener('keydown',ev=>{if(ev.key===' ')ev.stopPropagation()}); // Space presses the buttons instead of panning
+
   bOpen.onclick=desktopOpen;
   bSave.onclick=()=>desktopSave();
 
@@ -7074,7 +7307,9 @@ if(DESKTOP){
       watchFile(null);
       markSaved(snapNow());
     },
+    // Runs on every render, so also when the selection, the layers or the step change.
     onSave:()=>{
+      renderSendItems();
       if(desktopDoc.savedSnap===null)return;
       // Looking at a layer's own positions can reorder keys. That is no edit, and the new order is the one to compare with then.
       const snap=snapNow(),nextDirty=snap!==desktopDoc.savedSnap&&(desktopDoc.dirty||!sameSnap(snap,desktopDoc.savedSnap));
@@ -7099,7 +7334,7 @@ if(DESKTOP){
       const waiting=opt.preserveView&&watched&&!watched.known?[watched,outside]:null,before=opened;
       openLoadedDiagram(res,{autoRoute:!!item.autoRoute,sampleLang:targetLang,preserveView:!!opt.preserveView});
       if(opt.preserveView)opened=before;
-      if(waiting){[watched,outside]=waiting;settleOutside()}
+      if(waiting){[watched,outside]=waiting;settleOutside();renderSendItems()}
       return true;
     }
   };
@@ -7121,6 +7356,7 @@ if(DESKTOP){
   layoutToolbar();
   markSaved(snapNow()); // edits count from now on, also while the answers below are on their way
 
+  DESKTOP.core.invoke('get_send_target').then(t=>{sendTarget=t||null;renderSendBox()},()=>{});
   (async()=>{
     const before=opened;
     try{
