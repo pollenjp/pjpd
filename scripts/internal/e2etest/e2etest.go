@@ -499,6 +499,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.mustBuild(filepath.Join(fixturesDir, "broken.json"), brokenHTML)
 	r.inject(brokenHTML, "broken", "")
 	r.runPage("broken", brokenHTML, "?lang=ja", "")
+	r.runPage("brokenPhone", brokenHTML, "?lang=en", "500,812")
 
 	// 5. Layer management + auto-routing integration (webapp-layers.ja.pjpd.json)
 	layersHTML := filepath.Join(work, "layers.html")

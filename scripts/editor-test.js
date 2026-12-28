@@ -760,6 +760,12 @@
     ok('誤りの欄に無い箱を指す線', t.includes('zz'), t);
     ok('誤りの欄に誤った frame', t.includes('frame'), t);
     eq('エディタは隠れる', document.getElementById('app').hidden, true);
+    // The attribute alone is not enough: a display in the CSS of #app wins over it, and the empty editor then fills the
+    // window and pushes the errors below it. So check what is on screen, too.
+    eq('空のエディタは画面に場所を取らない', document.getElementById('app').getClientRects().length, 0);
+    const r = rectOf(box), c = centerOf(box);
+    ok('誤りの欄は、スクロールせずに全体が見える', r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= viewW()
+      && box.contains(document.elementFromPoint(c.x, c.y)), JSON.stringify(r));
   }
 
   function layers() {
