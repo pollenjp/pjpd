@@ -1,14 +1,19 @@
 package extension
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func repoRoot(t *testing.T) string {
@@ -24,6 +29,7 @@ type manifest struct {
 	ManifestVersion int               `json:"manifest_version"`
 	Name            string            `json:"name"`
 	Version         string            `json:"version"`
+	Description     string            `json:"description"`
 	Icons           map[string]string `json:"icons"`
 	Permissions     []string          `json:"permissions"`
 	ContentScripts  []struct {
@@ -151,7 +157,7 @@ func TestBuildTakesTheVersionOfTheDesktopApp(t *testing.T) {
 	if err := json.Unmarshal(raw, &app); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != app.Version || !versionRe.MatchString(m.Version) {
+	if m.Version != app.Version {
 		t.Fatalf("version = %q, want %q", m.Version, app.Version)
 	}
 }
@@ -246,6 +252,165 @@ func TestBuildRefusesAFolderWithOtherFiles(t *testing.T) {
 	}
 }
 
+// unzip returns the files in a package by their names. A folder or a second file of the same name fails the test.
+func unzip(t *testing.T, file string) map[string]string {
+	t.Helper()
+	r, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	out := map[string]string{}
+	for _, f := range r.File {
+		if _, twice := out[f.Name]; twice || f.FileInfo().IsDir() {
+			t.Errorf("the package has %s twice, or as a folder", f.Name)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := io.ReadAll(rc)
+		if err := rc.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", f.Name, err)
+		}
+		out[f.Name] = string(raw)
+	}
+	return out
+}
+
+// The Chrome Web Store wants manifest.json at the top of the package, and what is tested as a folder is what goes there.
+func TestZipHoldsTheFilesOfTheFolderAndNothingElse(t *testing.T) {
+	folder, _, _ := build(t)
+	want := map[string]string{}
+	for _, name := range files(t, folder) {
+		raw, err := os.ReadFile(filepath.Join(folder, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[name] = string(raw)
+	}
+	file, err := Zip(repoRoot(t), filepath.Join(t.TempDir(), "ext.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := unzip(t, file)
+	if _, ok := got["manifest.json"]; !ok {
+		t.Error("manifest.json is not at the top of the package")
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("the package holds %s, the folder does not", name)
+		}
+	}
+	for name, content := range want {
+		if got[name] != content {
+			t.Errorf("%s is missing from the package or differs from the one in the folder", name)
+		}
+	}
+}
+
+func sources() []string {
+	out := make([]string, len(parts))
+	for i, p := range parts {
+		out[i] = p.source
+	}
+	return out
+}
+
+// copyOfSources is a repository with only what the extension is made of, all of it last changed at the given time.
+func copyOfSources(t *testing.T, changed time.Time, perm os.FileMode) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, source := range append([]string{"app/Cargo.toml"}, sources()...) {
+		raw, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(source)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(root, filepath.FromSlash(source))
+		if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(to, raw, perm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(to, changed, changed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestZipIsTheSameForTheSameFiles(t *testing.T) {
+	early := copyOfSources(t, time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC), 0o600)
+	late := copyOfSources(t, time.Date(2026, 12, 28, 9, 0, 0, 0, time.FixedZone("", 9*60*60)), 0o644)
+	synctest.Test(t, func(t *testing.T) { // its clock moves only with Sleep, and then at once
+		var packages [2][]byte
+		for i, root := range []string{early, late} {
+			file, err := Zip(root, filepath.Join(t.TempDir(), "ext.zip"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			packages[i] = raw
+			time.Sleep(time.Hour)
+		}
+		if !bytes.Equal(packages[0], packages[1]) {
+			t.Fatal("packages of the same files differ when the files have other times and rights, or an hour later")
+		}
+	})
+}
+
+func TestZipNamesItsFileAfterTheVersion(t *testing.T) {
+	root := copyOfSources(t, time.Now(), 0o600)
+	if err := os.WriteFile(filepath.Join(root, "app", "Cargo.toml"), []byte("[workspace.package]\nversion = \"3.14.15\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := Zip(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "extension", "pjpd-for-github-3.14.15.zip"); file != want {
+		t.Fatalf("file = %s, want %s", file, want)
+	}
+	if m := unzip(t, file)["manifest.json"]; !strings.Contains(m, `"version": "3.14.15"`) {
+		t.Fatalf("manifest.json has another version than the name of its package: %s", m)
+	}
+}
+
+// A mistyped name must not cost anybody a file.
+func TestZipWritesOnlyFilesNamedZip(t *testing.T) {
+	mine := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(mine, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Zip(repoRoot(t), mine); err == nil {
+		t.Error("no error for a file that does not end in .zip")
+	}
+	if raw, _ := os.ReadFile(mine); string(raw) != "keep me" {
+		t.Errorf("the file now holds %q", raw)
+	}
+}
+
+func TestRunZip(t *testing.T) {
+	var out, errOut bytes.Buffer
+	file := filepath.Join(t.TempDir(), "ext.zip")
+	if code := Run([]string{"--zip", file}, repoRoot(t), &out, &errOut); code != 0 || out.String() != file+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and the file", code, out.String(), errOut.String())
+	}
+	if len(unzip(t, file)) != len(parts) {
+		t.Fatalf("%s is not the package", file)
+	}
+	if code := Run([]string{"--zip", file, file}, repoRoot(t), &out, &errOut); code != 2 {
+		t.Fatalf("two files: exit %d, want 2", code)
+	}
+}
+
 func TestRun(t *testing.T) {
 	var out, errOut bytes.Buffer
 	dir := filepath.Join(t.TempDir(), "ext")
@@ -263,11 +428,45 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// The Chrome Web Store refuses a package whose version is not larger than that of the package before. All of them have the
+// version of a release of pJPD.
+func TestVersionsGrowWithEveryRelease(t *testing.T) {
+	changelog, err := os.ReadFile(filepath.Join(repoRoot(t), "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, m, _ := build(t)
+	releases := regexp.MustCompile(`(?m)^## (\d+)\.(\d+)\.(\d+) — `).FindAllSubmatch(changelog, -1)
+	if len(releases) < 2 {
+		t.Fatalf("found %d releases in CHANGELOG.md", len(releases))
+	}
+	numbers := func(release [][]byte) (n [3]int) {
+		for i := range n {
+			if n[i], err = strconv.Atoi(string(release[i+1])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return n
+	}
+	for i, older := range releases[1:] {
+		if newer, older := numbers(releases[i]), numbers(older); slices.Compare(newer[:], older[:]) <= 0 {
+			t.Errorf("CHANGELOG.md has the release %v after %v", newer, older)
+		}
+	}
+	if latest := bytes.TrimPrefix(releases[0][0], []byte("## ")); !bytes.HasPrefix(latest, []byte(m.Version+" ")) {
+		t.Errorf("the extension has the version %s, the latest release in CHANGELOG.md is %s", m.Version, latest)
+	}
+}
+
 func TestCargoVersion(t *testing.T) {
 	for _, tc := range []struct{ name, toml, want string }{
 		{"workspace", "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"1.2.3\"\n\n[workspace.dependencies]\nversion = \"9\"\n", "1.2.3"},
 		{"other table only", "[package]\nversion = \"1.2.3\"\n", ""},
 		{"not a version that Chrome takes", "[workspace.package]\nversion = \"1.2.3-rc.1\"\n", ""},
+		{"largest number that Chrome takes", "[workspace.package]\nversion = \"1.65535.0\"\n", "1.65535.0"},
+		{"number that is too large", "[workspace.package]\nversion = \"1.65536.0\"\n", ""},
+		{"number with a leading zero", "[workspace.package]\nversion = \"1.02.3\"\n", ""},
+		{"nothing but zeros", "[workspace.package]\nversion = \"0.0.0\"\n", ""},
 		{"none", "[workspace.package]\nedition = \"2021\"\n", ""},
 	} {
 		got, err := cargoVersion([]byte(tc.toml))
