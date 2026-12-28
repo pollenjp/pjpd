@@ -246,9 +246,10 @@ The bundled samples are not watched.
 
 ### Earlier versions
 
-When you and an agent write the same file, one of you can take away what the other did. Before that happens, the app keeps a copy in the folder `.pjpd_cache/` next to the file:
+When you and an agent write the same file, one of you can take away what the other did. So the app keeps copies in the folder `.pjpd_cache/` next to the file:
 
-- **the diagram on screen**, when a change from outside takes back your edits, or replaces the diagram and something in it is yours. Unsaved edits are part of the copy.
+- **the diagram on screen**, before a change from outside replaces it, if you have edited it since it was opened or last loaded. Unsaved edits are part of the copy.
+- **what you saved last**, when a change from outside has taken some of it out of the file and the app asks you what to do, or when the file breaks or goes away.
 - **what the file holds**, when you save over a change from outside that you did not keep, save an earlier version that you brought back, or replace another file with **Save As**.
 
 **Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place.

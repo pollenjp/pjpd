@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
-use crate::disk::{link_target, read_bytes, write_new};
+use crate::disk::{read_bytes, write_new};
 
 const FOLDER: &str = ".pjpd_cache";
 const EXTENSION: &str = ".pjpdjson";
@@ -68,9 +68,17 @@ struct Place {
 impl Place {
     fn of(diagram: &Path) -> Result<Self, String> {
         let unusable = || format!("{} has no versions", diagram.display());
-        let path = match link_target(diagram) {
-            Some(target) => target,
-            None => std::path::absolute(diagram).map_err(|_| unusable())?,
+        let real = fs::canonicalize(diagram).ok();
+        let path = if fs::symlink_metadata(diagram).is_ok_and(|meta| meta.is_symlink()) {
+            // If the file behind it is gone, what was in that one must not go next to the link either.
+            real.ok_or_else(|| format!("{} leads to a file that is gone", diagram.display()))?
+        } else {
+            let path = std::path::absolute(diagram).map_err(|_| unusable())?;
+            // Windows also opens a file by its name in other letters. What counts is the name that it has on disk.
+            match real.as_deref().and_then(Path::file_name) {
+                Some(name) => path.with_file_name(name),
+                None => path,
+            }
         };
         let parent = path.parent().ok_or_else(unusable)?;
         let name = path.file_name().and_then(|name| name.to_str());
@@ -399,6 +407,34 @@ mod tests {
         assert_eq!(names_in(&theirs), ["plan.json".to_string()].into());
         assert_eq!((numbers(&link), numbers(&file)), (vec![1], vec![1]));
         assert_eq!(read(&link, 1).unwrap(), "private");
+        // Also when that one is gone.
+        fs::remove_file(&file).unwrap();
+        for error in [
+            keep(&link, b"private, too").unwrap_err(),
+            list(&link).unwrap_err(),
+        ] {
+            assert!(error.contains("leads to a file that is gone"), "{error}");
+        }
+        assert_eq!(names_in(&theirs), ["plan.json".to_string()].into());
+        assert_eq!(numbers(&file), [1]);
+    }
+
+    /// Where the letters of a name do not matter, as on Windows, a path can be typed in others than the file has.
+    #[test]
+    fn the_versions_go_by_the_name_on_disk() {
+        let dir = TempDir::new("versions_letters");
+        let (file, typed) = (
+            dir.path().join("Orders.json"),
+            dir.path().join("orders.json"),
+        );
+        fs::write(&file, "{}").unwrap();
+        let is_same = typed.exists();
+        assert!(is_same || !cfg!(windows));
+        keep(&typed, b"one").unwrap();
+        assert_eq!(numbers(&typed), [1]);
+        assert_eq!(numbers(&file).len(), usize::from(is_same));
+        keep(&file, b"two").unwrap();
+        assert_eq!(numbers(&typed).len(), if is_same { 2 } else { 1 });
     }
 
     #[test]

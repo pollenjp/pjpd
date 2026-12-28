@@ -25,21 +25,22 @@ The window keeps what it needs to tell an old value from a new one. A diagram is
 - **It is settled when an answer comes with the edit in it:** a change from outside that still has the edit, after a message that went out with it. Then the agent has seen the edit, and what it does with it later is no reason to ask.
 - **Places on the canvas are edits like any other**, and so are widths and heights. A diagram without positions, which the app lays out itself, has lost the ones that the user gave it, so it counts as well.
 - **An item that is gone or back:** one that the user added and that is missing, and one that the user deleted and that is there again. If the agent deletes an item in which the user had edited something, that is a change like any other.
-- **Another id is no reason to ask.** Agents like to replace the ids that the editor gives to new items. An item that is new in the change, with the name or in the place of the missing one, is that one.
+- **Another id is no reason to ask.** Agents like to replace the ids that the editor gives to new items. An item that is new in the change, with the name or in the place of the missing one, is that one. Having no name is no sign of that, and neither is a place that the app has chosen.
+- **Only what the user did is an edit.** With the first new shape of a kind, the app also writes its other kinds into the file, and an agent may drop them again. A place in a layer that the change does not have, or has under another id, is no loss of its own.
 - **An edge is found by its ends.** Many have no id of their own, and agents add ids or leave them out. The bends of an edge follow the nodes at its ends: when one of these has moved, other bends say nothing.
 
-With unsaved edits the window asks anyway, about these, and names the saved ones that come undone as well.
+With unsaved edits the window asks anyway, about these, and names the saved ones that come undone as well. The question goes away when the user comes to what the file holds, for example with `Ctrl+Z`.
 
 ## Keeping Versions
 
-- **Where:** `.pjpd_cache/<file name>.<number>.pjpdjson` next to the diagram. The folder goes away with a git worktree that is removed, which one with the data of the app would not. The whole file name is in it, so that `a.json`, `a.pjpd.json` and `a.pjpdjson` stay apart. If the diagram is opened through a link, the folder is next to the file behind the link.
+- **Where:** `.pjpd_cache/<file name>.<number>.pjpdjson` next to the diagram. The folder goes away with a git worktree that is removed, which one with the data of the app would not. The whole file name is in it, so that `a.json`, `a.pjpd.json` and `a.pjpdjson` stay apart. It is the name that the file has on disk, because Windows also opens a file by its name in other letters. If the diagram is opened through a link, the folder is next to the file behind the link.
 - **What and when:**
-  - The diagram on screen, unsaved edits included, as soon as the window notices that saved edits come undone. The file has lost them already, and they must not go away with the window while it asks.
-  - The same right before a change from outside replaces it. Without a question, this only happens if something in it is the user's, that is, if it differs from what last came from outside. Otherwise an agent that writes ten times would fill all the places with its own versions.
+  - What the user saved last, when the window asks about a change that is without some of it, and when the file stays unreadable or is gone. The file has lost it already, and it must not go away with the window while nobody answers. The diagram on screen is no substitute: after `Ctrl+Z`, or with an earlier version there, it is another one. For the same reason it is kept when a change that still has all of it takes the place of such a diagram: the next change may not have it. This happens once for every save, so that a question that stays open does not fill the places.
+  - The diagram on screen, unsaved edits included, right before a change from outside replaces it. Without a question, this only happens if something in it is the user's, that is, if it differs from what last came from outside. Otherwise an agent that writes ten times would fill all the places with its own versions.
   - What the file holds, right before a save replaces it, if the diagram on screen did not come out of it: the user chose to keep the own edits, took a loaded change back with `Ctrl+Z`, saves an earlier version, or replaces another file with Save As. The app writes the bytes as they are, even if they are no diagram.
 - **Ten per diagram.** The numbers count up, and the oldest go. The same content is not kept twice: an older version that holds it gets a new number, because at the old one it could be the next to go.
 - **Out of git:** the app puts a `.gitignore` with `*` into the folder before anything else, which covers itself, too. So the versions get into no commit, and `git worktree remove` does not refuse because of them. One that is there already stays as it is, whatever it says.
-- **Back on screen:** a dialog lists the versions with their time and whose they are. The one that the user chooses comes on screen as one step of the history, like a reload, and the file stays as it is until the next save. The button for it appears with the first version. Whose version it is, only the browser storage of the app knows. The file itself is a plain diagram. If the file given at the start is broken or gone, a version of it opens in its place, unsaved.
+- **Back on screen:** a dialog lists the versions with their time and whose they are. The one that the user chooses comes on screen as one step of the history, like a reload, and the file stays as it is until the next save. The button for it appears with the first version. Whose version it is, only the browser storage of the app knows. The file itself is a plain diagram. If the file given at the start is broken or gone, a version of it opens in its place, unsaved. The history begins with it, so the window does not promise a way back there, and asks first if the diagram on screen has unsaved edits.
 - **When nothing can be kept** (no right to write, a full disk, something else in the place of the folder), nothing is replaced without a word. A bar asks before a load, and a dialog before a save.
 
 ## Protections
@@ -49,7 +50,7 @@ A diagram can come from somebody else, together with its folder. So `versions.rs
 - follows no link: neither a link or junction in the place of the folder nor links in it are read, written or removed, and new files are created only where nothing is,
 - removes only plain files whose name is exactly that of a version of this diagram,
 - puts the versions of a version that was opened itself next to it, so that the folders do not nest,
-- keeps what a diagram behind a link holds next to that file, so that nothing private gets into the folder with the link.
+- keeps what a diagram behind a link holds next to that file, so that nothing private gets into the folder with the link. Once that file is gone, it keeps nothing.
 
 The temporary file of a save follows the same rule (`write_new` in `disk.rs`): its name cannot be guessed, and it is created only where nothing is. Before, a link that was waiting there led the save to any other file.
 
@@ -68,6 +69,7 @@ The names that the bar shows come out of the file. They are shown as text, on on
 ## Known Limits
 
 - What an agent takes back after the window was closed is not noticed, and not kept.
+- What the user drew before the window was opened does not count as an edit: nobody has told the window whose it is. If the first change from outside replaces it, only `Ctrl+Z` brings it back, until the window is closed. The same goes for unsaved edits while a question is open: they are kept when the user answers.
 - If the folder came with the diagram, its own `.gitignore` decides whether git sees the versions. If versions were committed there, git tracks these files, and a checkout or merge can replace versions of the same name.
 - Another program can still write between the look at the file and its replacement (see the known limits of the reload).
 - A question also comes when the agent takes an edit back because the user asked for it.
@@ -77,5 +79,5 @@ The names that the bar shows come out of the file. They are shown as text, on on
 ## Tests
 
 - `versions.rs`, `disk.rs`: numbers and limits, names that look alike, other files in the folder, links and junctions, errors, and git with a real worktree.
-- `go tool test`: `desktopUndone` (what is a reason to ask, and what is not), `desktopVersions` and `desktopVersions2` (what is kept and when, the list, failures, and things that happen meanwhile), `desktopWaitsVersion` (a broken file at the start), and `desktopForms`, `desktopParts` and `desktopExamples` (the comparison: many ways to write a diagram, every part of one, and all examples).
+- `go tool test`: `desktopUndone` (what is a reason to ask, and what is not), `desktopVersions` and `desktopVersions2` (what is kept and when, the list, failures, and things that happen meanwhile), `desktopLastSave` (what the user saved last, while something else is on screen or nobody answers), `desktopWaitsVersion`, `desktopWaitsMend` and `desktopWaitsKeep` (a broken file at the start), and `desktopForms`, `desktopParts` and `desktopExamples` (the comparison: many ways to write a diagram, every part of one, and all examples).
 - `webview_tests.rs`: the four steps above with the real page and a real file, and the way back.

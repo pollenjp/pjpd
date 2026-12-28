@@ -847,6 +847,8 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		// An edge to a node that is not there.
 		{"desktopWaits", sendCommand + "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
 		{"desktopWaitsVersion", "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
+		{"desktopWaitsMend", "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
+		{"desktopWaitsKeep", "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
 		// No file yet.
 		{"desktopLater", "__desk.initial=" + desktopFile + ";window.__later=" + desktopJSON + ";__desk.slow.get_initial_file=1000;"},
 		// The file takes a while to come.
@@ -859,6 +861,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		{"desktopUndone", sendCommand + openDesktop},
 		{"desktopVersions", openDesktop},
 		{"desktopVersions2", openDesktop},
+		{"desktopLastSave", openDesktop},
 		{"desktopForms", openDesktop},
 		{"desktopParts", openDesktop},
 		{"desktopExamples", openDesktop + examplesJS},
