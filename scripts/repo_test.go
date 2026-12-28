@@ -1,7 +1,7 @@
 // Package scripts_test verifies that no legacy shell/PowerShell scripts remain under scripts/,
 // and checks examples/*.pjpd.json validity, bilingual EN/JA pair parity, "editor" header metadata,
 // index.html placeholders and SAMPLES sync, GitHub Pages workflow stamping,
-// GitHub link attributes, and theme switcher markup.
+// GitHub link attributes, theme switcher markup, and the anchors in links between the documents.
 package scripts_test
 
 import (
@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -857,6 +859,92 @@ func TestExamplesIconKeysAndFallbackIcons(t *testing.T) {
 	for wantName := range wantIconProvs {
 		if !seenWanted[wantName] {
 			t.Fatalf("missing required example file examples/%s", wantName)
+		}
+	}
+}
+
+// githubAnchor returns the anchor that GitHub derives from the text of a heading: in lower case, with a hyphen for each
+// space and without punctuation other than "-" and "_".
+func githubAnchor(heading string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == ' ':
+			return '-'
+		case r == '-', unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.Pc):
+			return unicode.ToLower(r)
+		default:
+			return -1
+		}
+	}, heading)
+}
+
+// A link to a heading breaks silently when the text of the heading, and so its anchor, changes.
+func TestDocumentLinksMatchHeadings(t *testing.T) {
+	root := os.DirFS(repoRoot(t))
+	docs, err := fs.Glob(root, "*.md")
+	if err != nil {
+		t.Fatalf("list *.md: %v", err)
+	}
+	err = fs.WalkDir(root, "docs", func(name string, d fs.DirEntry, walkErr error) error {
+		if walkErr == nil && !d.IsDir() && path.Ext(name) == ".md" {
+			docs = append(docs, name)
+		}
+		return walkErr
+	})
+	if err != nil {
+		t.Fatalf("walk docs/: %v", err)
+	}
+
+	type link struct{ at, file, anchor string }
+	var links []link
+	anchors := make(map[string]map[string]bool, len(docs)) // of each document
+	headingRe := regexp.MustCompile(`^#{1,6} +(.*\S)`)
+	linkRe := regexp.MustCompile(`\]\(([^)\s]*#[^)\s]+)\)`)
+	for _, doc := range docs {
+		raw, err := fs.ReadFile(root, doc)
+		if err != nil {
+			t.Fatalf("read %s: %v", doc, err)
+		}
+		anchors[doc] = map[string]bool{}
+		inCode := false
+		for i, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				inCode = !inCode
+			}
+			if inCode {
+				continue
+			}
+			if m := headingRe.FindStringSubmatch(line); m != nil {
+				text := githubAnchor(m[1])
+				anchor := text
+				for n := 1; anchors[doc][anchor]; n++ {
+					anchor = fmt.Sprintf("%s-%d", text, n)
+				}
+				anchors[doc][anchor] = true
+			}
+			for _, m := range linkRe.FindAllStringSubmatch(line, -1) {
+				at := fmt.Sprintf("%s:%d", doc, i+1)
+				u, err := url.Parse(m[1])
+				if err != nil {
+					t.Errorf("%s: %v", at, err)
+					continue
+				}
+				file := doc
+				if u.Path != "" {
+					file = path.Join(path.Dir(doc), u.Path)
+				}
+				if u.Host == "" && path.Ext(file) == ".md" {
+					links = append(links, link{at, file, u.Fragment})
+				}
+			}
+		}
+	}
+	if len(links) == 0 {
+		t.Fatal("found no link to a heading")
+	}
+	for _, l := range links {
+		if !anchors[l.file][l.anchor] {
+			t.Errorf("%s: no heading of %s has the anchor #%s", l.at, l.file, l.anchor)
 		}
 	}
 }
