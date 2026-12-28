@@ -65,6 +65,7 @@ English: [json-format.md](json-format.md)
 
 - `.pjpd.json` は、名前だけで pJPD の図と分かり、GitHub やテキストエディタでは JSON として扱われる。
 - Windows は最後の `.` より後ろだけを拡張子とみなすので、デスクトップアプリへ直接関連付けられるのは `.pjpdjson` だけ。
+- [GitHub 用のブラウザ拡張](../README.ja.md#github-用のブラウザ拡張-chrome--edge)は、`.pjpd.json` と `.pjpdjson` を名前だけで図とみなす。ほかの `.json` は 1 MiB まで中身を見て、[`editor`](#エディタ-editor) があれば図と分かる。
 - `go tool build` と `go tool export` は、拡張子を全部外した名前で書き出す (`webapp.pjpd.json` なら `webapp.html`・`webapp.svg`・`webapp.png`)。
 
 ## トップレベルの欄

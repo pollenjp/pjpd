@@ -65,6 +65,7 @@ The editor, the CLI tools and the desktop app open a diagram with any of these e
 
 - `.pjpd.json` shows that the file is a pJPD diagram, while GitHub and text editors still treat it as JSON.
 - Windows looks only at what follows the last dot, so `.pjpdjson` is the one it can associate directly with the desktop app.
+- The [browser extension for GitHub](../README.md#browser-extension-for-github-chrome--edge) shows `.pjpd.json` and `.pjpdjson` files by their name alone, and any other `.json` file up to 1 MiB once it has looked into it, best told by [`editor`](#editor-editor).
 - `go tool build` and `go tool export` drop the whole extension from the names they write: `webapp.pjpd.json` gives `webapp.html`, `webapp.svg` and `webapp.png`.
 
 ## Top-Level Fields
