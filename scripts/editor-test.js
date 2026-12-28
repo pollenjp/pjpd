@@ -6248,7 +6248,7 @@
   // For the suites about edits that come undone. isAsked and isLoaded wait for what the window says about a change of the file.
   const undoneTools = () => {
     const file = __desk.initial, labelOf = id => nodeById(id).label, text = () => __desk.text(file), place = id => { const n = nodeById(id); return [n.x, n.y]; };
-    const isAsked = async (names) => { await deskUntil(() => deskBar() === 'undone', 2500); return JSON.stringify([deskBar(), barTexts()]) === JSON.stringify(['undone', [T('diskUndone'), T('diskUndoneItems', names, 0)]]) || JSON.stringify([deskBar(), barTexts()]); };
+    const isAsked = async (names) => { await deskUntil(() => deskBar() === 'undone', 2500); await sleep(30); return JSON.stringify([deskBar(), barTexts()]) === JSON.stringify(['undone', [T('diskUndone'), T('diskUndoneItems', names, 0)]]) || JSON.stringify([deskBar(), barTexts()]); };
     const isLoaded = async cond => { await deskUntil(cond, 2500); return [cond(), deskBar()]; };
     // Loads what is there, so that both sides know the same again.
     const settle = async () => { if (deskBar() !== 'loaded') await pressBar('dbLoad'); await deskUntil(() => deskBar() === 'loaded'); await deskLooks(1); };
@@ -7070,6 +7070,122 @@
     return { file, first, labelOf, kept, whose, title, asksFor, stale, load, clear, startOver };
   };
 
+  // What the user has refused, more than once or under other ids, and edits to items that got another id since.
+  async function desktopUndone3() {
+    setLang('en');
+    const { file, labelOf, text, place, isAsked, isLoaded, settle, goTo } = undoneTools();
+    await deskReady();
+    await sleep(50);
+    const first = text(), kept = id => __desk.versions(file).map(t => (deskNode(JSON.parse(t), id) || {}).label);
+    const reId = (d, from, to) => { deskNode(d, from).id = to; d.edges.forEach(e => { if (e.from === from) e.from = to; if (e.to === from) e.to = to; }); d.steps.forEach(s => { if (s.nodes) s.nodes = s.nodes.map(id => id === from ? to : id); }); };
+    const addNode = (o, edge = false) => { push(); S.nodes.push({ ...clone(nodeById('db')), x: 600, y: 460, ...o }); if (edge) S.edges.push({ ...clone(S.edges[0]), id: 'e' + o.id, from: 'api', to: o.id, label: '', pts: undefined }); renderAll(); };
+    const change = (id, o) => { push(); Object.assign(nodeById(id), o); renderAll(); };
+    const remove = id => { fit(); clickNode(id); blur(); key('Delete'); };
+    const refuse = async () => { await deskUntil(() => ['conflict', 'undone'].includes(deskBar()), 2500); await pressBar('dbKeep'); };
+
+    // 1. Everything that was refused since the last save counts, in whatever form it comes again
+    editLabel('web', 'my web');
+    writeFrom(first, d => { deskNode(d, 'db').label = 'their db'; });
+    const refused = text();
+    __desk.write(file, refused, { link: '/elsewhere/their.json' });
+    await refuse();
+    __desk.write(file, JSON.stringify(JSON.parse(refused), null, 3));
+    await deskLooks(2);
+    eq('What was refused is no new question when a formatter goes over it', [deskBar(), document.title.startsWith('*')], ['', true]);
+    writeFrom(first, d => { deskNode(d, 'api').label = 'their api'; });
+    await refuse();
+    await saveNow();
+    eq('… and the save goes over it, but not through a link that has come with it', [deskNode(inFileNow(), 'web').label, kept('api')[0], __desk.asked('save_diagram_file').pop().known.link], ['my web', 'their api', undefined]);
+    __desk.write(file, refused, { link: undefined });
+    eq('Of two refused changes, the first one comes again', await isAsked(['node "my web"', 'node "database"']), true);
+    await settle();
+    await goTo(first);
+
+    // 2. A refused change in which a node of the user has another id
+    addNode({ id: 'n12361', label: 'Cache' }, true);
+    await saveNow();
+    let read = text();
+    editLabel('web', 'my web 2');
+    writeFrom(read, d => { reId(d, 'n12361', 'cache'); deskNode(d, 'cache').label = 'Redis'; });
+    await refuse(); await saveNow();
+    writeFrom(text(), d => { reId(d, 'n12361', 'cache'); deskNode(d, 'user').label = 'Visitor'; });
+    eq('The other id alone is no reason to ask, although it was refused', await isLoaded(() => labelOf('user') === 'Visitor'), [true, 'loaded']);
+    blur(); key('z', { ctrl: true });
+    await saveNow();
+    writeFrom(text(), d => { reId(d, 'n12361', 'cache'); deskNode(d, 'user').label = 'Guest'; });
+    eq('… nor when the user has gone back behind it with Ctrl+Z', await isLoaded(() => labelOf('user') === 'Guest'), [true, 'loaded']);
+    await goTo(read);
+    editLabel('web', 'my web 3');
+    writeFrom(read, d => { reId(d, 'n12361', 'cache'); deskNode(d, 'cache').label = 'Redis'; });
+    await refuse(); await saveNow();
+    writeFrom(text(), d => { reId(d, 'n12361', 'cache'); deskNode(d, 'cache').label = 'Redis'; });
+    eq('… but the name that was refused with it is', await isAsked(['node "Cache"']), true);
+    await settle();
+    await goTo(first);
+
+    // 3. The edits go along when a change with other ids is loaded
+    addNode({ id: 'n12362', label: 'Queue' }, true);
+    editLabel('web', 'my web 4');
+    await saveNow();
+    writeFrom(text(), d => { reId(d, 'n12362', 'queue'); reId(d, 'web', 'frontend'); });
+    eq('(set up: loaded)', await isLoaded(() => !!nodeById('queue')), [true, 'loaded']);
+    writeFrom(first, d => { deskNode(d, 'db').label = 'their db 2'; });
+    eq('An old text takes back what the user did before the ids changed', await isAsked(['node "my web 4"', 'added node "Queue"', 'added edge "api → Queue"']), true);
+    await settle();
+    await goTo(first);
+
+    // 4. An old text with new ids
+    change('db', { label: 'orders', x: 900 });
+    await saveNow();
+    writeFrom(first, d => { reId(d, 'db', 'store'); });
+    eq('A node that has its old name and its old place again, and another id', await isAsked(['node "orders"']), true);
+    await pressBar('dbKeep'); await saveNow();
+    writeFrom(text(), d => { d.edges = d.edges.filter(e => e.to !== 'db'); d.steps = []; });
+    eq('… is no other node when that was refused: its edge is not one that the user has added', await isLoaded(() => S.edges.length === 4), [true, 'loaded']);
+    await goTo(first);
+    addNode({ id: 'n12363', label: 'Mail' });
+    await saveNow();
+    read = text();
+    remove('n12363');
+    await saveNow();
+    writeFrom(read, d => { reId(d, 'n12363', 'mail'); reId(d, 'api', 'backend'); });
+    eq('A deleted node that is back under another id', await isAsked(['deleted node "Mail"']), true);
+    await settle();
+    await goTo(first);
+    { push(); S.edges = S.edges.filter(e => e.from !== 'api' || e.to !== 'db'); pruneSteps(); renderAll(); }
+    await saveNow();
+    writeFrom(first, d => { reId(d, 'api', 'backend'); reId(d, 'db', 'store'); d.steps = []; });
+    eq('A deleted edge that is back between nodes with other ids', await isAsked(['deleted edge "api → database"']), true);
+    await settle();
+    await goTo(first);
+    addNode({ id: 'n12364', label: 'Mail' });
+    await saveNow();
+    remove('n12364');
+    await saveNow();
+    writeFrom(text(), d => { d.nodes.push({ id: 'smtp', label: 'Mail', kind: 'service', x: 60, y: 460 }); });
+    eq('A new node with the name of a deleted one is no reason to ask, if it is somewhere else', await isLoaded(() => !!nodeById('smtp')), [true, 'loaded']);
+    await goTo(first);
+
+    // 5. Two nodes of one name
+    addNode({ id: 'n12365', label: 'Worker' });
+    addNode({ id: 'n12366', label: 'Worker', y: 560 });
+    await saveNow();
+    writeFrom(text(), d => { reId(d, 'n12365', 'worker-1'); reId(d, 'n12366', 'worker-2'); });
+    eq('Each of them is found again', [await isLoaded(() => !!nodeById('worker-2')), place('worker-2')[1]], [[true, 'loaded'], 560]);
+    writeFrom(text(), d => { d.nodes = d.nodes.filter(n => n.id !== 'worker-1'); reId(d, 'worker-2', 'worker'); deskNode(d, 'worker').y = 700; });
+    eq('… and one of them does not stand for both', await isAsked(['added node "Worker"']), true);
+    await settle();
+
+    // 6. A file dialog gives the path of the open file in other letters
+    await goTo(first);
+    editLabel('web', 'my web 5');
+    __desk.chosen = file.toUpperCase();
+    key('S', { ctrl: true, shift: true });
+    await deskUntil(() => !document.title.startsWith('*'));
+    writeFrom(first, d => { deskNode(d, 'db').label = 'their db 3'; });
+    eq('Save As onto the open file, chosen by its name in other letters', [__desk.files.has(file.toUpperCase()), await isAsked(['node "my web 5"'])], [false, true]);
+  }
+
   // What the user saved last can go from the file while something else is on screen, and before anybody has answered.
   async function desktopLastSave() {
     setLang('en');
@@ -7326,7 +7442,7 @@
     const { file, first, labelOf, clear } = lastSaveTools();
     const label = id => __desk.versions(file).map(t => deskNode(JSON.parse(t), id).label);
     const change = async name => { relabel('db', name); await deskUntil(() => labelOf('db') === name && deskBar() === 'loaded', 2500); await sleep(30); };
-    const open = async () => { __desk.write(file, first); clear(); const n = docRev; __desk.emit('tauri://drag-drop', { paths: [file] }); await deskUntil(() => docRev !== n && !hist.length); await sleep(50); };
+    const open = async () => { __desk.write(file, first); const n = docRev; __desk.emit('tauri://drag-drop', { paths: [file] }); await deskUntil(() => docRev !== n && !hist.length); await sleep(50); clear(); };
     return { label, change, open };
   };
 
@@ -7387,7 +7503,25 @@
     __desk.write(file, '{');
     eq('If the first change breaks the file, the diagram as it was opened is kept', [await asksFor('unreadable', 5000), __desk.versions(file)], ['unreadable', [first]]);
 
-    // 5. Where nothing can be kept
+    // 5. Ctrl+S has written the diagram in the words of the app, and then another one goes over it
+    const twice = () => { const all = __desk.versions(file).map(t => JSON.stringify(JSON.parse(t.replace(/^\ufeff/, '')).nodes)); return all.length - new Set(all).size; };
+    await open();
+    await change('their db 6d'); await reopen();
+    key('s', { ctrl: true }); await sleep(50);
+    await pickVersion(0); await saveNow();
+    eq('The diagram as it was opened takes one place, although the file has it in other words', [labelOf('db'), label('db'), twice()], ['database', ['their db 6d', 'database'], 0]);
+    await open();
+    key('s', { ctrl: true }); await sleep(50);
+    editLabel('web', 'mine 2');
+    __desk.chosen = file; key('S', { ctrl: true, shift: true }); await deskUntil(() => !document.title.startsWith('*'));
+    eq('… also with Save As onto the open file', [deskNode(inFileNow(), 'web').label, label('web')], ['mine 2', ['web']]);
+    await open();
+    await change('their db 6e');
+    __desk.write(file, '\ufeff' + __desk.text(file)); await deskLooks(1); await reopen();
+    await pickVersion(0); await saveNow();
+    eq('… and with a mark at the start of the file that says how it is encoded', __desk.versions(file).length, 2);
+
+    // 6. Where nothing can be kept
     await open();
     __desk.noVersions = 'the disk is full';
     await change('their db 10');
@@ -7432,6 +7566,142 @@
     await saveNow();
     window.confirm = confirmWas;
     eq('A file that is written again has a folder at once', [asked, deskNode(inFileNow(), 'db').label, label('web')], [[], 'database', ['mine']]);
+  }
+
+  // A file that was broken for long before it goes away: that it is gone is new all the same.
+  async function desktopGone2() {
+    setLang('en');
+    const { file, first, asksFor, clear } = lastSaveTools();
+    await deskReady();
+    await sleep(50);
+    __desk.write(file, '<<<<<<< HEAD\n' + first);
+    eq('The diagram as it was opened is kept, in a new folder', [await asksFor('unreadable', 5000), __desk.versions(file)], ['unreadable', [first]]);
+    await sleep(28000);
+    clear(); __desk.files.delete(file);
+    await asksFor('missing');
+    await sleep(3000);
+    eq('Once all of it is gone, no new folder is made for a while', [deskBar(), __desk.versions(file)], ['missing', []]);
+  }
+
+  // The folder with the earlier versions goes away along with the file.
+  async function desktopGone3() {
+    setLang('en');
+    const { file, asksFor, clear } = lastSaveTools(), { label, change } = openedTools();
+    await deskReady();
+    await sleep(50);
+    editLabel('web', 'my web'); await saveNow();
+    await change('their db');
+    const before = label('web');
+    __desk.files.delete(file);
+    await deskLooks(1);
+    clear();
+    const early = [await asksFor('missing', 5000), label('web')];
+    await sleep(24000);
+    early.push(label('web'));
+    await deskUntil(() => label('web').length, 6000);
+    eq('What the file held last is kept again after a while', [before, ...early, label('web')], [['my web'], 'missing', [], [], ['my web']]);
+  }
+
+  // What the file has lost would go from the window as well, when that goes on to another diagram before anybody was asked.
+  async function desktopLeaves() {
+    setLang('en');
+    const { file, first, labelOf, kept, whose, asksFor } = lastSaveTools(), { label, open } = openedTools(), other = '/work/other.json';
+    await deskReady();
+    await sleep(50);
+    __desk.write(other, first.replace('desktop-test', 'other'));
+    const drop = async path => { const n = docRev; __desk.emit('tauri://drag-drop', { paths: [path] }); await deskUntil(() => docRev !== n && !hist.length); await sleep(30); };
+    const saveAs = async path => { __desk.chosen = path; key('S', { ctrl: true, shift: true }); await deskUntil(() => __desk.title.startsWith(path.split('/').pop())); await sleep(30); };
+
+    editLabel('web', 'my web'); await saveNow();
+    __desk.files.delete(file);
+    const early = [await asksFor('missing', 5000), kept()];
+    await drop(other);
+    eq('The file is gone, and there is no folder yet: it is made when another file is opened', [...early, kept()], ['missing', [], ['my web']]);
+    await open();
+    editLabel('web', 'my web 1b'); await saveNow();
+    __desk.slow.keep_version = 700;
+    __desk.files.delete(file);
+    await asksFor('missing', 5000);
+    await drop(other); await sleep(1500);
+    __desk.slow = {};
+    eq('… also while the app is still finding out that there is none', kept(), ['my web 1b']);
+    await open();
+    editLabel('web', 'my web 2'); await saveNow();
+    __desk.write(file, '{');
+    await deskLooks(1);
+    const bar = deskBar();
+    await drop(other);
+    eq('The file cannot be read, and no word has been said about it yet', [bar, kept()], ['', ['my web 2']]);
+    await open();
+    editLabel('web', 'my web 3'); await saveNow();
+    __desk.write(file, first + ' ');
+    await drop(file);
+    eq('The open file is opened again, and the window has not seen yet that the edit is gone from it', [labelOf('web'), kept()], ['web', ['my web 3']]);
+    await open();
+    await drop(file);
+    editLabel('web', 'my web 4'); await saveNow();
+    await drop(other);
+    eq('A file that holds what the window knows has lost nothing', kept(), []);
+
+    await open();
+    relabel('db', 'their db'); await deskUntil(() => labelOf('db') === 'their db'); await sleep(30);
+    editLabel('web', 'my web 4b'); await saveNow();
+    document.getElementById('bJson').click(); await sleep(30);
+    relabel('user', 'their user'); await deskLooks(2);
+    await drop(other);
+    eq('… and neither has one with a change that waits, if the edits are still in it', kept(), ['web']);
+
+    // With Save As, what is on screen goes along
+    await open();
+    editLabel('web', 'my web 5'); await saveNow();
+    __desk.files.delete(file);
+    await asksFor('missing', 5000);
+    editLabel('web', 'my web 6');
+    await saveAs('/work/new.json');
+    eq('No folder is made where the file was, if the diagram goes on in another file', [deskNode(JSON.parse(__desk.text('/work/new.json')), 'web').label, kept()], ['my web 6', []]);
+
+    // A dialog holds on to the diagram as it is. It can stay open for long, and the window can be closed with it.
+    await open();
+    document.getElementById('bJson').click(); await sleep(30);
+    relabel('db', 'their db');
+    await deskLooks(2);
+    eq('While a dialog is open, a change waits, and the diagram as it was opened is kept', [labelOf('db'), deskBar(), label('db')], ['database', '', ['database']]);
+    closeModal();
+    await deskUntil(() => labelOf('db') === 'their db'); await sleep(30);
+    eq('… once', [label('db'), whose()], [['database'], [T('verWhose', 'opened')]]);
+  }
+
+  // An agent that works in steps can leave the file broken or away for some seconds in each of them.
+  async function desktopSteps() {
+    setLang('en');
+    const { file, first, asksFor, clear } = lastSaveTools();
+    await deskReady();
+    await sleep(50);
+    let n = 0;
+    const kept = () => __desk.versions(file).map(t => { const d = JSON.parse(t); return [deskNode(d, 'web').label, deskNode(d, 'api').label, d.nodes.length - 6].join(); });
+    // Resolves with what is kept while the file is broken or away.
+    const step = async (away = false) => {
+      const d = inFileNow(), id = 'step' + (++n);
+      if (away) __desk.files.delete(file);
+      else { d.edges.push({ from: 'api', to: id }); __desk.write(file, JSON.stringify(d)); }
+      await asksFor(away ? 'missing' : 'unreadable', 5000);
+      const during = kept();
+      d.nodes.push({ id, label: id, kind: 'service', x: 900, y: n * 90 });
+      __desk.write(file, JSON.stringify(d));
+      await deskUntil(() => nodeById(id)); await sleep(30);
+      return during;
+    };
+    editLabel('web', 'my web'); await saveNow();
+    await step(); await step(); await step(true);
+    eq('One version with the edits of the user is enough for all steps', kept(), ['my web,api,0']);
+    editLabel('api', 'my api'); await saveNow();
+    const during = await step();
+    await step();
+    eq('An edit after that takes another one, before the file can be read again', [during, kept()], Array(2).fill(['my web,my api,3', 'my web,api,0']));
+    clear();
+    eq('… and so does a version that is no longer there', [await step(), kept()], Array(2).fill(['my web,my api,5']));
+    writeFrom(first, d => { deskNode(d, 'db').label = 'their db'; });
+    eq('Before a question, the last state is kept in any case', [await asksFor('undone'), kept()[0]], ['undone', 'my web,my api,6']);
   }
 
   // The same diagram can be written in many ways, and Ctrl+S writes it in one of them. The window must neither find an edit of the
@@ -7592,7 +7862,7 @@
     eq('Nothing it says makes the page call the app', [JSON.stringify(asked()), __desk.text(__desk.initial) === text], [before, true]);
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopUndone, desktopUndone2, desktopVersions, desktopVersions2, desktopLastSave, desktopLastSave2, desktopOpened, desktopGone, desktopForms, desktopParts, desktopExamples };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopUndone, desktopUndone2, desktopUndone3, desktopVersions, desktopVersions2, desktopLastSave, desktopLastSave2, desktopOpened, desktopGone, desktopGone2, desktopGone3, desktopLeaves, desktopSteps, desktopForms, desktopParts, desktopExamples };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

@@ -60,6 +60,29 @@ pub fn with_own_name(path: &Path) -> PathBuf {
     }
 }
 
+/// `picked`, which a file dialog has given, or `open` if that is the same file: the page knows the open file by its path, and the
+/// dialog may write it in other letters or with other separators.
+pub fn in_words_of(open: Option<&Path>, picked: PathBuf) -> PathBuf {
+    let letters = |path: &Path| -> Vec<String> {
+        let parts = path.components().map(|part| part.as_os_str());
+        parts.map(|p| p.to_string_lossy().to_lowercase()).collect()
+    };
+    let real = |path: &Path| {
+        let is_link = fs::symlink_metadata(path).ok()?.is_symlink();
+        fs::canonicalize(path).ok().filter(|_| !is_link)
+    };
+    // The file system is asked only about paths that look alike: the open file may be on a share that does not answer any more, and
+    // then the user wants to save elsewhere.
+    let is_same = |open: &Path| {
+        letters(open) == letters(&picked)
+            && real(open).is_some_and(|file| real(&picked) == Some(file))
+    };
+    match open {
+        Some(open) if is_same(open) => open.to_path_buf(),
+        _ => picked,
+    }
+}
+
 fn meta_key(meta: &fs::Metadata) -> String {
     let modified = meta
         .modified()
@@ -199,8 +222,8 @@ pub fn check(
     }
 }
 
-/// Saves `content`, unless the file holds other content than the page knows (`known`). With `keep`, that content becomes an
-/// earlier version first.
+/// Saves `content`, unless the file holds other content than the page knows (`known`). With `keep`, what the file holds becomes
+/// an earlier version first, unless its hash is `kept_hash`: the page has kept the same diagram already, maybe in other words.
 ///
 /// A file that is gone is written again, and one that is there keeps its name. Without `known` the file is replaced whatever
 /// it holds: that is what choosing it in the Save As dialog means. A link stays one, and the file behind it is saved, if the
@@ -211,6 +234,7 @@ pub fn save(
     content: &str,
     known: Option<&Stamp>,
     keep: bool,
+    kept_hash: Option<&str>,
 ) -> Result<SaveOutcome, String> {
     let known_link = known.and_then(|known| known.link.as_deref());
     let link = link_target(path);
@@ -224,7 +248,11 @@ pub fn save(
             Ok((bytes, _)) if known.is_some_and(|known| content_hash(&bytes) != known.hash) => {
                 return Ok(SaveOutcome::Conflict)
             }
-            Ok((bytes, _)) if keep && bytes != content.as_bytes() => {
+            Ok((bytes, _))
+                if keep
+                    && bytes != content.as_bytes()
+                    && kept_hash != Some(content_hash(&bytes).as_str()) =>
+            {
                 match versions::keep(path, &bytes, true) {
                     Ok(version) => kept = Some(version),
                     Err(error) => return Ok(SaveOutcome::NotKept { error }),
@@ -301,6 +329,15 @@ mod tests {
     use super::*;
     use crate::testing::{make_link, TempDir};
     use serde_json::json;
+
+    fn save(
+        path: &Path,
+        content: &str,
+        known: Option<&Stamp>,
+        keep: bool,
+    ) -> Result<SaveOutcome, String> {
+        super::save(path, content, known, keep, None)
+    }
 
     fn changed(state: FileState) -> LoadedDiagram {
         match state {
@@ -450,6 +487,46 @@ mod tests {
     }
 
     #[test]
+    fn a_dialog_can_give_the_open_file_in_other_words() {
+        let dir = TempDir::new("in_words_of");
+        let (open, typed) = (
+            dir.path().join("Orders.json"),
+            dir.path().join("orders.json"),
+        );
+        let words = |picked: &Path| {
+            let path = in_words_of(Some(&open), picked.to_path_buf());
+            path.to_str().unwrap().to_string()
+        };
+        // Neither is there: nothing says that both would be one file.
+        assert_eq!(words(&typed), typed.to_str().unwrap());
+        fs::write(&open, "{}").unwrap();
+        let is_same = typed.exists();
+        assert!(is_same || !cfg!(windows));
+        let expected = if is_same { &open } else { &typed };
+        assert_eq!(words(&typed), expected.to_str().unwrap());
+        if !is_same {
+            fs::write(&typed, "{}").unwrap();
+            assert_eq!(words(&typed), typed.to_str().unwrap());
+        }
+        #[cfg(windows)]
+        {
+            let slashes = open.to_str().unwrap().replace('\\', "/");
+            assert_eq!(words(Path::new(&slashes)), open.to_str().unwrap());
+        }
+        let other = dir.path().join("other.json");
+        fs::write(&other, "{}").unwrap();
+        assert_eq!(words(&other), other.to_str().unwrap());
+        assert_eq!(in_words_of(None, typed.clone()), typed);
+
+        // A link and the file behind it are two places to save to.
+        let link = dir.path().join("Link.json");
+        if make_link(&open, &link) {
+            assert_eq!(words(&link), link.to_str().unwrap());
+            assert_eq!(in_words_of(Some(&link), open.clone()), open);
+        }
+    }
+
+    #[test]
     fn a_save_never_overwrites_content_the_page_does_not_know() {
         let dir = TempDir::new("conflict");
         let file = dir.path().join("d.json");
@@ -526,7 +603,21 @@ mod tests {
                 "{outcome:?}"
             );
         }
+        // Nor does one of content that the page has kept already.
+        let known = read(&file, None).unwrap().stamp.unwrap();
+        let save_kept = |hash: &str| super::save(&file, "mine 3", Some(&known), true, Some(hash));
+        assert!(matches!(
+            save_kept(&known.hash).unwrap(),
+            SaveOutcome::Saved { kept: None, .. }
+        ));
         assert_eq!(versions(), 1);
+        fs::write(&file, "mine 2").unwrap();
+        assert!(matches!(
+            save_kept(&mine.hash).unwrap(),
+            SaveOutcome::Saved { kept: Some(_), .. }
+        ));
+        assert_eq!(versions(), 2);
+        fs::remove_file(dir.path().join(".pjpd_cache/d.json.2.pjpdjson")).unwrap();
 
         // The same for a file that is chosen in the Save As dialog, also if it cannot be read.
         fs::write(&file, "chosen").unwrap();

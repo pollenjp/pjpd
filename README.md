@@ -311,7 +311,7 @@ The bundled samples are not watched.
 When you and an agent write the same file, one of you can take away what the other did. So the app keeps copies in the folder `.pjpd_cache/` next to the file:
 
 - **the diagram on screen**, before a change from outside replaces it: the first time after you open the file, and from then on only if you have edited it since the last change was loaded. Unsaved edits are part of the copy.
-- **what the file held last**, if edits of yours were in it or it was still as you had opened it: when a change from outside has taken some of that out and the app asks you what to do, or when the file breaks or goes away.
+- **what the file held last**, if edits of yours were in it or it was still as you had opened it: when a change from outside has taken some of that out and waits for your answer or for an open dialog, and when the file breaks or goes away. If the file goes away and there is no folder for copies yet, the app makes one only after half a minute, or when you open another diagram: a new folder would be left behind where a git worktree is being removed.
 - **what the file holds**, when you save over a change from outside that you did not keep, save an earlier version that you brought back, or replace another file with **Save As**.
 
 **Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place (`Ctrl+Z` does not go back from there).

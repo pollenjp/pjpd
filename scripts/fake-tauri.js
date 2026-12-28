@@ -77,13 +77,13 @@
       if (f.binary) return { state: 'unreadable', error: `failed to read ${path}: it is not UTF-8 text`, stamp };
       return { state: 'changed', diagram: diagramOf(path, f) };
     },
-    save_diagram_file({ path, content, known, keep: first }) {
+    save_diagram_file({ path, content, known, keep: first, keptHash }) {
       const f = files.get(path);
       if (f && f.bundled) throw 'bundled example files are read-only; please use Save As to save a copy';
       if (f && f.locked) throw `failed to read ${path} before saving: ${f.locked}`;
       if (f && known && known.hash !== hashOf(f.text)) return { state: 'conflict' };
       let kept = null;
-      if (f && first && f.text !== content) try { kept = keep(path, f.text); } catch (e) { return { state: 'notKept', error: String(e) }; }
+      if (f && first && f.text !== content && hashOf(f.text) !== keptHash) try { kept = keep(path, f.text); } catch (e) { return { state: 'notKept', error: String(e) }; }
       desk.write(path, content, { binary: false });
       return { state: 'saved', stamp: stampOf(files.get(path)), kept };
     },
@@ -99,7 +99,7 @@
       return f.text;
     },
     open_file_dialog: async () => { const path = await desk.chosen; return path === null ? null : read(path); },
-    save_file_dialog: () => desk.chosen,
+    async save_file_dialog({ open }) { const path = await desk.chosen; return open && path && open.toLowerCase() === path.toLowerCase() ? open : path; },
     list_examples: () => [],
     load_example({ id }) {
       const f = files.get(id);

@@ -98,20 +98,22 @@ async fn check_diagram_file(
 }
 
 /// Saves the diagram, unless `path` holds other content than the page knows (`known`). Without `known`, the user has chosen
-/// the file in the Save As dialog. With `keep`, the content of the file becomes an earlier version first.
+/// the file in the Save As dialog. With `keep`, the content of the file becomes an earlier version first, unless its hash is
+/// `kept_hash`.
 #[tauri::command]
 async fn save_diagram_file(
     path: String,
     content: String,
     known: Option<Stamp>,
     keep: bool,
+    kept_hash: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SaveOutcome, String> {
     let examples_dir = state.examples_dir.clone();
     off_main_thread(move || {
         let target = Path::new(&path);
         ensure_writable_target(target, examples_dir.as_deref())?;
-        disk::save(target, &content, known.as_ref(), keep)
+        disk::save(target, &content, known.as_ref(), keep, kept_hash.as_deref())
     })
     .await?
 }
@@ -169,11 +171,13 @@ async fn open_file_dialog(
     disk::read(&path, examples_dir.as_deref()).map(Some)
 }
 
-/// Asks where to save. The page writes the file afterwards, with what is on screen by then.
+/// Asks where to save. The page writes the file afterwards, with what is on screen by then. If it is the `open` file, the answer is
+/// the path that the page knows it by.
 #[tauri::command]
 async fn save_file_dialog(
     app: AppHandle,
     default_name: Option<String>,
+    open: Option<String>,
 ) -> Result<Option<String>, String> {
     let suggested = default_name
         .as_deref()
@@ -199,7 +203,8 @@ async fn save_file_dialog(
     let path = fp
         .into_path()
         .map_err(|e| format!("selected destination is not a local path: {e}"))?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+    let path = off_main_thread(move || disk::in_words_of(open.as_deref().map(Path::new), path));
+    Ok(Some(path.await?.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

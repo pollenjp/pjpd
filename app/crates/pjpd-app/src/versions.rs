@@ -124,7 +124,6 @@ impl Place {
         }
     }
 
-    /// Makes the folder, if it is not there, and what keeps it out of git: `*` covers the `.gitignore` itself, too.
     fn make_folder(&self) -> io::Result<()> {
         if !self.has_folder()? {
             if let Err(e) = fs::create_dir(&self.folder) {
@@ -134,6 +133,11 @@ impl Place {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Makes git ignore all that is in the folder: `*` covers the `.gitignore` itself, too.
+    fn keep_out_of_git(&self) -> io::Result<()> {
         let ignore = self.folder.join(".gitignore");
         match write_new(&ignore, b"*\n") {
             // One that is there stays as it is, whatever it is.
@@ -186,10 +190,12 @@ impl Place {
     }
 
     fn keep(&self, content: &[u8], new_folder: bool) -> io::Result<Version> {
-        if !new_folder && !self.has_folder()? {
+        if new_folder {
+            self.make_folder()?;
+        } else if !self.has_folder()? {
             return Err(io::Error::other("the diagram is gone"));
         }
-        self.make_folder()?;
+        self.keep_out_of_git()?;
         let (numbers, mut number) = self.numbers()?;
         let same = numbers.iter().rev().find(|n| self.holds(**n, content));
         if let Some(newest) = same.filter(|same| Some(*same) == numbers.last()) {
@@ -300,7 +306,10 @@ mod tests {
         assert!(error.contains("the diagram is gone"), "{error}");
         assert_eq!(names_in(dir.path()).len(), 0);
         keep(&diagram, b"one").unwrap();
+        let ignore = dir.path().join(".pjpd_cache/.gitignore");
+        fs::remove_file(&ignore).unwrap();
         assert_eq!(super::keep(&diagram, b"two", false).unwrap().number, 2);
+        assert_eq!(fs::read_to_string(&ignore).unwrap(), "*\n");
     }
 
     #[test]
