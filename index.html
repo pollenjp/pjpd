@@ -672,6 +672,7 @@ const I18N={
     desktopOpenFail:'ファイルを開けませんでした:\n', desktopSaveFail:'ファイルを保存できませんでした:\n',
     diskLoaded:'外部の変更を読み込みました (Ctrl+Z で戻せます)。',
     diskLoadedKept:'外部の変更を読み込みました (Ctrl+Z で戻せます)。その前の図は「前の版」にあります。',
+    diskOpenedUnkept:'開いたときの図は「前の版」に残せませんでした: ',
     diskConflict:'このファイルは pJPD の外で書き換えられました。未保存の編集があるので、まだ読み込んでいません。',
     diskConflictSave:'このファイルは pJPD の外で書き換えられています。保存すると、その変更を上書きします (上書きする版は「前の版」に残ります)。',
     diskUndone:'保存した編集が、外の書き換えで元に戻されています。まだ読み込んでいません。',
@@ -1003,6 +1004,7 @@ const I18N={
     desktopOpenFail:'Could not open file:\n', desktopSaveFail:'Could not save file:\n',
     diskLoaded:'Loaded the changes made outside pJPD (Ctrl+Z to undo).',
     diskLoadedKept:'Loaded the changes made outside pJPD (Ctrl+Z to undo). The diagram before that is in "Earlier versions".',
+    diskOpenedUnkept:'The diagram as it was opened could not be put into "Earlier versions": ',
     diskConflict:'This file was changed outside pJPD. You have unsaved edits, so it has not been loaded yet.',
     diskConflictSave:'This file was changed outside pJPD. Saving would overwrite those changes (that version goes to "Earlier versions").',
     diskUndone:'A change made outside pJPD takes back edits that you saved. It has not been loaded yet.',
@@ -7037,6 +7039,9 @@ if(DESKTOP){
   // a change that nobody has seen. What a load or a save would take away for good is kept as an earlier version first.
   const WATCH_MS=500;
   const PATIENCE_MS=3000; // how long a file may be unreadable (agents often write in place) before the window says so
+  // How long a file has to be gone before a new folder for its versions is made. It may be going away together with all around it,
+  // when a git worktree is removed, and a new folder would stay behind there.
+  const GONE_MS=30000;
   // When, after a change showed up, a look reads the content although the modification time did not move (see check in disk.rs):
   // the next one, because clocks tick every few milliseconds, and one after the 2 seconds that the coarsest file systems count in.
   const RECHECK_MS=[0,3000];
@@ -7045,15 +7050,15 @@ if(DESKTOP){
   // the stamp last found there, when it showed up and the times of RECHECK_MS that are left; turn: counts what makes the answer
   // to an earlier look void; writing: how many saves are writing (the file is not looked at then).
   // About the known content: text, now: the content, and what it says (see placesOf); base: the diagram on screen when it last came
-  // from outside or was opened (null: it never did, the user made all of it); before: place -> {values, told}: what the user's saves
-  // have replaced there, as long as the edit is in the file, and whether a message has gone out since; rev, snap: the docRev and the
-  // snapshot of it on screen; by: who wrote it ('opened': before this window); keeping: a promise while it is being kept. rejected:
-  // what the file holds instead of it, if the viewer chose to overwrite that (as in outside; {} if it is no diagram). shown: the
-  // earlier version that was last put on screen: {text, now, by}.
+  // from outside (null: it has not since the file was opened, so all of it may be the user's work); before: place -> {values, told}:
+  // what the user's saves have replaced there, as long as the edit is in the file, and whether a message has gone out since; rev,
+  // snap: the docRev and the snapshot of it on screen; by: who wrote it ('opened': before this window); keeping: a promise while it
+  // is being kept. rejected: what the file holds instead of it, if the viewer chose to overwrite that (as in outside; {} if it is no
+  // diagram). opened, shown: the diagram as it was opened, and the earlier version that was last put on screen: {text, now, by}.
   let watched=null;
   // What the file holds instead of the known content: {res,raw,now,stamp} once it reads as a diagram, {missing,why,since} while it
-  // does not (since: when that began; with a stamp if at least it is text), or null. closed: the kind of bar on it that the viewer
-  // closed (see showDiskBar): a question of another kind is a new one.
+  // does not (since: when that began; isGone: missing for GONE_MS; with a stamp if at least it is text), or null. closed: the kind of
+  // bar on it that the viewer closed (see showDiskBar): a question of another kind is a new one.
   // undone: the saved edits that it takes back (see undoneBy); secured: whether it has lost saved edits, as a promise that resolves
   // once the known content is kept; unkept: why something could not be kept; compared: the snapshot of the diagram on screen that it
   // was last compared with; loading: a promise while it is being loaded.
@@ -7062,7 +7067,7 @@ if(DESKTOP){
   // Watches path from now on. raw, text: the diagram in it (null: the file given at the start, which could not be opened yet).
   function watchFile(path,stamp,raw,text,by='opened'){
     watched=path&&(stamp||!raw)?{path,known:raw?stamp:null,turn:0,writing:0}:null;
-    if(watched){sawStamp(stamp||null);if(raw)cameIn(ownPlaces(raw),text,by)}
+    if(watched){sawStamp(stamp||null);if(raw)cameIn(ownPlaces(raw),text,by);if(by==='opened')watched.opened={text,now:watched.now,by}}
     outside=null;saveAsked=false;showDiskBar('');renderSendItems();
     versions=[];renderVersions();findVersions();
   }
@@ -7073,7 +7078,7 @@ if(DESKTOP){
   // message it does.
   function cameIn(now,text,by){
     const w=watched,before=new Map([...w.before||[]].filter(([k,e])=>!e.told&&w.now.get(k)===now.get(k)));
-    Object.assign(w,{now,text,by,keeping:null,base:by==='mine'?null:onScreen(),before,rev:docRev,snap:'',rejected:null});
+    Object.assign(w,{now,text,by,keeping:null,base:by==='outside'?onScreen():null,before,rev:docRev,snap:'',rejected:null});
   }
   // The user's save r (see writeDiagram) has replaced the known content, and what the viewer chose to overwrite.
   function wasSaved(r){
@@ -7168,8 +7173,8 @@ if(DESKTOP){
     }
     return [...out.values()];
   }
-  // Whether something that the user has done in the known content is missing in other (as placesOf gives it): in what the file holds
-  // instead, or in what is on screen, where Ctrl+Z and an earlier version can have taken it away. Without other, it always is.
+  // Whether something in the known content that is or may be the user's work is missing in other (as placesOf gives it): in what the
+  // file holds instead, or in what is on screen, where Ctrl+Z and an earlier version can have taken it away. Without other, it is.
   function losesEdits(other){
     const {base,now,before}=watched;if(!before)return false; // nothing is known yet
     const places=[...before.keys(),...base?[]:now.keys()];
@@ -7189,14 +7194,15 @@ if(DESKTOP){
   diskBar.addEventListener('keydown',ev=>{if(ev.key===' ')ev.stopPropagation()});
   // diskBarOf: the outside content that the bar is about; diskBarVersion: the earlier version that it is about (see Version in
   // versions.rs), for "loaded" the one that the diagram before it went to, if it was kept.
-  let diskBarKind='', diskBarOf=null, diskBarVersion=null, diskBarTimer=0;
-  function showDiskBar(kind,version=null){
-    clearTimeout(diskBarTimer);diskBarKind=kind;diskBarOf=outside;diskBarVersion=version;renderDiskBar();
-    if(kind==='loaded'||kind==='version')diskBarTimer=setTimeout(()=>showDiskBar(''),version?15000:5000);
+  // diskBarLost: for "loaded", why the diagram before it was not kept.
+  let diskBarKind='', diskBarOf=null, diskBarVersion=null, diskBarLost='', diskBarTimer=0;
+  function showDiskBar(kind,version=null,lost=''){
+    clearTimeout(diskBarTimer);diskBarKind=kind;diskBarOf=outside;diskBarVersion=version;diskBarLost=lost;renderDiskBar();
+    if(kind==='loaded'||kind==='version')diskBarTimer=setTimeout(()=>showDiskBar(''),version||lost?15000:5000);
   }
   // It shows what it was made for (diskBarOf): something newer may be waiting already, for example for the end of a press.
   function renderDiskBar(){
-    const k=diskBarKind,o=diskBarOf,why=k==='unreadable'&&o&&o.why?o.why.split('\n'):k==='unkept'?[o.unkept]:[];
+    const k=diskBarKind,o=diskBarOf,why=k==='unreadable'&&o&&o.why?o.why.split('\n'):k==='unkept'?[o.unkept]:diskBarLost?[T('diskOpenedUnkept')+diskBarLost]:[];
     diskBar.hidden=!k;if(!k)return;
     diskBar.className=k;
     const done=k==='loaded'||k==='version', asks=['conflict','undone','unkept'].includes(k);
@@ -7291,8 +7297,10 @@ if(DESKTOP){
     // At once when a bar is up already: its question has become void. And while the file given at the start is not open: the
     // sample on screen would be taken for it.
     if(!o.raw){
-      if(!saveAsked&&!['conflict','undone','unkept'].includes(diskBarKind)&&watched.known&&performance.now()-o.since<PATIENCE_MS)return;
+      const age=performance.now()-o.since;
+      if(!saveAsked&&!['conflict','undone','unkept'].includes(diskBarKind)&&watched.known&&age<PATIENCE_MS)return;
       show(o.missing?'missing':'unreadable');
+      if(o.missing&&age>=GONE_MS&&!o.isGone){o.isGone=true;o.secured=undefined} // once more, into a new folder if need be
       return secure();
     }
     if(drag)return;
@@ -7306,21 +7314,22 @@ if(DESKTOP){
     return o.secured;
   }
   // Loads the outside content. The diagram on screen is kept as an earlier version first. If nobody was asked, only if something of
-  // it is the user's: what last came from outside is not worth one of the few places. The known content goes before it, if the one
-  // on screen is without some of the edits in there. If something cannot be kept, the viewer decides.
+  // it may be the user's: what last came from outside is not worth one of the few places. The known content goes before it, if the
+  // one on screen is without some of the edits in there. If something cannot be kept, the viewer decides. The diagram as it was
+  // opened is kept without a word, and if it cannot be, the bar says so afterwards.
   function loadOutside(asked=false){
     const o=outside,w=watched;
     return o.loading??=(async()=>{
       if(!w.known){openLoadedDiagram(o.res);return}
-      const mine=onScreen();
-      let kept=null;
+      const mine=onScreen(),asOpened=!asked&&w.by==='opened';
+      let kept=null,lost='';
       if(!o.unkept&&(asked||!(w.base&&samePlaces(w.base,mine)))){
         // Meanwhile another change or file can come, and something can be edited or pressed.
         const snap=snapNow(),stays=()=>w===watched&&o===outside&&snap===snapNow();
         try{
           if(losesEdits(mine))await keepKnown();
           if(stays())kept=await keepScreen();
-        }catch(e){o.unkept=errList(e)}
+        }catch(e){if(asOpened)lost=errList(e);else o.unkept=errList(e)}
         if(w!==watched||o!==outside)return;
         if(o.unkept||!stays()||diagramBusy()){o.loading=null;await settleOutside();return}
       }
@@ -7332,7 +7341,7 @@ if(DESKTOP){
       outside=null;saveAsked=false;knowStamp(o.stamp);cameIn(o.now,o.res.content,'outside');
       markSaved(snapNow());
       // Agents often write several times in a row: the word about the earlier version has to outlast that.
-      showDiskBar('loaded',kept||(diskBarKind==='loaded'?diskBarVersion:null));
+      showDiskBar('loaded',asOpened?null:kept||(diskBarKind==='loaded'?diskBarVersion:null),lost);
     })().finally(()=>{o.loading=null});
   }
   let markTimer=0;
@@ -7484,21 +7493,24 @@ if(DESKTOP){
     if(watched&&watched.path===path)findVersions();
   }
   async function keepText(content,by){
-    const {path}=watched,v=await DESKTOP.core.invoke('keep_version',{path,content});
+    const {path,writing}=watched,newFolder=writing>0||!(outside&&outside.missing)||!!outside.isGone;
+    const v=await DESKTOP.core.invoke('keep_version',{path,content,newFolder});
     noteVersion(path,v,by);
     return v;
   }
-  // Keeps the known content. However often this happens, it takes one place, because the same content is kept only once. (Two at the
-  // same time would not know of each other.)
+  // The same content is kept only once, but the same diagram can be written in many ways. One that says the same as the version that
+  // was put on screen, the diagram as it was opened or the known content goes in the same words, and so takes no second place.
+  const inOldWords=now=>[watched.shown,watched.opened,watched].find(x=>x&&samePlaces(x.now,now));
+  // Keeps the known content. However often this happens, it takes one place. (Two copies at the same time would not know of each
+  // other.)
   function keepKnown(){
     const w=watched;
-    if(!w.keeping){const p=w.keeping=keepText(w.text,w.by).finally(()=>{if(w.keeping===p)w.keeping=null})}
+    if(!w.keeping){const {text,by}=inOldWords(w.now)||w,p=w.keeping=keepText(text,by).finally(()=>{if(w.keeping===p)w.keeping=null})}
     return w.keeping;
   }
-  // Keeps the diagram on screen. If that is an earlier version or the known content, it is kept as it was written there, and so takes
-  // no second place.
+  // Keeps the diagram on screen.
   function keepScreen(){
-    const w=watched,d=exportData(),mine=ownPlaces(d),same=[w.shown,w].find(x=>x&&samePlaces(x.now,mine));
+    const d=exportData(),same=inOldWords(ownPlaces(d));
     if(same)return keepText(same.text,same.by);
     // Looking at the positions of a layer leaves the keys of an item in another order. They go back into the usual one, so that the
     // same diagram is the same text.

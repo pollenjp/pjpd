@@ -116,18 +116,19 @@ async fn save_diagram_file(
     .await?
 }
 
-/// Keeps `content`, which is on screen and is about to be replaced, as an earlier version of the diagram at `path`.
+/// Keeps `content`, which is on screen or was in the file, as an earlier version of the diagram at `path`.
 #[tauri::command]
 async fn keep_version(
     path: String,
     content: String,
+    new_folder: bool,
     state: State<'_, AppState>,
 ) -> Result<Version, String> {
     let examples_dir = state.examples_dir.clone();
     off_main_thread(move || {
         let diagram = Path::new(&path);
         ensure_writable_target(diagram, examples_dir.as_deref())?;
-        versions::keep(diagram, content.as_bytes())
+        versions::keep(diagram, content.as_bytes(), new_folder)
     })
     .await?
 }

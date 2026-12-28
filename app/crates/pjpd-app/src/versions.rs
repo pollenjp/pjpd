@@ -37,10 +37,12 @@ pub struct Version {
 }
 
 /// Keeps `content` as the newest version of `diagram`. If an older one holds the same, that one goes.
-pub fn keep(diagram: &Path, content: &[u8]) -> Result<Version, String> {
+///
+/// Without `new_folder`, it is an error if the folder is not there yet (see `GONE_MS` in `index.html`).
+pub fn keep(diagram: &Path, content: &[u8], new_folder: bool) -> Result<Version, String> {
     let place = Place::of(diagram)?;
     place
-        .keep(content)
+        .keep(content, new_folder)
         .map_err(|e| format!("failed to write to {}: {e}", place.folder.display()))
 }
 
@@ -183,7 +185,10 @@ impl Place {
             && fs::read(&file).is_ok_and(|bytes| bytes == content)
     }
 
-    fn keep(&self, content: &[u8]) -> io::Result<Version> {
+    fn keep(&self, content: &[u8], new_folder: bool) -> io::Result<Version> {
+        if !new_folder && !self.has_folder()? {
+            return Err(io::Error::other("the diagram is gone"));
+        }
         self.make_folder()?;
         let (numbers, mut number) = self.numbers()?;
         let same = numbers.iter().rev().find(|n| self.holds(**n, content));
@@ -242,6 +247,10 @@ mod tests {
     use std::collections::BTreeSet;
     use std::process::Command;
 
+    fn keep(diagram: &Path, content: &[u8]) -> Result<Version, String> {
+        super::keep(diagram, content, true)
+    }
+
     fn numbers(diagram: &Path) -> Vec<u32> {
         let versions = list(diagram).unwrap();
         versions.iter().map(|version| version.number).collect()
@@ -281,6 +290,17 @@ mod tests {
         // The user may delete all of it at any time.
         fs::remove_dir_all(&folder).unwrap();
         assert_eq!(keep(&diagram, b"again").unwrap().number, 1);
+    }
+
+    #[test]
+    fn a_folder_is_made_only_on_request() {
+        let dir = TempDir::new("versions_no_folder");
+        let diagram = dir.path().join("a.json");
+        let error = super::keep(&diagram, b"one", false).unwrap_err();
+        assert!(error.contains("the diagram is gone"), "{error}");
+        assert_eq!(names_in(dir.path()).len(), 0);
+        keep(&diagram, b"one").unwrap();
+        assert_eq!(super::keep(&diagram, b"two", false).unwrap().number, 2);
     }
 
     #[test]

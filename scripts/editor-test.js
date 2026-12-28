@@ -6445,7 +6445,7 @@
     await saveNow();
     __desk.write(file, refused + ' ');
     eq('"Keep my edits" is a choice that can come undone as well, even if the user then takes the own edit back', await isAsked(['node "database"']), true);
-    eq('… and what was saved is kept', __desk.versions(file).map(t => deskNode(JSON.parse(t), 'db').label), ['database', 'their db']);
+    eq('… and what was saved is kept, in the place of the diagram that was opened, which says the same', __desk.versions(file).map(t => deskNode(JSON.parse(t), 'db').label), ['database', 'their db']);
     await settle();
     await goTo(read);
     editLabel('web', 'my name');
@@ -6655,10 +6655,13 @@
     await deskReady();
     await sleep(50);
 
-    // 1. What came from outside is not worth a place, only what the user made of it
+    // 1. What came from outside is not worth a place, only what the user made of it, and once the diagram as it was opened (see
+    // desktopOpened)
     eq('Without an earlier version there is nothing to press', [button(), kept().length], [false, 0]);
+    const asOpened = text();
     for (const n of [1, 2, 3]) { relabel('db', 'their db ' + n); await loaded(() => labelOf('db') === 'their db ' + n); }
-    eq('An agent that writes again and again fills no places', [kept().length, button(), barTexts()], [0, false, [T('diskLoaded')]]);
+    eq('An agent that writes again and again fills no places after the first', [kept(), button(), barTexts()], [[asOpened], true, [T('diskLoaded')]]);
+    __desk.files.delete('/work/.pjpd_cache/orders.pjpdjson.1.pjpdjson'); // the rest is about others
     editLabel('web', 'my web'); await saveNow();
     relabel('db', 'their db 4');
     eq('The diagram with a saved edit is kept before the next change is loaded, and the bar says so', await loaded(() => labelOf('db') === 'their db 4'), [true, T('diskLoadedKept')]);
@@ -7257,8 +7260,8 @@
     relabel('db', 'their db 8b');
     await deskUntil(() => labelOf('db') === 'their db 8b');
     clear(); // as "git clean -fdx" does
-    __desk.files.delete(file);
-    eq('… and what came from outside after it, as long as the edit is in there', [await asksFor('missing', 5000), kept()], ['missing', ['my web 8b']]);
+    __desk.write(file, '{');
+    eq('… and what came from outside after it, as long as the edit is in there', [await asksFor('unreadable', 5000), kept()], ['unreadable', ['my web 8b']]);
     clear();
     stale('their db 8c');
     eq('… also when that takes the edit back', [await asksFor('undone'), kept()], ['undone', ['my web 8b']]);
@@ -7315,6 +7318,120 @@
     writeFrom(older, d => { deskNode(d, 'db').label = 'their db 10'; });
     eq('… and when the file still has all of it, because it may not for long', [...then, await asksFor('undone')], ['', 'orders', 'my web 10b', 'undone']);
     await load();
+  }
+
+  // For the suites about a diagram that is opened. open opens the first diagram again, without any version; label gives the names of
+  // a node in the versions, from new to old; change is one from outside that is loaded.
+  const openedTools = () => {
+    const { file, first, labelOf, clear } = lastSaveTools();
+    const label = id => __desk.versions(file).map(t => deskNode(JSON.parse(t), id).label);
+    const change = async name => { relabel('db', name); await deskUntil(() => labelOf('db') === name && deskBar() === 'loaded', 2500); await sleep(30); };
+    const open = async () => { __desk.write(file, first); clear(); const n = docRev; __desk.emit('tauri://drag-drop', { paths: [file] }); await deskUntil(() => docRev !== n && !hist.length); await sleep(50); };
+    return { label, change, open };
+  };
+
+  // The diagram as it was opened may be the user's work of another day. It is kept once, before the first change from outside.
+  async function desktopOpened() {
+    setLang('en');
+    const { file, first, labelOf, whose, asksFor, load } = lastSaveTools();
+    const { label, change, open } = openedTools();
+    await deskReady();
+    await sleep(50);
+
+    // 1. Once
+    __desk.write(file, JSON.stringify(JSON.parse(first), null, 4));
+    await deskLooks(2);
+    eq('A file that is only written in another form is no change', __desk.versions(file), []);
+    await change('their db 1');
+    eq('The diagram as it was opened is kept before the first change takes its place, just as it was', [__desk.versions(file), whose()], [[first], [T('verWhose', 'opened')]]);
+    eq('… without a word about it', [barTexts(), deskButtons()], [[T('diskLoaded')], ['dbClose']]);
+    ok('In the list it is told apart from the edits of the user, in both languages', ['en', 'ja'].every(l => new Set(['mine', 'outside', 'opened', 'replaced', 'x'].map(I18N[l].verWhose)).size === 5));
+    await change('their db 2'); await change('their db 3');
+    eq('The changes after it take no place', label('db'), ['database']);
+    await pickVersion(0);
+    eq('It comes back like any other', [labelOf('db'), document.title], ['database', '* orders.pjpdjson — pJPD']);
+    blur(); key('z', { ctrl: true });
+
+    // 2. Once every time that it is opened
+    const reopen = async () => { __desk.emit('tauri://drag-drop', { paths: [file] }); await deskUntil(() => !hist.length); await sleep(50); };
+    await reopen();
+    await change('their db 4'); await change('their db 5');
+    eq('Opened again, it is kept once again', [label('db'), whose()], [['their db 3', 'database'], [T('verWhose', 'opened'), T('verWhose', 'opened')]]);
+    __desk.write(file, first);
+    await deskUntil(() => labelOf('db') === 'database');
+    await reopen();
+    await change('their db 6');
+    eq('… and takes no second place if there is a version that holds the same', label('db'), ['database', 'their db 3']);
+
+    await open();
+    await change('their db 6b');
+    blur(); key('z', { ctrl: true });
+    relabel('db', 'their db 6c');
+    await asksFor('conflict'); await load();
+    eq('Nor does it when Ctrl+Z has brought it back, and the next change takes its place again', __desk.versions(file), [first]);
+
+    // 3. Edits
+    await open();
+    editLabel('user', 'unsaved');
+    relabel('db', 'their db 7');
+    eq('With unsaved edits it is not on screen as it was, and is kept before the answer', [await asksFor('conflict'), label('user'), whose()], ['conflict', ['Browser'], [T('verWhose', 'opened')]]);
+    await load();
+    eq('… and the diagram with the edits by the answer', label('user'), ['unsaved', 'Browser']);
+    await open();
+    editLabel('web', 'mine'); await saveNow();
+    await change('their db 8'); await change('their db 9');
+    eq('What the user has saved over it takes its place, once as well', [label('web'), whose()], [['mine'], [T('verWhose', 'mine')]]);
+
+    // 4. The first change breaks the file
+    await open();
+    __desk.write(file, '{');
+    eq('If the first change breaks the file, the diagram as it was opened is kept', [await asksFor('unreadable', 5000), __desk.versions(file)], ['unreadable', [first]]);
+
+    // 5. Where nothing can be kept
+    await open();
+    __desk.noVersions = 'the disk is full';
+    await change('their db 10');
+    eq('If it cannot be kept, the change is loaded all the same, and the bar says so', [labelOf('db'), barTexts(), deskButtons()], ['their db 10', [T('diskLoaded'), T('diskOpenedUnkept') + 'the disk is full'], ['dbClose']]);
+    await sleep(6000);
+    eq('… for a while', [deskBar(), barTexts().length], ['loaded', 2]);
+    await change('their db 11');
+    eq('… and once', barTexts(), [T('diskLoaded')]);
+    __desk.noVersions = '';
+  }
+
+  // The file goes away. That can be the beginning of the end for all around it, as when a git worktree is removed.
+  async function desktopGone() {
+    setLang('en');
+    const { file, first, asksFor, clear } = lastSaveTools(), { label, change, open } = openedTools();
+    await deskReady();
+    await sleep(50);
+    __desk.files.set('/work/.pjpd_cache/other.json.1.pjpdjson', { text: '{}', mtime: 1, kept: 1 });
+    __desk.files.delete(file);
+    eq('Where there is a folder for versions, what the file held goes into it', [await asksFor('missing', 5000), __desk.versions(file)], ['missing', [first]]);
+    await open();
+    __desk.files.delete(file);
+    const early = [await asksFor('missing', 5000), __desk.versions(file)];
+    await sleep(24000);
+    early.push(__desk.versions(file));
+    await deskUntil(() => __desk.versions(file).length, 6000);
+    eq('A new folder is made only after a while: it would stay behind there', [...early, __desk.versions(file)], ['missing', [], [], [first]]);
+    const calls = __desk.asked('keep_version').length;
+    await deskLooks(3);
+    eq('… and nothing is tried again and again', __desk.asked('keep_version').length, calls);
+
+    // The user saves something else there. The file makes sure that the folder stays.
+    await open();
+    await change('their db');
+    editLabel('web', 'mine'); await saveNow();
+    blur(); key('z', { ctrl: true }); key('z', { ctrl: true });
+    clear();
+    __desk.files.delete(file);
+    await deskLooks(1);
+    const confirmWas = window.confirm, asked = [];
+    window.confirm = t => { asked.push(t); return sleep(20).then(() => true); };
+    await saveNow();
+    window.confirm = confirmWas;
+    eq('A file that is written again has a folder at once', [asked, deskNode(inFileNow(), 'db').label, label('web')], [[], 'database', ['mine']]);
   }
 
   // The same diagram can be written in many ways, and Ctrl+S writes it in one of them. The window must neither find an edit of the
@@ -7408,6 +7525,9 @@
     const file = __desk.initial, names = Object.keys(window.__examples), found = [];
     const none = () => [...__desk.files.keys()].filter(f => f.includes('.pjpd_cache')).forEach(f => __desk.files.delete(f));
     const edit = async (id, label) => { push(); nodeById(id).label = label; renderAll(); await saveNow(); };
+    relabel('db', 'not as it was opened any more');
+    await deskUntil(() => deskBar() === 'loaded');
+    none();
     for (const name of names) {
       // The text as somebody wrote it: often without places, which the app adds when it saves.
       const d = clone(window.__examples[name]), mine = d.nodes[0], theirs = d.nodes[d.nodes.length - 1], id = String(mine.id);
@@ -7472,7 +7592,7 @@
     eq('Nothing it says makes the page call the app', [JSON.stringify(asked()), __desk.text(__desk.initial) === text], [before, true]);
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopUndone, desktopUndone2, desktopVersions, desktopVersions2, desktopLastSave, desktopLastSave2, desktopForms, desktopParts, desktopExamples };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopUndone, desktopUndone2, desktopVersions, desktopVersions2, desktopLastSave, desktopLastSave2, desktopOpened, desktopGone, desktopForms, desktopParts, desktopExamples };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

@@ -310,13 +310,13 @@ The bundled samples are not watched.
 
 When you and an agent write the same file, one of you can take away what the other did. So the app keeps copies in the folder `.pjpd_cache/` next to the file:
 
-- **the diagram on screen**, before a change from outside replaces it, if you have edited it since it was opened or last loaded. Unsaved edits are part of the copy.
-- **what the file held last**, if it had edits of yours in it: when a change from outside has taken some of them out and the app asks you what to do, or when the file breaks or goes away.
+- **the diagram on screen**, before a change from outside replaces it: the first time after you open the file, and from then on only if you have edited it since the last change was loaded. Unsaved edits are part of the copy.
+- **what the file held last**, if edits of yours were in it or it was still as you had opened it: when a change from outside has taken some of that out and the app asks you what to do, or when the file breaks or goes away.
 - **what the file holds**, when you save over a change from outside that you did not keep, save an earlier version that you brought back, or replace another file with **Save As**.
 
 **Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place (`Ctrl+Z` does not go back from there).
 
-The newest ten of each file stay, as `<file name>.<number>.pjpdjson`. They are ordinary diagrams, and you can delete the folder at any time. If a copy cannot be written, for example on a full disk, the app says why and asks before it replaces anything.
+The newest ten of each file stay, as `<file name>.<number>.pjpdjson`. They are ordinary diagrams, and you can delete the folder at any time. If a copy cannot be written, for example on a full disk, the app says why and asks before it replaces anything. (A diagram that you have only opened and not edited is replaced without a question. There the bar only says why.)
 
 Git ignores the folder without any setting, because the app puts a `.gitignore` with a `*` into it. So the copies get into no commit, `git status` does not show them, and `git worktree remove` takes them along with the worktree. The app changes nothing else about git, and a `.gitignore` that is in the folder already stays as it is. If you want the rule in your own settings as well, add one line:
 

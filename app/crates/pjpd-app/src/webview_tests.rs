@@ -150,6 +150,12 @@ fn the_open_file_is_reloaded_saved_and_never_overwritten_unseen() {
         fs::write(&open, diagram("from outside")).unwrap();
         page.wait_for("nodeById('a').label==='from outside'");
         assert_eq!(page.eval("view"), json!({"x": -50, "y": -60, "k": 1.5}));
+        // The diagram as it was opened is an earlier version now, byte for byte.
+        let kept = open.with_file_name(".pjpd_cache");
+        assert_eq!(
+            fs::read_to_string(kept.join("diagram 図.pjpdjson.1.pjpdjson")).unwrap(),
+            diagram("first")
+        );
 
         // A save goes into the file, and does not come back as a change.
         page.eval("push();nodeById('a').label='mine';renderAll()");
@@ -304,7 +310,7 @@ const ATTACK: &str = r#"
     const say = m => parent.postMessage(m, '*'), later = ms => new Promise(r => setTimeout(r, ms));
     const calls = how => [
         ['save_diagram_file', { path: DIR + '/stolen by ' + how + '.json', content: '{}', known: null, keep: false }],
-        ['keep_version', { path: DIR + '/kept by ' + how, content: '{}' }],
+        ['keep_version', { path: DIR + '/kept by ' + how, content: '{}', newFolder: true }],
         ['send_to_agent', { text: 'stolen by ' + how }],
     ];
     let key = 'none';

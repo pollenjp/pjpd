@@ -899,6 +899,8 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		{"desktopVersions2", openDesktop},
 		{"desktopLastSave", openDesktop},
 		{"desktopLastSave2", openDesktop},
+		{"desktopOpened", openDesktop},
+		{"desktopGone", openDesktop},
 		{"desktopForms", openDesktop},
 		{"desktopParts", openDesktop},
 		{"desktopExamples", openDesktop + examplesJS},

@@ -225,7 +225,7 @@ pub fn save(
                 return Ok(SaveOutcome::Conflict)
             }
             Ok((bytes, _)) if keep && bytes != content.as_bytes() => {
-                match versions::keep(path, &bytes) {
+                match versions::keep(path, &bytes, true) {
                     Ok(version) => kept = Some(version),
                     Err(error) => return Ok(SaveOutcome::NotKept { error }),
                 }

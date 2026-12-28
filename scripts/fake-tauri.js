@@ -87,7 +87,11 @@
       desk.write(path, content, { binary: false });
       return { state: 'saved', stamp: stampOf(files.get(path)), kept };
     },
-    keep_version: ({ path, content }) => keep(path, content),
+    keep_version({ path, content, newFolder }) {
+      const folder = versionFile(path, 1).replace(/[^\\/]*$/, '');
+      if (!newFolder && ![...files.keys()].some(f => f.startsWith(folder))) throw 'failed to write to /work/.pjpd_cache: the diagram is gone';
+      return keep(path, content);
+    },
     list_versions: ({ path }) => versionsOf(path),
     read_version({ path, number }) {
       const f = files.get(versionFile(path, number));
