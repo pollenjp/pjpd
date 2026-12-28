@@ -298,6 +298,13 @@ svg#cv.panning{cursor:grabbing}
 #dropOverlay .drop-box{background:var(--panel);border:2px dashed var(--accent);border-radius:14px;padding:28px 40px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:6px}
 #dropOverlay strong{font-size:16px;color:var(--accent)}
 #dropOverlay span{font-size:12px;color:var(--muted)}
+/* ---- In a frame of another page (?embed=diagram, ?embed=editor; see "Embedded in another page" below) ---- */
+:root.embed-wait #app{visibility:hidden}
+:root[data-embed="diagram"] :is(header,#layerBar,#stepBar,#topBars,#hint,#legendBox,#detailPanel,#panel,.fold-grip){display:none}
+:root[data-embed="diagram"] #app{display:block}
+:root[data-embed="diagram"] #canvasWrap{height:100%}
+:root[data-embed="diagram"] #cv *{cursor:inherit}
+:root[data-embed] #app[hidden]{display:none}
 @media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:auto auto auto 1fr 40vh} aside{border-left:0;border-top:1px solid var(--line)} header{padding:8px 10px}
   #toolbar{margin:0 4px} #bExpand{margin-right:6px} .hdr-end{gap:5px;padding-left:6px}
   #bSafe{padding:3px 7px 3px 6px;gap:4px} #bLangMenu{padding:0 6px 0 8px;gap:3px}
@@ -372,13 +379,6 @@ svg#cv.panning{cursor:grabbing}
 .lm-add input[type=text]{flex:1 1 140px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .lm-add input[type=color]{width:32px;height:30px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
 .ro-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
-/* ---- In a frame of another page (?embed=diagram, ?embed=editor; see "Embedded in another page" below) ---- */
-:root.embed-wait #app{visibility:hidden}
-:root[data-embed="diagram"] :is(header,#layerBar,#stepBar,#topBars,#hint,#legendBox,#detailPanel,#panel,.fold-grip){display:none}
-:root[data-embed="diagram"] #app{display:block}
-:root[data-embed="diagram"] #canvasWrap{height:100%}
-:root[data-embed="diagram"] #cv *{cursor:inherit}
-:root[data-embed] #app[hidden]{display:none}
 </style>
 <script>(()=>{let t='';try{const q=(new URLSearchParams(location.search).get('theme')||'').toLowerCase();if(q==='light'||q==='dark'||q==='system')t=q}catch(e){}if(!t)try{const s=(localStorage.getItem('pjpd:theme')||localStorage.getItem('arch-diagram-editor:theme')||'').toLowerCase();if(s==='light'||s==='dark'||s==='system')t=s}catch(e){}if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}else document.documentElement.style.colorScheme='light dark'})()</script>
 <script>(()=>{const m=/[?&]embed=(diagram|editor)(?=&|$)/.exec(location.search),h=document.documentElement;if(m){h.dataset.embed=m[1];h.classList.add('embed-wait')}})()</script>
@@ -2093,13 +2093,6 @@ const cv=document.getElementById('cv'), panel=document.getElementById('panel'), 
 const NS='http://www.w3.org/2000/svg';
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
 let desktopHooks=null;
-// In a frame of another page: whether the diagram differs from the one that was opened (openedAs: that one, once it is there).
-let openedAs=null, edited=false;
-function syncEdited(){
-  if(openedAs===null)return;
-  const now=JSON.stringify(canonical())!==openedAs;
-  if(now!==edited){edited=now;tellAround({pjpd:'edited',edited})}
-}
 function save(){if(EMBED)syncEdited();else try{localStorage.setItem(KEY,JSON.stringify({v:2,base:savedBase,saved:new Date().toISOString(),state:canonical()}))}catch(e){}pruneScriptPermissions();if(desktopHooks)desktopHooks.onSave()}
 function newId(p){const used=new Set([...S.nodes,...S.edges,...S.groups].map(o=>o.id));let id;do{id=p+(seq++)}while(used.has(id));return id}
 function push(){hist.push(JSON.stringify(canonical())); if(hist.length>200)hist.shift()}
@@ -5634,6 +5627,13 @@ const openDialogs=()=>[modal,imgModal,layerModal,iconModal].filter(m=>m.style.di
 function closeDialogs(){closeModal();closeImage();closeLayerModal();closeIconModal()}
 // Fits the diagram again, once the canvas has a size (in a hidden frame it has none).
 function refit(){const r=cv.getBoundingClientRect();if(r.width&&r.height)fit()}
+// Whether the diagram differs from the one that was opened (openedAs: that one, once it is there).
+let openedAs=null, edited=false;
+function syncEdited(){
+  if(openedAs===null)return;
+  const now=JSON.stringify(canonical())!==openedAs;
+  if(now!==edited){edited=now;tellAround({pjpd:'edited',edited})}
+}
 // The diagram in the address is open, or its errors are shown: from here on, a change is an edit.
 function embedReady(){
   if(!EMBED)return;
