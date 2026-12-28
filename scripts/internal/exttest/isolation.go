@@ -347,6 +347,9 @@ func (s *suite) testEdges() error {
 	}
 	whole := within(func() bool { d, err = p.pjpd(); return err == nil && d.Whole })
 	s.ok("The diagram is still a whole after the browser window has grown again", whole, compact(d))
+	// GitHub's file buttons are in sight again, and the small window goes below them the next time that it looks for them, unless
+	// it has stopped looking. A press in that very moment would miss it.
+	within(func() bool { var ok bool; return p.script(below+" || preview.waits < 0", &ok) == nil && ok })
 	if err := p.press(".expand"); err != nil {
 		return err
 	}
