@@ -27,7 +27,8 @@ type part struct {
 }
 
 // Suite runs all checks in browserBin with its files in work and prints a line for each, then "# done". Half of the parts run
-// in one browser and half in another, side by side: each has settings of its own and a stand-in for GitHub of its own.
+// in one browser and half in another, side by side: each has settings of its own and a stand-in for GitHub of its own. After
+// them come browsers in other languages.
 func Suite(ctx context.Context, browserBin, work, repoRoot string, out, log io.Writer) {
 	halves := [][]part{
 		{
@@ -65,6 +66,7 @@ func Suite(ctx context.Context, browserBin, work, repoRoot string, out, log io.W
 	for i := range said {
 		_, _ = said[i].WriteTo(out)
 	}
+	testLanguages(ctx, browserBin, folder, work, out, log)
 	_, _ = fmt.Fprintln(out, "# done")
 }
 

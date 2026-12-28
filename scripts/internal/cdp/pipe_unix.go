@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 )
 
 // PipeSupported reports whether --remote-debugging-pipe (fd 3/4) is available on this OS.
@@ -42,6 +43,11 @@ func startChromiumPipe(ctx context.Context, exe, userDataDir string, log io.Writ
 	cmd := exec.CommandContext(ctx, exe, args...) //nolint:gosec // G702: browser executable path is provided by CLI caller
 	if runtime.GOOS == "linux" {
 		cmd.Env = append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS=disabled:")
+		for _, arg := range extraArgs {
+			if lang, ok := strings.CutPrefix(arg, "--lang="); ok {
+				cmd.Env = append(cmd.Env, "LANGUAGE="+lang) // on Linux, the menus go by this and not by the flag
+			}
+		}
 	}
 	cmd.Stdin = nil
 	cmd.Stdout = log

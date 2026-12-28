@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **The browser extension introduces itself in Japanese.** In a browser in Japanese, its description in the list of extensions and the tooltip of its button are now in Japanese. Its name is the same in every language. What it shows itself, on GitHub's pages and in its settings, was in both languages before and stays as it was.
+
 ## 0.2.2 — 2026-12-28
 
 - **A browser extension shows diagrams on GitHub.** With the new optional extension for Chrome and Edge, a file page of GitHub shows the diagram of a `.pjpd.json` or `.pjpdjson` file, or of a `.json` file that names pJPD as its `editor`, in a small window that spreads to the full editor. A `.json` file that only has the shape of a diagram gets a button. It works in private repositories, with the login of the browser and without a token, sends the diagram nowhere, and writes nothing to GitHub: edits in it are not saved. Its settings page decides what is shown, where and how large, and in which language and theme. It is not in a store: `go tool build-extension` writes a folder for **Load unpacked** (see the README).

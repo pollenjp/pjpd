@@ -26,6 +26,8 @@ const versionMark = "__PJPD_VERSION__"
 // parts are the files of the extension and where each comes from in the repository.
 var parts = []struct{ name, source string }{
 	{"manifest.json", "extension/manifest.json"},
+	{"_locales/en/messages.json", "extension/_locales/en/messages.json"},
+	{"_locales/ja/messages.json", "extension/_locales/ja/messages.json"},
 	{"lib.js", "extension/lib.js"},
 	{"content.js", "extension/content.js"},
 	{"options.html", "extension/options.html"},

@@ -39,12 +39,18 @@ func TestStoreTextsFitTheirFields(t *testing.T) {
 			t.Errorf("%d characters, the field takes %d: %.60s…", n, limit, m[2])
 		}
 	}
-	_, m, _ := build(t)
-	if n := utf8.RuneCountInString(m.Name); n == 0 || n > 75 {
-		t.Errorf("the name in the manifest has %d characters, Chrome takes 1 to 75", n)
-	}
-	if n := utf8.RuneCountInString(m.Description); n == 0 || n > 132 {
-		t.Errorf("the description in the manifest has %d characters, the store takes 1 to 132", n)
+	folder, m, _ := build(t)
+	for _, lang := range languages {
+		said := messages(t, folder, lang)
+		length := func(value string) int {
+			return utf8.RuneCountInString(mark.ReplaceAllStringFunc(value, func(m string) string { return said[mark.FindStringSubmatch(m)[1]] }))
+		}
+		if n := length(m.Name); n == 0 || n > 75 {
+			t.Errorf("%s: the name in the manifest has %d characters, Chrome takes 1 to 75", lang, n)
+		}
+		if n := length(m.Description); n == 0 || n > 132 {
+			t.Errorf("%s: the description in the manifest has %d characters, the store takes 1 to 132", lang, n)
+		}
 	}
 }
 
