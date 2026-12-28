@@ -6937,25 +6937,25 @@ if(DESKTOP){
   // or that the viewer chose to overwrite (null while the file given at the start could not be opened yet); seen, seenAt, rechecks:
   // the stamp last found there, when it showed up and the times of RECHECK_MS that are left; turn: counts what makes the answer
   // to an earlier look void; writing: how many saves are writing (the file is not looked at then).
-  // About the known content: now: what it says (see placesOf); base: the diagram on screen when it last came from outside or was
-  // opened (null: it never did, the user made all of it); before: place -> {values, told}: what the user's saves have replaced
-  // there, as long as the edit is in the file, and whether a message has gone out since; rev, snap: the docRev and the snapshot of
-  // it on screen; by: who wrote it ('opened': before this window); last: if the user's last save did, {raw, kept}: that diagram, and
-  // a promise of the version that it went to. rejected: the file does not hold it any more, but something that the viewer chose to
-  // overwrite. shown: the earlier version that was last put on screen: {content, now, by}.
+  // About the known content: text, now: the content, and what it says (see placesOf); base: the diagram on screen when it last came
+  // from outside or was opened (null: it never did, the user made all of it); before: place -> {values, told}: what the user's saves
+  // have replaced there, as long as the edit is in the file, and whether a message has gone out since; rev, snap: the docRev and the
+  // snapshot of it on screen; by: who wrote it ('opened': before this window); keeping: a promise while it is being kept. rejected:
+  // what the file holds instead of it, if the viewer chose to overwrite that (as in outside; {} if it is no diagram). shown: the
+  // earlier version that was last put on screen: {text, now, by}.
   let watched=null;
   // What the file holds instead of the known content: {res,raw,now,stamp} once it reads as a diagram, {missing,why,since} while it
   // does not (since: when that began; with a stamp if at least it is text), or null. closed: the kind of bar on it that the viewer
   // closed (see showDiskBar): a question of another kind is a new one.
-  // undone: the saved edits that it takes back (see undoneBy); secured: whether it has lost something that the user saved last, as a
-  // promise that resolves once that is kept; unkept: why something could not be kept; compared: the snapshot of the diagram on screen
-  // that it was last compared with; loading: a promise while it is being loaded.
+  // undone: the saved edits that it takes back (see undoneBy); secured: whether it has lost saved edits, as a promise that resolves
+  // once the known content is kept; unkept: why something could not be kept; compared: the snapshot of the diagram on screen that it
+  // was last compared with; loading: a promise while it is being loaded.
   let outside=null;
   let saveAsked=false; // a save ran into the outside change, so choosing one's own edits also saves them
-  // Watches path from now on. raw: the diagram in it (null: the file given at the start, which could not be opened yet).
-  function watchFile(path,stamp,raw,by='opened'){
+  // Watches path from now on. raw, text: the diagram in it (null: the file given at the start, which could not be opened yet).
+  function watchFile(path,stamp,raw,text,by='opened'){
     watched=path&&(stamp||!raw)?{path,known:raw?stamp:null,turn:0,writing:0}:null;
-    if(watched){sawStamp(stamp||null);if(raw)cameIn(ownPlaces(raw),by,by==='mine'?{raw}:null)}
+    if(watched){sawStamp(stamp||null);if(raw)cameIn(ownPlaces(raw),text,by)}
     outside=null;saveAsked=false;showDiskBar('');renderSendItems();
     versions=[];renderVersions();findVersions();
   }
@@ -6964,17 +6964,18 @@ if(DESKTOP){
   // The known content is new, and not the user's next save of the one before. It is on screen already. An edit of the user that is
   // still in it can be taken back all the same: a small change to the file does not mean that its author has read the edit. After a
   // message it does.
-  function cameIn(now,by,last=null){
+  function cameIn(now,text,by){
     const w=watched,before=new Map([...w.before||[]].filter(([k,e])=>!e.told&&w.now.get(k)===now.get(k)));
-    Object.assign(w,{now,base:by==='mine'?null:onScreen(),before,by,last,rev:docRev,snap:'',rejected:false});
+    Object.assign(w,{now,text,by,keeping:null,base:by==='mine'?null:onScreen(),before,rev:docRev,snap:'',rejected:null});
   }
-  function wasSaved(raw,rev){
-    const w=watched,now=ownPlaces(raw);
-    for(const k of new Set([...w.now.keys(),...now.keys()])){
-      const was=w.now.get(k),e=w.before.get(k);
+  // The user's save r (see writeDiagram) has replaced the known content, and what the viewer chose to overwrite.
+  function wasSaved(r){
+    const w=watched,now=ownPlaces(r.raw);
+    for(const old of [w.now,w.rejected&&w.rejected.now])if(old)for(const k of new Set([...old.keys(),...now.keys()])){
+      const was=old.get(k),e=w.before.get(k);
       if(was!==now.get(k))w.before.set(k,{values:new Set([...e?e.values:[],was]),told:false});
     }
-    Object.assign(w,{now,by:'mine',last:{raw},rev,rejected:false});
+    Object.assign(w,{now,text:r.content,by:'mine',keeping:null,rev:r.rev,rejected:null});
   }
   // Order of keys aside, whether a and b are the same. (Looking at a layer's own positions can reorder keys.)
   const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
@@ -7032,31 +7033,38 @@ if(DESKTOP){
     const became=(type,a,b)=>!has(other,type,a)&&!has(now,type,b)&&signs.some(f=>{const v=at(now,type,a,f);return v!==undefined&&!/^"\s*"$/.test(v)&&v===at(other,type,b,f)});
     const alike=(type,a,b)=>type==='edges'?[0,1].every(i=>a[i]===b[i]||became('nodes',a[i],b[i])):became(type,a,b);
     let fresh=null; // the items that are new in the other version
-    const renamed=(type,a)=>(fresh??=[...other.keys()].map(k=>JSON.parse(k)).filter(([t,b,f])=>!f&&!has(now,t,b))).some(([t,b])=>t===type&&alike(t,a,b));
-    // Along with the first new shape of a kind, the app writes all of its own kinds into the file. Only that one is an edit.
-    const isUsual=k=>{
-      const [shape,round]=['shape','round'].map(f=>JSON.parse(at(now,'kinds',k,f)??'null'));
-      return Object.hasOwn(DEFAULT_KINDS,k)&&kindShape(DEFAULT_KINDS[k])===kindShape({shape,round});
+    const newIds=new Map(); // item that has gone -> its id in the other version (undefined: it is not there under another one either)
+    const idThere=(type,a)=>{
+      if(has(other,type,a)||!has(now,type,a))return has(other,type,a)?a:undefined;
+      const item=placeKey(type,a,'');
+      if(!newIds.has(item)){
+        fresh??=[...other.keys()].map(k=>JSON.parse(k)).filter(([t,b,f])=>!f&&!has(now,t,b));
+        newIds.set(item,(fresh.find(([t,b])=>t===type&&alike(t,a,b))||[])[1]);
+      }
+      return newIds.get(item);
     };
+    // Along with the first new shape of a kind, the app writes all of its own kinds into the file. These are no edits.
+    const isUsual=(m,k)=>Object.hasOwn(DEFAULT_KINDS,k)&&['shape','icon','iconKey'].every(f=>at(m,'kinds',k,f)===undefined)
+      &&Object.entries(DEFAULT_KINDS[k]).every(([f,v])=>at(m,'kinds',k,f)===JSON.stringify(v))&&Object.values(I18N).some(t=>at(m,'kinds',k,'name')===JSON.stringify(t.kinds[k]));
     for(const [key,{values}] of before){
-      const mine=now.get(key),theirs=other.get(key),[type,id,field]=JSON.parse(key);
-      if(mine===theirs||field==='id'||field==='order')continue;
-      if(field&&!(has(now,type,id)&&has(other,type,id)))continue; // the item as a whole is gone or back, and has a place of its own for that
-      if(field.startsWith('place in ')&&!has(other,'layers',field.slice(9)))continue; // so is the layer
-      if(!field&&type==='kinds'&&mine!==undefined&&isUsual(id))continue;
+      const mine=now.get(key),[type,id,field]=JSON.parse(key);if(field==='id'||field==='order')continue;
+      const there=idThere(type,id),layer=field.startsWith('place in ')?idThere('layers',field.slice(9)):'';
+      const theirs=there===undefined?undefined:at(other,type,there,layer?'place in '+layer:field);
+      if(mine===theirs||layer===undefined)continue;
+      if(field&&!(has(now,type,id)&&there!==undefined))continue; // the item as a whole is gone or back, and has a place of its own for that
+      if(!field&&type==='kinds'&&isUsual(mine===undefined?other:now,id))continue;
       if(!values.has(theirs)&&!lost(type,field,theirs))continue;
       // The bends of an edge go with the nodes at its ends: where these have moved, other bends say nothing.
-      if(field==='pts'&&[id[0],id[1]].some(n=>at(now,'nodes',n,'place')!==at(other,'nodes',n,'place')))continue;
-      if(!field&&mine!==undefined&&renamed(type,id))continue;
+      if(field==='pts'&&[id[0],id[1]].some(n=>at(now,'nodes',n,'place')!==at(other,'nodes',idThere('nodes',n),'place')))continue;
       const item=placeKey(type,id,'');
       if(!out.has(item)||!field)out.set(item,[type,id,field?'':mine===undefined?'back':'gone']);
     }
     return [...out.values()];
   }
-  // Whether something that the user did up to the last save is missing in other (as placesOf gives it): in what the file holds
+  // Whether something that the user has done in the known content is missing in other (as placesOf gives it): in what the file holds
   // instead, or in what is on screen, where Ctrl+Z and an earlier version can have taken it away. Without other, it always is.
-  function losesSave(other){
-    const {last,base,now,before}=watched;if(!last)return false;
+  function losesEdits(other){
+    const {base,now,before}=watched;if(!before)return false; // nothing is known yet
     const places=[...before.keys(),...base?[]:now.keys()];
     return places.length>0&&(!other||places.some(k=>now.get(k)!==other.get(k)&&!['id','order'].includes(JSON.parse(k)[2])));
   }
@@ -7109,7 +7117,7 @@ if(DESKTOP){
     outside=null;saveAsked=false;showDiskBar('');
     if(!watched.known){watchFile(null);return} // the edits are on another diagram: that one stays, and the file is let go
     // What the file holds may be overwritten, but not what is behind a link that has taken the place of the file (see save in disk.rs).
-    knowStamp({...o.stamp,link:watched.known.link});watched.rejected=true;
+    knowStamp({...o.stamp,link:watched.known.link});watched.rejected=o;
     desktopDoc.savedSnap='';desktopDoc.dirty=true;syncDesktopTitle();
     if(save)desktopSave();
   };
@@ -7151,15 +7159,28 @@ if(DESKTOP){
     outside=null;
     if(w.known&&samePlaces(now,w.now)){
       // Only written in another form (by a formatter, say), or written back: nothing to load, and no edit is at stake.
-      w.known=res.stamp;w.rejected=false;desktopDoc.savedSnap=w.snap;desktopHooks.onSave();
+      w.known=res.stamp;w.rejected=null;desktopDoc.savedSnap=w.snap;desktopHooks.onSave();
     }else outside={res,raw,now,stamp:res.stamp};
+  }
+  // The outside content o may be what is on screen, although that does not come from there. Then it becomes the known content without
+  // being loaded, and the answer is true.
+  function adoptIfShown(o){
+    const snap=snapNow();if(drag||o.compared===snap)return false;
+    o.compared=snap;if(!samePlaces(o.now,onScreen()))return false;
+    if(losesEdits())keepKnown().catch(()=>{});
+    cameIn(o.now,o.res.content,'outside');markSaved(snapNow());
+    return true;
   }
   // Resolves once the outside content is loaded, or at once when it is not (yet).
   function settleOutside(){
     const o=outside,show=kind=>{if(o.closed!==kind&&(diskBarKind!==kind||diskBarOf!==o)){o.closed='';showDiskBar(kind)}};
-    if(!o){if(diskBarKind&&!['loaded','version'].includes(diskBarKind))showDiskBar('');saveAsked=false;return}
-    // What the user saved last must not go away with the window once the file has lost it. If this fails, loading asks.
-    const secure=()=>o.secured??=losesSave(o.now)&&keepSave().catch(()=>{});
+    if(!o){
+      if(watched&&watched.rejected&&watched.rejected.now)adoptIfShown(watched.rejected);
+      if(diskBarKind&&!['loaded','version'].includes(diskBarKind))showDiskBar('');
+      saveAsked=false;return;
+    }
+    // Saved edits must not go away with the window once the file has lost them. If this fails, loading asks.
+    const secure=()=>o.secured??=losesEdits(o.now)&&keepKnown().catch(()=>{});
     // At once when a bar is up already: its question has become void. And while the file given at the start is not open: the
     // sample on screen would be taken for it.
     if(!o.raw){
@@ -7171,24 +7192,15 @@ if(DESKTOP){
     const edits=unsavedEdits(),undone=!!watched.known&&(o.undone??=undoneBy(o.now)).length>0;
     if(edits||undone)secure();
     if(diagramBusy())return o.secured;
-    // The file may hold what is on screen, although that does not come from there. Then it is known, without loading it.
-    const snap=edits&&watched.known&&snapNow();
-    if(snap&&o.compared!==snap){
-      o.compared=snap;
-      if(samePlaces(o.now,onScreen())){
-        if(losesSave())keepSave().catch(()=>{});
-        outside=null;watched.known=o.stamp;cameIn(o.now,'outside');markSaved(snapNow());
-        return settleOutside();
-      }
-    }
+    if(edits&&watched.known&&adoptIfShown(o)){watched.known=o.stamp;outside=null;return settleOutside()}
     if(o.unkept){show('unkept');return}
     if(!edits&&!undone)return loadOutside();
     show(edits?'conflict':'undone');
     return o.secured;
   }
   // Loads the outside content. The diagram on screen is kept as an earlier version first. If nobody was asked, only if something of
-  // it is the user's: what last came from outside is not worth one of the few places. What the user saved last goes before it, if
-  // the one on screen is without some of it. If something cannot be kept, the viewer decides.
+  // it is the user's: what last came from outside is not worth one of the few places. The known content goes before it, if the one
+  // on screen is without some of the edits in there. If something cannot be kept, the viewer decides.
   function loadOutside(asked=false){
     const o=outside,w=watched;
     return o.loading??=(async()=>{
@@ -7199,7 +7211,7 @@ if(DESKTOP){
         // Meanwhile another change or file can come, and something can be edited or pressed.
         const snap=snapNow(),stays=()=>w===watched&&o===outside&&snap===snapNow();
         try{
-          if(losesSave(mine))await keepSave();
+          if(losesEdits(mine))await keepKnown();
           if(stays())kept=await keepScreen();
         }catch(e){o.unkept=errList(e)}
         if(w!==watched||o!==outside)return;
@@ -7210,7 +7222,7 @@ if(DESKTOP){
       try{loadDocument(o.raw,{mode:'new',reload:true})}
       catch(e){desktopDoc.savedSnap=snap;outside={missing:false,why:errList(e),stamp:o.stamp,since:performance.now()};return}
       desktopDoc.readOnly=!!o.res.readOnly;
-      outside=null;saveAsked=false;knowStamp(o.stamp);cameIn(o.now,'outside');
+      outside=null;saveAsked=false;knowStamp(o.stamp);cameIn(o.now,o.res.content,'outside');
       markSaved(snapNow());
       // Agents often write several times in a row: the word about the earlier version has to outlast that.
       showDiskBar('loaded',kept||(diskBarKind==='loaded'?diskBarVersion:null));
@@ -7234,7 +7246,7 @@ if(DESKTOP){
     desktopDoc.path=res.path||null;
     desktopDoc.readOnly=!!res.readOnly;
     desktopDoc.exampleId=exId;
-    watchFile(desktopDoc.path,res.stamp,parsed);
+    watchFile(desktopDoc.path,res.stamp,parsed,res.content);
     updateSampleSelect();
     markSaved(snapNow());
   }
@@ -7248,16 +7260,18 @@ if(DESKTOP){
 
   // Writes the diagram on screen into path. known: the stamp of the content that the file has to have still (null: it is replaced
   // whatever it holds). What the file holds is kept as an earlier version first, unless what is on screen came out of it, or copy
-  // is false. The answer has the diagram as it was written (raw, rev) and a function, done, for when the window goes on with that
-  // file: it makes what was written the saved state. Edits made while the save ran stay unsaved ones.
+  // is false. So is the known content, which may have gone from the file since the last look. The answer has the diagram as it was
+  // written (raw, content, rev) and a function, done, for when the window goes on with that file: it makes what was written the
+  // saved state. Edits made while the save ran stay unsaved ones.
   async function writeDiagram(path,known,copy=true){
-    const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical()),content=prettyJson(exportData());
-    const keep=copy&&(!known||w.rejected||w.rev!==docRev),by=!known?'replaced':w.rejected?'outside':w.by;
+    const w=watched,rev=docRev,snap=snapNow(),state=clone(canonical()),content=prettyJson(exportData()),raw=JSON.parse(content);
+    const keep=copy&&(!known||!!w.rejected||w.rev!==docRev),by=!known?'replaced':w.rejected?'outside':w.by;
     if(w)w.writing++;
     try{
+      if(keep&&w&&w.path===path&&losesEdits(ownPlaces(raw)))try{await keepKnown()}catch(e){return {state:'notKept',error:errList(e)}}
       const r=await DESKTOP.core.invoke('save_diagram_file',{path,content,known,keep});
       if(r.kept)noteVersion(path,r.kept,by);
-      return {...r,raw:JSON.parse(content),rev,done(){
+      return {...r,raw,content,rev,done(){
         // Unless a load or its undoing has put another diagram on screen meanwhile
         if(rev===docRev){INITIAL=state;BASE=fingerprint(JSON.stringify(INITIAL));savedBase=BASE}
         markSaved(snap);
@@ -7295,13 +7309,11 @@ if(DESKTOP){
     // Editing, reloading and saving go on while the dialog is open: what is on screen now is what gets saved.
     if(!path||diagram!==opened)return false;
     return runSave(path,true,async()=>{
-      const w=watched;
-      // Onto the open file: what the user saved last may have gone from it since the last look. If this fails, so does the copy below.
-      if(w&&w.path===path&&losesSave(onScreen()))await keepSave().catch(()=>{});
-      const r=await writeOver(path,null);
+      const w=watched,r=await writeOver(path,null);
       if(!r||diagram!==opened||w!==watched)return false; // something else was opened, or saved to yet another place, meanwhile
       if(w&&w.known&&w.path===path&&!desktopDoc.readOnly){ // onto itself: a save like any other, and its edits stay in mind
-        knowStamp(r.stamp);wasSaved(r.raw,r.rev);outside=null;saveAsked=false;showDiskBar('');
+        if(outside)w.rejected=outside;
+        knowStamp(r.stamp);wasSaved(r);outside=null;saveAsked=false;showDiskBar('');
         r.done();
         return true;
       }
@@ -7309,7 +7321,7 @@ if(DESKTOP){
       desktopDoc.readOnly=false;
       desktopDoc.exampleId=null;
       activeSample=null;activeSampleLang=null;
-      watchFile(path,r.stamp,r.raw,'mine');watched.rev=r.rev;
+      watchFile(path,r.stamp,r.raw,r.content,'mine');watched.rev=r.rev;
       updateSampleSelect();
       syncDesktopTitle();
       r.done();
@@ -7330,7 +7342,7 @@ if(DESKTOP){
         const r=await writeOver(w.path,w.known);
         if(!r||w!==watched)return false;
         if(r.state==='saved'){
-          knowStamp(r.stamp);wasSaved(r.raw,r.rev);outside=null;saveAsked=false;showDiskBar('');
+          knowStamp(r.stamp);wasSaved(r);outside=null;saveAsked=false;showDiskBar('');
           r.done();
           return true;
         }
@@ -7369,21 +7381,22 @@ if(DESKTOP){
     noteVersion(path,v,by);
     return v;
   }
-  // The text of the diagram d as a version. Looking at the positions of a layer leaves the keys of an item in another order: they go
-  // back into the usual one, so that the same diagram is the same text.
-  function versionText(d){
-    try{const {groups,nodes,edges}=sampleInitialState(d,false);d={...d,groups,nodes,edges}}catch(e){}
-    return prettyJson(d);
+  // Keeps the known content. However often this happens, it takes one place, because the same content is kept only once. (Two at the
+  // same time would not know of each other.)
+  function keepKnown(){
+    const w=watched;
+    if(!w.keeping){const p=w.keeping=keepText(w.text,w.by).finally(()=>{if(w.keeping===p)w.keeping=null})}
+    return w.keeping;
   }
-  // Keeps the diagram on screen. If that is an earlier version, it is kept as it was, and so takes no second place.
+  // Keeps the diagram on screen. If that is an earlier version or the known content, it is kept as it was written there, and so takes
+  // no second place.
   function keepScreen(){
-    const {shown}=watched,d=exportData();
-    return shown&&samePlaces(shown.now,ownPlaces(d))?keepText(shown.content,shown.by):keepText(versionText(d),'mine');
-  }
-  // Keeps what the user saved last, once for every save, however often the file changes after it.
-  function keepSave(){
-    const {last}=watched;
-    return last.kept??=keepText(versionText(last.raw),'mine').catch(e=>{last.kept=null;throw e});
+    const w=watched,d=exportData(),mine=ownPlaces(d),same=[w.shown,w].find(x=>x&&samePlaces(x.now,mine));
+    if(same)return keepText(same.text,same.by);
+    // Looking at the positions of a layer leaves the keys of an item in another order. They go back into the usual one, so that the
+    // same diagram is the same text.
+    try{const {groups,nodes,edges}=sampleInitialState(d,false);Object.assign(d,{groups,nodes,edges})}catch(e){}
+    return keepText(prettyJson(d),'mine');
   }
   async function findVersions(){
     const w=watched;let list=[];
@@ -7411,17 +7424,17 @@ if(DESKTOP){
   async function showVersion(v){
     const w=watched,stays=()=>w===watched&&verDialog.open;
     try{
-      const content=await DESKTOP.core.invoke('read_version',{path:w.path,number:v.number}),raw=JSON.parse(content),now=ownPlaces(raw);
+      const text=await DESKTOP.core.invoke('read_version',{path:w.path,number:v.number}),raw=JSON.parse(text),now=ownPlaces(raw);
       // The file given at the start may not be open, because it is broken or gone. The version opens in its place then, and the
       // history begins with it.
       const instead=!w.known;
       if(!stays()||instead&&unsavedEdits()&&!(await confirm(T('verDiscard'))&&stays()))return;
       verDialog.close();
       if(instead){
-        openLoadedDiagram({path:w.path,content,readOnly:false,stamp:{meta:'',hash:''}}); // no content has this stamp
-        watched.rejected=true;desktopDoc.savedSnap='';desktopDoc.dirty=true;syncDesktopTitle();
+        openLoadedDiagram({path:w.path,content:text,readOnly:false,stamp:{meta:'',hash:''}}); // no content has this stamp
+        watched.rejected={};desktopDoc.savedSnap='';desktopDoc.dirty=true;syncDesktopTitle();
       }else if(!samePlaces(now,onScreen()))loadDocument(raw,{mode:'new',reload:true});
-      watched.shown={content,now,by:versionNotes()[versionKey(v)]};
+      watched.shown={text,now,by:versionNotes()[versionKey(v)]};
       if(isInFile()){w.rev=docRev;markSaved(snapNow())}
       showDiskBar('version',{...v,instead});
     }catch(e){verDialog.close();showError(T('verFail')+errList(e))}

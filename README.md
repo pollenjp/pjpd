@@ -249,10 +249,10 @@ The bundled samples are not watched.
 When you and an agent write the same file, one of you can take away what the other did. So the app keeps copies in the folder `.pjpd_cache/` next to the file:
 
 - **the diagram on screen**, before a change from outside replaces it, if you have edited it since it was opened or last loaded. Unsaved edits are part of the copy.
-- **what you saved last**, when a change from outside has taken some of it out of the file and the app asks you what to do, or when the file breaks or goes away.
+- **what the file held last**, if it had edits of yours in it: when a change from outside has taken some of them out and the app asks you what to do, or when the file breaks or goes away.
 - **what the file holds**, when you save over a change from outside that you did not keep, save an earlier version that you brought back, or replace another file with **Save As**.
 
-**Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place.
+**Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place (`Ctrl+Z` does not go back from there).
 
 The newest ten of each file stay, as `<file name>.<number>.pjpdjson`. They are ordinary diagrams, and you can delete the folder at any time. If a copy cannot be written, for example on a full disk, the app says why and asks before it replaces anything.
 

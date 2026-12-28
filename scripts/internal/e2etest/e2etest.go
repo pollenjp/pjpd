@@ -859,9 +859,11 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		{"desktopCopy", "['pjpd/send-command','pjpd/send','pjpd:send'].forEach(k=>localStorage.setItem(k,JSON.stringify({label:'evil',command:['evil']})));" +
 			"__desk.start(" + desktopFile + ",{sendCommand:['evil'],send:{label:'evil',command:['evil']},..." + desktopJSON + ",editor:{name:'pJPD',sendCommand:['evil']}});"},
 		{"desktopUndone", sendCommand + openDesktop},
+		{"desktopUndone2", sendCommand + openDesktop},
 		{"desktopVersions", openDesktop},
 		{"desktopVersions2", openDesktop},
 		{"desktopLastSave", openDesktop},
+		{"desktopLastSave2", openDesktop},
 		{"desktopForms", openDesktop},
 		{"desktopParts", openDesktop},
 		{"desktopExamples", openDesktop + examplesJS},

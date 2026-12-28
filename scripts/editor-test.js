@@ -5983,18 +5983,24 @@
   // What the file holds as something else writes it that has read the file before: `text` is what it read, fn what it changes.
   const writeFrom = (text, fn) => { const d = JSON.parse(text); fn(d); __desk.write(__desk.initial, JSON.stringify(d)); };
 
-  // An agent writes the file from what it read before the user's last save. That takes edits back that are in the file already.
-  async function desktopUndone() {
-    setLang('en');
+  // For the suites about edits that come undone. isAsked and isLoaded wait for what the window says about a change of the file.
+  const undoneTools = () => {
     const file = __desk.initial, labelOf = id => nodeById(id).label, text = () => __desk.text(file), place = id => { const n = nodeById(id); return [n.x, n.y]; };
-    await deskReady();
-    await deskUntil(() => sn('sendTo').textContent === 'my agent');
     const isAsked = async (names) => { await deskUntil(() => deskBar() === 'undone', 2500); return JSON.stringify([deskBar(), barTexts()]) === JSON.stringify(['undone', [T('diskUndone'), T('diskUndoneItems', names, 0)]]) || JSON.stringify([deskBar(), barTexts()]); };
     const isLoaded = async cond => { await deskUntil(cond, 2500); return [cond(), deskBar()]; };
     // Loads what is there, so that both sides know the same again.
     const settle = async () => { if (deskBar() !== 'loaded') await pressBar('dbLoad'); await deskUntil(() => deskBar() === 'loaded'); await deskLooks(1); };
     // Starts over with the text t, whatever the window asks.
     const goTo = async t => { const rev = docRev; __desk.write(file, t); await deskUntil(() => docRev !== rev || deskBar() === 'undone', 2500); if (docRev === rev) await settle(); await deskLooks(1); };
+    return { file, labelOf, text, place, isAsked, isLoaded, settle, goTo };
+  };
+
+  // An agent writes the file from what it read before the user's last save. That takes edits back that are in the file already.
+  async function desktopUndone() {
+    setLang('en');
+    const { file, labelOf, text, place, isAsked, isLoaded, settle, goTo } = undoneTools();
+    await deskReady();
+    await deskUntil(() => sn('sendTo').textContent === 'my agent');
 
     // 1. Send, edit, save, and then comes what was written from the text of the send
     writeMessage('put a cache between api and database');
@@ -6026,7 +6032,7 @@
     await saveNow();
     eq('… and with the next save, what was written is an earlier version, as it was', [deskNode(inFileNow(), 'web').label, __desk.versions(file)[0] === theirs], ['my name 2', true]);
     writeFrom(read, d => { deskNode(d, 'db').label = 'their db'; });
-    eq('Written once more, it is asked about once more', await isAsked(['node "my name 2"']), true);
+    eq('Written once more, it is asked about once more, and so is what the user had refused', await isAsked(['node "my name 2"', 'node "database"']), true);
     key('s', { ctrl: true });
     await deskUntil(() => deskButtons().includes('dbClose'));
     eq('Ctrl+S meanwhile writes nothing without a word', [deskBar(), document.getElementById('dbKeep').textContent, deskNode(inFileNow(), 'web').label], ['undone', T('diskOverwrite'), 'web']);
@@ -6158,8 +6164,41 @@
     eq('A diagram without places has lost those in a layer, too', await isAsked(['node "api"']), true);
     await settle();
     await goTo(read);
+  }
+  // The same for what the user has refused, for items that come and go, and for the other parts of a diagram.
+  async function desktopUndone2() {
+    setLang('en');
+    const { file, labelOf, text, place, isAsked, isLoaded, settle, goTo } = undoneTools();
+    await deskReady();
+    await deskUntil(() => sn('sendTo').textContent === 'my agent');
 
-    // 6. Items that come and go
+    // 1. What the user has refused comes again
+    let read = text();
+    editLabel('web', 'a try');
+    writeFrom(read, d => { deskNode(d, 'db').label = 'their db'; });
+    let refused = text();
+    await deskUntil(() => deskBar() === 'conflict', 2500);
+    await pressBar('dbKeep');
+    key('z', { ctrl: true });
+    await saveNow();
+    __desk.write(file, refused + ' ');
+    eq('"Keep my edits" is a choice that can come undone as well, even if the user then takes the own edit back', await isAsked(['node "database"']), true);
+    eq('… and what was saved is kept', __desk.versions(file).map(t => deskNode(JSON.parse(t), 'db').label), ['database', 'their db']);
+    await settle();
+    await goTo(read);
+    editLabel('web', 'my name');
+    writeFrom(read, d => { deskNode(d, 'web').label = 'their name'; });
+    refused = text();
+    await deskUntil(() => deskBar() === 'conflict', 2500);
+    __desk.chosen = file;
+    key('S', { ctrl: true, shift: true });
+    await deskUntil(() => !document.title.startsWith('*'));
+    __desk.write(file, refused + ' ');
+    eq('So is Save As onto the file', await isAsked(['node "my name"']), true);
+    await settle();
+    await goTo(read);
+
+    // 2. Items that come and go
     read = text();
     { push(); S.nodes.push({ ...clone(nodeById('db')), id: 'mine', label: 'my node', y: 300 }); renderAll(); }
     await saveNow();
@@ -6175,8 +6214,20 @@
     writeFrom(text(), d => { const n = deskNode(d, 'n12347'); n.id = 'mail'; n.label = 'Mail'; });
     eq('… also with another name, in the same place', await isLoaded(() => !!nodeById('mail')), [true, 'loaded']);
     await goTo(read);
-    // … but not every new item is one that has gone
+    // … and it is compared field by field under that id
     const addNode = o => { push(); S.nodes.push({ ...clone(nodeById('db')), y: 460, ...o }); renderAll(); };
+    for (const [what, change] of [['the name', n => { n.label = 'Cache'; n.x = 900; }], ['the place', n => { n.x = 900; }]]) {
+      addNode({ id: 'n12351', label: what === 'the name' ? 'New node' : 'Cache' });
+      await saveNow();
+      const answered = text();
+      push(); change(nodeById('n12351')); renderAll();
+      await saveNow();
+      writeFrom(answered, d => { const n = deskNode(d, 'n12351'); n.id = 'cache'; if (what === 'the name') n.x = 900; });
+      eq(`An edit to a node that has got another id since: ${what}`, await isAsked(['node "Cache"']), true);
+      await settle();
+      await goTo(read);
+    }
+    // But not every new item is one that has gone
     addNode({ id: 'n12348', label: '' });
     await saveNow();
     writeFrom(read, d => { d.nodes.push({ id: 'merge', label: '', kind: 'db', x: 100, y: 500 }); });
@@ -6218,11 +6269,11 @@
     { const i = panel.querySelector('[data-f=label]'); i.focus(); typeIn(i, 'my call'); }
     await saveNow();
     writeFrom(read, d => { delete d.edges.find(e => e.id === 'web-api').id; d.steps = []; });
-    eq('An edge that has lost its id and the edit', await isAsked(['edge "web 4 → api"']), true);
+    eq('An edge that has lost its id and the edit', await isAsked(['edge "web → api"']), true);
     await settle();
     await goTo(read);
 
-    // 7. Edges: without an id of their own they are found by their ends, whatever their order
+    // 3. Edges: without an id of their own they are found by their ends, whatever their order
     writeFrom(text(), d => { d.edges = [['user', 'web'], ['web', 'api', 'calls'], ['api', 'db', 'SQL']]; d.steps = []; });
     await deskUntil(() => S.edges.length === 3 && deskBar() === 'loaded');
     read = text();
@@ -6230,12 +6281,12 @@
     { const i = panel.querySelector('[data-f=label]'); i.focus(); typeIn(i, 'my label'); }
     await saveNow();
     writeFrom(read, d => { d.edges.unshift(['login', 'keys']); });
-    eq('An edge without an id that has its old label again', await isAsked(['edge "web 4 → api"']), true);
+    eq('An edge without an id that has its old label again', await isAsked(['edge "web → api"']), true);
     await settle();
     { push(); S.edges.find(e => e.to === 'api').pts = [{ x: 500, y: 300 }]; renderAll(); }
     await saveNow();
     writeFrom(text(), d => { delete d.edges.find(e => e.to === 'api').pts; });
-    eq('An edge that has lost the bends that the user gave it', await isAsked(['edge "web 4 → api"']), true);
+    eq('An edge that has lost the bends that the user gave it', await isAsked(['edge "web → api"']), true);
     await pressBar('dbKeep'); await saveNow();
     writeFrom(text(), d => { delete d.edges.find(e => e.to === 'api').pts; deskNode(d, 'api').y += 50; });
     eq('… is no reason to ask when a node at its end has moved', await isLoaded(() => !S.edges.find(e => e.to === 'api').pts), [true, 'loaded']);
@@ -6246,7 +6297,7 @@
     writeFrom(text(), d => { d.edges[0] = ['user', 'web', 'theirs']; });
     eq('A change to an edge that another one tries to stand in for is seen', await isLoaded(() => S.edges[0].label === 'theirs'), [true, 'loaded']);
 
-    // 8. Edits from before the last message count as well: the agent may still be at work on the one before it
+    // 4. Edits from before the last message count as well: the agent may still be at work on the one before it
     writeMessage('first'); await pressSend();
     read = text();
     editLabel('user', 'my user');
@@ -6260,15 +6311,15 @@
     key('z', { ctrl: true });
     eq('When the next version has the edit in it, the question goes away', await isLoaded(() => labelOf('db') === 'db 8b'), [true, 'loaded']);
 
-    // 9. Kinds, layers, the title, and names that try to look like something else
+    // 5. Kinds, layers, the title, and names that try to look like something else
     fit();
     read = text();
     const kindField = () => panel.querySelector('[data-kind-shape]');
-    const newShape = () => { clickNode('db'); kindField().focus(); kindField().value = 'diamond'; kindField().dispatchEvent(new Event('change', { bubbles: true })); };
+    const newShape = (id = 'web', shape = 'diamond') => { fit(); clickNode(id); kindField().focus(); kindField().value = shape; kindField().dispatchEvent(new Event('change', { bubbles: true })); };
     newShape();
     await saveNow();
     writeFrom(read, d => { deskNode(d, 'web').label = 'web 9'; });
-    eq('The shape of a kind, but not the other kinds that the app writes along with it', [await isAsked([T('diskUndoneItem', 'kinds', I18N.en.kinds.db, 'gone')]), Object.keys(exportData().kinds).length > 5], [true, true]);
+    eq('The shape of a kind, but not the other kinds that the app writes along with it', [await isAsked([T('diskUndoneItem', 'kinds', I18N.en.kinds.service, 'gone')]), Object.keys(exportData().kinds).length > 5], [true, true]);
     await settle();
     newShape();
     await saveNow();
@@ -6283,6 +6334,33 @@
       for (const o of [...d.nodes, ...d.edges]) { if (o.layers) o.layers = o.layers.map(l => l === 'auth' ? 'sign-in' : l); if (o.layerPos) o.layerPos = { 'sign-in': o.layerPos.auth }; }
     });
     eq('A layer with another id has the places that the user gave in it', [await isLoaded(() => S.layers.some(l => l.id === 'sign-in')), nodeById('login').layerPos['sign-in'].x], [[true, 'loaded'], 345]);
+    soloLayer('sign-in');
+    { push(); nodeById('keys').x += 35; renderAll(); }
+    setAllLayers();
+    await saveNow();
+    writeFrom(text(), d => { d.layers = d.layers.filter(l => l.id !== 'sign-in'); for (const o of [...d.nodes, ...d.edges]) { delete o.layerPos; if (o.layers) o.layers = o.layers.filter(l => l !== 'sign-in'); } });
+    eq('… and one that is gone takes them along', await isLoaded(() => S.layers.length === 1), [true, 'loaded']);
+    await goTo(read);
+    newShape('db');
+    await saveNow();
+    const between = text();
+    newShape('db', 'round');
+    await saveNow();
+    writeFrom(between, d => { deskNode(d, 'web').label = 'web 9c'; });
+    eq('A shape that the user has taken back, and again not the other kinds', await isAsked([T('diskUndoneItem', 'kinds', I18N.en.kinds.db, 'back')]), true);
+    await settle();
+    await goTo(read);
+    const usual = DEFAULT_KINDS.service; // one with a name of its own and the colors of the app, and one the other way round
+    writeFrom(read, d => { d.kinds = { actor: { name: I18N.en.kinds.actor, color: '#ffe4e6', dark: '#4c0519' }, service: { name: 'Our service', color: usual.color, dark: usual.dark }, db: { name: 'Store', color: '#fef9c3', dark: '#713f12', round: true } }; });
+    await isLoaded(() => (exportData().kinds || {}).db);
+    writeFrom(text(), d => { delete d.kinds; });
+    await isLoaded(() => !exportData().kinds);
+    const bare = text();
+    blur(); key('z', { ctrl: true });
+    await saveNow();
+    writeFrom(bare, d => { deskNode(d, 'web').label = 'web 9d'; });
+    eq('Kinds with names or colors of their own are not those of the app: the user had brought them back', await isAsked([`added kind "${I18N.en.kinds.actor}"`, 'added kind "Our service"', 'added kind "Store"']), true);
+    await settle();
     await goTo(read);
     read = text();
     push();
@@ -6702,18 +6780,35 @@
     const closed = [deskBar(), document.title];
     blur(); key('z', { ctrl: true });
     eq('A question that was closed does not keep another one from coming up', [...closed, await asksFor('undone'), document.title, labelOf('user') === 'unsaved 11'], ['', '* orders.pjpdjson — pJPD', true, 'orders.pjpdjson — pJPD', false]);
+
+    // 12. After "Keep my edits" the user comes to what the file holds all the same
+    await pressBar('dbLoad'); await loaded(() => labelOf('db') === 'their db 11');
+    read = text(); const label = labelOf('web');
+    editLabel('web', 'my web 12'); await saveNow();
+    __desk.write(file, read + ' ');
+    await asksFor('undone'); await pressBar('dbKeep');
+    const star = document.title;
+    blur(); key('z', { ctrl: true });
+    await deskLooks(2);
+    eq('… there is nothing to save then', [star, document.title, labelOf('web')], ['* orders.pjpdjson — pJPD', 'orders.pjpdjson — pJPD', label]);
   }
+
+  // For the suites about what the user saved last. stale writes the file as somebody does who has not read the edits.
+  const lastSaveTools = () => {
+    const file = __desk.initial, first = __desk.text(file), labelOf = id => nodeById(id).label, kept = () => __desk.versions(file).map(t => { try { return deskNode(JSON.parse(t), 'web').label; } catch (e) { return t; } });
+    const whose = () => [...document.querySelectorAll('#verList button')].map(b => b.lastChild.textContent), title = () => document.title.replace('orders.pjpdjson — pJPD', 'orders');
+    const asksFor = async (kind, ms = 2500) => { await deskUntil(() => deskBar() === kind, ms); await sleep(30); return deskBar(); };
+    const stale = label => writeFrom(first, d => { deskNode(d, 'db').label = label; });
+    const load = async () => { if (deskBar() !== 'loaded') await pressBar('dbLoad'); await deskUntil(() => deskBar() === 'loaded'); await sleep(30); };
+    const clear = () => [...__desk.files.keys()].filter(f => f.includes('.pjpd_cache')).forEach(f => __desk.files.delete(f));
+    const startOver = async () => { __desk.write(file, first); await deskLooks(1); if (['conflict', 'undone'].includes(deskBar())) await load(); clear(); };
+    return { file, first, labelOf, kept, whose, title, asksFor, stale, load, clear, startOver };
+  };
 
   // What the user saved last can go from the file while something else is on screen, and before anybody has answered.
   async function desktopLastSave() {
     setLang('en');
-    const file = __desk.initial, first = __desk.text(file), labelOf = id => nodeById(id).label, kept = () => __desk.versions(file).map(t => { try { return deskNode(JSON.parse(t), 'web').label; } catch (e) { return t; } });
-    const whose = () => [...document.querySelectorAll('#verList button')].map(b => b.lastChild.textContent), title = () => document.title.replace('orders.pjpdjson — pJPD', 'orders');
-    const asksFor = async (kind, ms = 2500) => { await deskUntil(() => deskBar() === kind, ms); await sleep(30); return deskBar(); };
-    const stale = label => writeFrom(first, d => { deskNode(d, 'db').label = label; }); // by somebody who has not read the edits
-    const load = async () => { if (deskBar() !== 'loaded') await pressBar('dbLoad'); await deskUntil(() => deskBar() === 'loaded'); await sleep(30); };
-    const clear = () => [...__desk.files.keys()].filter(f => f.includes('.pjpd_cache')).forEach(f => __desk.files.delete(f));
-    const startOver = async () => { __desk.write(file, first); await deskLooks(1); if (['conflict', 'undone'].includes(deskBar())) await load(); clear(); };
+    const { file, first, labelOf, kept, whose, title, asksFor, stale, load, clear, startOver } = lastSaveTools();
     await deskReady();
 
     // 1. Ctrl+Z after the save
@@ -6790,7 +6885,93 @@
     eq('An edit that the user has taken back is one as well', [await asksFor('undone'), kept()], ['undone', ['web']]);
     await load();
 
-    // 5. The file breaks, or goes away
+    // 5. Whose version is on screen
+    await startOver();
+    editLabel('web', 'my web 11'); await saveNow();
+    stale('their db 11'); const theirs = __desk.text(file);
+    await asksFor('undone'); await pressBar('dbKeep'); await saveNow();
+    await deskUntil(() => whose().length === 2);
+    await pickVersion(0);
+    relabel('user', 'their user 11');
+    await asksFor('conflict'); await load();
+    eq('A version from outside that is on screen is kept as it was, in one place, and stays one from outside', [__desk.versions(file).filter(t => deskNode(JSON.parse(t), 'db').label === 'their db 11').map(t => t === theirs), whose()[0]], [[true], T('verWhose', 'outside')]);
+
+    // 6. Where nothing can be kept
+    await startOver();
+    editLabel('web', 'my web 12'); await saveNow();
+    key('z', { ctrl: true });
+    __desk.noVersions = 'the disk is full';
+    stale('their db 12');
+    await asksFor('conflict');
+    const tries = __desk.asked('keep_version').length;
+    await deskLooks(3);
+    eq('It is not tried again and again', __desk.asked('keep_version').length, tries);
+    await pressBar('dbLoad');
+    eq('Load asks once more', [await asksFor('unkept'), labelOf('db') === 'their db 12', kept()], ['unkept', false, []]);
+    __desk.noVersions = '';
+    stale('their db 13');
+    await asksFor('conflict');
+    eq('With the next change it can be', kept(), ['my web 12']);
+    __desk.noVersions = 'the disk is full'; clear();
+    await pressBar('dbKeep'); editLabel('web', 'my web 14'); __desk.noVersions = ''; await saveNow();
+    key('z', { ctrl: true });
+    __desk.noVersions = 'the disk is full';
+    stale('their db 14');
+    await asksFor('conflict');
+    __desk.noVersions = '';
+    clear();
+    await load();
+    eq('What could not be kept at the question is kept by Load', [labelOf('db'), kept().slice(-1)], ['their db 14', ['my web 14']]);
+
+    // 7. Something is edited while it is being kept
+    await startOver();
+    editLabel('web', 'my web 15'); await saveNow();
+    key('z', { ctrl: true });
+    __desk.slow.keep_version = 400;
+    const before = __desk.asked('keep_version').length;
+    stale('their db 15');
+    await deskUntil(() => deskBar() === 'conflict');
+    document.getElementById('dbLoad').click();
+    editLabel('user', 'typed meanwhile');
+    await sleep(1500);
+    eq('Load waits for the copy that is being made, and does not begin a second one', __desk.asked('keep_version').length - before, 1);
+    eq('What is typed while the last save is being kept is not replaced', [deskBar(), labelOf('user'), labelOf('db'), kept()], ['conflict', 'typed meanwhile', 'database', ['my web 15']]);
+    delete __desk.slow.keep_version;
+    await load();
+
+    // 8. A diagram that the user has drawn: all of it is the user's
+    loadDocument({ id: 'drawn', nodes: [{ id: 'web', label: 'drawn', kind: 'service', x: 0, y: 0 }, { id: 'db', label: 'db', kind: 'db', x: 300, y: 0 }] });
+    __desk.chosen = '/work/drawn.json';
+    key('s', { ctrl: true });
+    await deskUntil(() => document.title === 'drawn.json — pJPD');
+    const drawn = __desk.text('/work/drawn.json'), write = fn => { const d = JSON.parse(drawn); fn(d); __desk.write('/work/drawn.json', JSON.stringify(d)); }, places = () => __desk.versions('/work/drawn.json').length;
+    editLabel('db', 'unsaved');
+    write(d => { d.nodes.push({ id: 'new', label: 'theirs', kind: 'db', x: 600, y: 0 }); });
+    const added = [await asksFor('conflict'), places()];
+    write(d => { d.nodes[0].label = 'theirs'; });
+    await deskLooks(1);
+    eq('It is lost as soon as a part of it has changed, and not by what is added', [...added, deskBar(), places()], ['conflict', 0, 'conflict', 1]);
+    await load();
+    await deskUntil(() => labelOf('web') === 'theirs');
+    __desk.chosen = '/work/drawn 2.json';
+    key('S', { ctrl: true, shift: true });
+    await deskUntil(() => document.title === 'drawn 2.json — pJPD');
+    __desk.slow.keep_version = 400;
+    __desk.write('/work/drawn 2.json', drawn);
+    const calls = __desk.asked('keep_version').length;
+    await deskUntil(() => __desk.asked('keep_version').length > calls);
+    editLabel('db', 'typed meanwhile');
+    await sleep(1500);
+    delete __desk.slow.keep_version;
+    eq('While it is being kept without a question, an edit is not replaced either', [deskBar(), labelOf('db'), labelOf('web')], ['conflict', 'typed meanwhile', 'theirs']);
+  }
+  // The same when the file breaks or goes away, and when the user comes to what it holds.
+  async function desktopLastSave2() {
+    setLang('en');
+    const { file, first, labelOf, kept, whose, title, asksFor, stale, load, clear, startOver } = lastSaveTools();
+    await deskReady();
+
+    // 1. The file breaks, or goes away
     await startOver();
     editLabel('web', 'my web 7'); await saveNow();
     const mine = __desk.text(file);
@@ -6813,11 +6994,38 @@
     editLabel('web', 'my web 8b'); await saveNow();
     relabel('db', 'their db 8b');
     await deskUntil(() => labelOf('db') === 'their db 8b');
+    clear(); // as "git clean -fdx" does
+    __desk.files.delete(file);
+    eq('… and what came from outside after it, as long as the edit is in there', [await asksFor('missing', 5000), kept()], ['missing', ['my web 8b']]);
+    clear();
+    stale('their db 8c');
+    eq('… also when that takes the edit back', [await asksFor('undone'), kept()], ['undone', ['my web 8b']]);
+    await load();
+    await deskUntil(() => whose().length === 1);
+    eq('… and Load keeps it in the same place, as what it is', [kept(), whose()], [['my web 8b'], [T('verWhose', 'outside')]]);
     clear();
     __desk.files.delete(file);
-    eq('… but not what came from outside, which the user has saved nothing over', [await asksFor('missing', 5000), kept()], ['missing', []]);
+    eq('… but nothing without an edit of the user', [await asksFor('missing', 5000), kept()], ['missing', []]);
+    await startOver();
+    editLabel('api', 'my api 8'); await saveNow();
+    stale('their db 8d');
+    await asksFor('undone'); await load();
+    editLabel('web', 'my web 8e'); await saveNow();
+    await pickVersion(0);
+    __desk.files.delete(file);
+    await saveNow();
+    eq('A file that has just gone is written again with an earlier version: what the user had saved in it is kept', [deskNode(inFileNow(), 'web').label, kept().includes('my web 8e')], ['web', true]);
+    editLabel('web', 'my web 8f'); await saveNow();
+    await pickVersion(1);
+    __desk.files.delete(file); __desk.noVersions = 'the disk is full';
+    const confirmWas = window.confirm, asked = [];
+    window.confirm = t => { asked.push(t); return sleep(20).then(() => false); };
+    key('s', { ctrl: true });
+    await deskUntil(() => asked.length > 0, 1000); await sleep(50);
+    eq('… and if it cannot be kept, the save asks', [asked, __desk.text(file)], [[T('saveUnkept', 'the disk is full')], null]);
+    window.confirm = confirmWas; __desk.noVersions = '';
 
-    // 6. The user comes to the same
+    // 2. The user comes to the same
     await startOver();
     stale('their db 9'); await deskUntil(() => labelOf('db') === 'their db 9');
     editLabel('web', 'my web 9'); await saveNow();
@@ -6845,84 +7053,6 @@
     writeFrom(older, d => { deskNode(d, 'db').label = 'their db 10'; });
     eq('… and when the file still has all of it, because it may not for long', [...then, await asksFor('undone')], ['', 'orders', 'my web 10b', 'undone']);
     await load();
-
-    // 7. Whose version is on screen
-    await startOver();
-    editLabel('web', 'my web 11'); await saveNow();
-    stale('their db 11'); const theirs = __desk.text(file);
-    await asksFor('undone'); await pressBar('dbKeep'); await saveNow();
-    await deskUntil(() => whose().length === 2);
-    await pickVersion(0);
-    relabel('user', 'their user 11');
-    await asksFor('conflict'); await load();
-    eq('A version from outside that is on screen is kept as it was, in one place, and stays one from outside', [__desk.versions(file).filter(t => deskNode(JSON.parse(t), 'db').label === 'their db 11').map(t => t === theirs), whose()[0]], [[true], T('verWhose', 'outside')]);
-
-    // 8. Where nothing can be kept
-    await startOver();
-    editLabel('web', 'my web 12'); await saveNow();
-    key('z', { ctrl: true });
-    __desk.noVersions = 'the disk is full';
-    stale('their db 12');
-    await asksFor('conflict');
-    const tries = __desk.asked('keep_version').length;
-    await deskLooks(3);
-    eq('It is not tried again and again', __desk.asked('keep_version').length, tries);
-    await pressBar('dbLoad');
-    eq('Load asks once more', [await asksFor('unkept'), labelOf('db') === 'their db 12', kept()], ['unkept', false, []]);
-    __desk.noVersions = '';
-    stale('their db 13');
-    await asksFor('conflict');
-    eq('With the next change it can be', kept(), ['my web 12']);
-    __desk.noVersions = 'the disk is full'; clear();
-    await pressBar('dbKeep'); editLabel('web', 'my web 14'); __desk.noVersions = ''; await saveNow();
-    key('z', { ctrl: true });
-    __desk.noVersions = 'the disk is full';
-    stale('their db 14');
-    await asksFor('conflict');
-    __desk.noVersions = '';
-    clear();
-    await load();
-    eq('What could not be kept at the question is kept by Load', [labelOf('db'), kept().slice(-1)], ['their db 14', ['my web 14']]);
-
-    // 9. Something is edited while it is being kept
-    await startOver();
-    editLabel('web', 'my web 15'); await saveNow();
-    key('z', { ctrl: true });
-    __desk.slow.keep_version = 400;
-    stale('their db 15');
-    await deskUntil(() => deskBar() === 'conflict');
-    document.getElementById('dbLoad').click();
-    editLabel('user', 'typed meanwhile');
-    await sleep(1500);
-    eq('What is typed while the last save is being kept is not replaced', [deskBar(), labelOf('user'), labelOf('db'), kept()], ['conflict', 'typed meanwhile', 'database', ['my web 15']]);
-    delete __desk.slow.keep_version;
-    await load();
-
-    // 10. A diagram that the user has drawn: all of it is the user's
-    loadDocument({ id: 'drawn', nodes: [{ id: 'web', label: 'drawn', kind: 'service', x: 0, y: 0 }, { id: 'db', label: 'db', kind: 'db', x: 300, y: 0 }] });
-    __desk.chosen = '/work/drawn.json';
-    key('s', { ctrl: true });
-    await deskUntil(() => document.title === 'drawn.json — pJPD');
-    const drawn = __desk.text('/work/drawn.json'), write = fn => { const d = JSON.parse(drawn); fn(d); __desk.write('/work/drawn.json', JSON.stringify(d)); }, places = () => __desk.versions('/work/drawn.json').length;
-    editLabel('db', 'unsaved');
-    write(d => { d.nodes.push({ id: 'new', label: 'theirs', kind: 'db', x: 600, y: 0 }); });
-    const added = [await asksFor('conflict'), places()];
-    write(d => { d.nodes[0].label = 'theirs'; });
-    await deskLooks(1);
-    eq('It is lost as soon as a part of it has changed, and not by what is added', [...added, deskBar(), places()], ['conflict', 0, 'conflict', 1]);
-    await load();
-    await deskUntil(() => labelOf('web') === 'theirs');
-    __desk.chosen = '/work/drawn 2.json';
-    key('S', { ctrl: true, shift: true });
-    await deskUntil(() => document.title === 'drawn 2.json — pJPD');
-    __desk.slow.keep_version = 400;
-    __desk.write('/work/drawn 2.json', drawn);
-    const calls = __desk.asked('keep_version').length;
-    await deskUntil(() => __desk.asked('keep_version').length > calls);
-    editLabel('db', 'typed meanwhile');
-    await sleep(1500);
-    delete __desk.slow.keep_version;
-    eq('While it is being kept without a question, an edit is not replaced either', [deskBar(), labelOf('db'), labelOf('web')], ['conflict', 'typed meanwhile', 'theirs']);
   }
 
   // The same diagram can be written in many ways, and Ctrl+S writes it in one of them. The window must neither find an edit of the
@@ -7080,7 +7210,7 @@
     eq('Nothing it says makes the page call the app', [JSON.stringify(asked()), __desk.text(__desk.initial) === text], [before, true]);
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, desktopReload, desktopConflict, desktopWaits, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopUndone, desktopVersions, desktopVersions2, desktopLastSave, desktopForms, desktopParts, desktopExamples, desktopFrame };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, desktopReload, desktopConflict, desktopWaits, desktopWaitsVersion, desktopWaitsMend, desktopWaitsKeep, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopUndone, desktopUndone2, desktopVersions, desktopVersions2, desktopLastSave, desktopLastSave2, desktopForms, desktopParts, desktopExamples, desktopFrame };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

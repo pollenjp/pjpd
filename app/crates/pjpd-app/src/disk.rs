@@ -50,6 +50,16 @@ pub fn link_target(path: &Path) -> Option<PathBuf> {
     is_link.then(|| fs::canonicalize(path).ok()).flatten()
 }
 
+/// `path` with the name that the file has on disk: Windows also opens a file by its name in other letters, or by a short one.
+/// Not for a link, because the name of the file behind it is another one.
+pub fn with_own_name(path: &Path) -> PathBuf {
+    let real = fs::canonicalize(path).ok();
+    match real.as_deref().and_then(Path::file_name) {
+        Some(name) => path.with_file_name(name),
+        None => path.to_path_buf(),
+    }
+}
+
 fn meta_key(meta: &fs::Metadata) -> String {
     let modified = meta
         .modified()
@@ -192,9 +202,10 @@ pub fn check(
 /// Saves `content`, unless the file holds other content than the page knows (`known`). With `keep`, that content becomes an
 /// earlier version first.
 ///
-/// A file that is gone is written again. Without `known` the file is replaced whatever it holds: that is what choosing it
-/// in the Save As dialog means. A link stays one, and the file behind it is saved, if the page knows that link from reading
-/// the file. A link that is new there could lead to any file, so it is replaced, and what is behind it stays where it is.
+/// A file that is gone is written again, and one that is there keeps its name. Without `known` the file is replaced whatever
+/// it holds: that is what choosing it in the Save As dialog means. A link stays one, and the file behind it is saved, if the
+/// page knows that link from reading the file. A link that is new there could lead to any file, so it is replaced, and what
+/// is behind it stays where it is.
 pub fn save(
     path: &Path,
     content: &str,
@@ -226,7 +237,12 @@ pub fn save(
         }
     }
     let target = link.filter(|_| !is_new_link);
-    let meta = atomic_write(target.as_deref().unwrap_or(path), content)?;
+    let own = match &target {
+        Some(target) => target.clone(),
+        None if is_new_link => path.to_path_buf(),
+        None => with_own_name(path),
+    };
+    let meta = atomic_write(&own, content)?;
     Ok(SaveOutcome::Saved {
         stamp: Stamp::new(&meta, content.as_bytes(), target.as_deref()),
         kept,
@@ -411,6 +427,26 @@ mod tests {
             changed(check(&file, Some(&v1), true, None)).content,
             "{\"id\":\"mine\"}"
         );
+    }
+
+    /// The path can be typed in other letters than the file has, where these do not matter, as on Windows.
+    #[test]
+    fn a_save_leaves_the_name_of_the_file_as_it_is() {
+        let dir = TempDir::new("own_name");
+        fs::write(dir.path().join("Orders.json"), "{\"id\":\"v1\"}").unwrap();
+        let typed = dir.path().join("orders.json");
+        let is_same = typed.exists();
+        assert!(is_same || !cfg!(windows));
+        let known = read(&typed, None).ok().and_then(|file| file.stamp);
+        saved(save(&typed, "{\"id\":\"mine\"}", known.as_ref(), false).unwrap());
+        let mut names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        let both = ["Orders.json", "orders.json"];
+        assert_eq!(names, both[..if is_same { 1 } else { 2 }]);
+        assert_eq!(read(&typed, None).unwrap().content, "{\"id\":\"mine\"}");
     }
 
     #[test]

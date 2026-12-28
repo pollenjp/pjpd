@@ -9,8 +9,10 @@
 //! folder is next to the file behind it, so that nothing of that file gets into the folder with the link.
 //!
 //! A diagram may come from somebody else, and its folder with it. So links are never followed here, neither the folder nor
-//! anything in it, and only plain files whose name is exactly that of a version of this diagram are read or removed.
+//! anything in it, and only plain files whose name is exactly that of a version of this diagram are read or removed. (Where
+//! the letters of a name do not matter to the file system, they do not matter here either.)
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -18,7 +20,7 @@ use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
-use crate::disk::{read_bytes, write_new};
+use crate::disk::{link_target, read_bytes, with_own_name, write_new};
 
 const FOLDER: &str = ".pjpd_cache";
 const EXTENSION: &str = ".pjpdjson";
@@ -68,17 +70,12 @@ struct Place {
 impl Place {
     fn of(diagram: &Path) -> Result<Self, String> {
         let unusable = || format!("{} has no versions", diagram.display());
-        let real = fs::canonicalize(diagram).ok();
         let path = if fs::symlink_metadata(diagram).is_ok_and(|meta| meta.is_symlink()) {
             // If the file behind it is gone, what was in that one must not go next to the link either.
-            real.ok_or_else(|| format!("{} leads to a file that is gone", diagram.display()))?
+            link_target(diagram)
+                .ok_or_else(|| format!("{} leads to a file that is gone", diagram.display()))?
         } else {
-            let path = std::path::absolute(diagram).map_err(|_| unusable())?;
-            // Windows also opens a file by its name in other letters. What counts is the name that it has on disk.
-            match real.as_deref().and_then(Path::file_name) {
-                Some(name) => path.with_file_name(name),
-                None => path,
-            }
+            with_own_name(&std::path::absolute(diagram).map_err(|_| unusable())?)
         };
         let parent = path.parent().ok_or_else(unusable)?;
         let name = path.file_name().and_then(|name| name.to_str());
@@ -96,15 +93,19 @@ impl Place {
         })
     }
 
-    fn file(&self, number: u32) -> PathBuf {
-        self.folder
-            .join(format!("{}.{number}{EXTENSION}", self.name))
+    fn file_name(&self, number: u32) -> String {
+        format!("{}.{number}{EXTENSION}", self.name)
     }
 
-    /// The number of the version with this file name. A name that this app would not write is not taken for one.
+    fn file(&self, number: u32) -> PathBuf {
+        self.folder.join(self.file_name(number))
+    }
+
+    /// The number of the version with this file name, in any letters. A name that this app would not write is not taken for one.
     fn number_of(&self, file: &str) -> Option<u32> {
+        let file = file.to_lowercase();
         let digits = file
-            .strip_prefix(&self.name)?
+            .strip_prefix(&self.name.to_lowercase())?
             .strip_prefix('.')?
             .strip_suffix(EXTENSION)?;
         let number: u32 = digits.parse().ok()?;
@@ -142,19 +143,28 @@ impl Place {
     /// The numbers of the versions, from old to new, and the highest number in use. That one may belong to something that has
     /// the name of a version and is none, like a link.
     fn numbers(&self) -> io::Result<(Vec<u32>, u32)> {
-        let (mut numbers, mut highest) = (Vec::new(), 0);
+        let (mut numbers, mut highest) = (BTreeSet::new(), 0);
         for entry in fs::read_dir(&self.folder)? {
             let entry = entry?;
-            let Some(number) = entry.file_name().to_str().and_then(|f| self.number_of(f)) else {
+            let name = entry.file_name();
+            let Some(number) = name.to_str().and_then(|f| self.number_of(f)) else {
                 continue;
             };
+            let is_file = if name == *self.file_name(number) {
+                entry.file_type()?.is_file()
+            } else {
+                // The diagram may have been opened by its name in other letters before. Where letters matter, this is another file.
+                match fs::symlink_metadata(self.file(number)) {
+                    Ok(meta) => meta.is_file(),
+                    Err(_) => continue,
+                }
+            };
             highest = highest.max(number);
-            if entry.file_type()?.is_file() {
-                numbers.push(number);
+            if is_file {
+                numbers.insert(number);
             }
         }
-        numbers.sort_unstable();
-        Ok((numbers, highest))
+        Ok((numbers.into_iter().collect(), highest))
     }
 
     fn version(&self, number: u32) -> io::Result<Version> {
@@ -421,20 +431,36 @@ mod tests {
 
     /// Where the letters of a name do not matter, as on Windows, a path can be typed in others than the file has.
     #[test]
-    fn the_versions_go_by_the_name_on_disk() {
+    fn the_versions_are_found_by_the_name_in_other_letters() {
         let dir = TempDir::new("versions_letters");
         let (file, typed) = (
             dir.path().join("Orders.json"),
             dir.path().join("orders.json"),
         );
+        // Kept while the file is gone, under the name as it was typed.
+        keep(&typed, b"one").unwrap();
         fs::write(&file, "{}").unwrap();
         let is_same = typed.exists();
         assert!(is_same || !cfg!(windows));
-        keep(&typed, b"one").unwrap();
-        assert_eq!(numbers(&typed), [1]);
-        assert_eq!(numbers(&file).len(), usize::from(is_same));
-        keep(&file, b"two").unwrap();
-        assert_eq!(numbers(&typed).len(), if is_same { 2 } else { 1 });
+        // Once it is there, they get the name that it has on disk.
+        keep(&typed, b"two").unwrap();
+        let folder = dir.path().join(".pjpd_cache");
+        assert_eq!(
+            names_in(&folder).contains("Orders.json.2.pjpdjson"),
+            is_same
+        );
+        assert_eq!(numbers(&typed), [2, 1]);
+        assert_eq!(
+            numbers(&file),
+            numbers(&typed)[..if is_same { 2 } else { 0 }]
+        );
+        // Both count, or stay apart.
+        for n in 1..=10 {
+            let version = keep(&file, format!("{n}").as_bytes()).unwrap();
+            assert_eq!(version.number, if is_same { n + 2 } else { n });
+        }
+        assert_eq!(numbers(&typed).len(), if is_same { 10 } else { 2 });
+        assert_eq!(names_in(&folder).len(), if is_same { 11 } else { 13 });
     }
 
     #[test]
