@@ -19,8 +19,18 @@ import (
 )
 
 // The screenshots show the extension at work, in the order in which the store shows them. They are what the browser draws:
-// nothing is painted over or put together afterwards.
+// nothing is painted over or put together afterwards. The page in the store has them in each of its languages: the same
+// views, of the examples in that language, in a browser of that language.
 const screenshotWidth, screenshotHeight = 1280, 800
+
+var screenshotLanguages = []struct {
+	folder  string
+	browser string
+	example string // what the names of the examples in this language end in
+}{
+	{folder: "en", browser: "en-US"},
+	{folder: "ja", browser: "ja", example: ".ja"},
+}
 
 var screenshots = []struct {
 	file     string
@@ -40,7 +50,7 @@ var screenshots = []struct {
 		return errors.Join(p.release(), p.pressInPJPD("foldEdit", "bFit"))
 	}},
 	{file: "screenshot-3-dark.png", example: "k8s-platform", dark: true, settings: map[string]any{"theme": "dark", "width": 640, "height": 420}},
-	{file: "screenshot-4-japanese.png", example: "uml-swimlane-order.ja", settings: map[string]any{"lang": "ja"}, act: func(p *page) error {
+	{file: "screenshot-4-steps.png", example: "uml-swimlane-order", act: func(p *page) error {
 		return errors.Join(p.spread(), p.pressInPJPD("legendClose", "foldEdit", "stepNext", "stepNext", "stepNext", "stepNext", "bFit"))
 	}},
 	{file: "screenshot-5-settings.png"},
@@ -67,14 +77,16 @@ func Pictures(ctx context.Context, browserBin, work, repoRoot, dir string, log i
 		file string
 		take func(*suite) (image.Image, error)
 	}
-	jobs := make([]job, 0, len(screenshots)+2)
-	for _, shot := range screenshots {
-		jobs = append(jobs, job{shot.file, func(s *suite) (image.Image, error) {
-			if shot.example == "" {
-				return s.settingsPage()
-			}
-			return s.filePage(shot.example, shot.settings, shot.dark, shot.act)
-		}})
+	jobs := make([]job, 0, len(screenshotLanguages)*len(screenshots)+2)
+	for _, lang := range screenshotLanguages {
+		for _, shot := range screenshots {
+			jobs = append(jobs, job{filepath.Join(lang.folder, shot.file), func(s *suite) (image.Image, error) {
+				if shot.example == "" {
+					return s.settingsPage(lang.browser)
+				}
+				return s.filePage(shot.example+lang.example, lang.browser, shot.settings, shot.dark, shot.act)
+			}})
+		}
 	}
 	jobs = append(jobs,
 		// The store wants the drawing of a square icon 96 pixels wide in the middle of 128. In icon.png it is 450 of 512 wide.
@@ -110,10 +122,13 @@ func Pictures(ctx context.Context, browserBin, work, repoRoot, dir string, log i
 	return errors.Join(failed...)
 }
 
-// filePage is the page of an example on GitHub, once its diagram is there and act is done.
-func (s *suite) filePage(example string, settings map[string]any, dark bool, act func(*page) error) (image.Image, error) {
+// filePage is the page of an example on GitHub in a browser of the language lang, once its diagram is there and act is done.
+func (s *suite) filePage(example, lang string, settings map[string]any, dark bool, act func(*page) error) (image.Image, error) {
 	p, err := s.open("chrome-extension://" + s.id + "/options.html")
 	if err != nil {
+		return nil, err
+	}
+	if err := p.speak(lang); err != nil {
 		return nil, err
 	}
 	chosen, err := json.Marshal(settings)
@@ -157,11 +172,15 @@ func (s *suite) filePage(example string, settings map[string]any, dark bool, act
 	return p.picture(screenshotWidth, screenshotHeight)
 }
 
-// settingsPage is the settings of the extension. They are as narrow as a popup, so that a closer look fills the picture.
-func (s *suite) settingsPage() (image.Image, error) {
+// settingsPage is the settings of the extension in a browser of the language lang. They are as narrow as a popup, so that a
+// closer look fills the picture.
+func (s *suite) settingsPage(lang string) (image.Image, error) {
 	const height = 600 // of a popup, at most
 	p, err := s.open("about:blank")
 	if err != nil {
+		return nil, err
+	}
+	if err := p.speak(lang); err != nil {
 		return nil, err
 	}
 	if err := p.size(height*screenshotWidth/screenshotHeight, height, screenshotHeight/float64(height)); err != nil {
@@ -278,6 +297,9 @@ func (p *page) picture(width, height int) (image.Image, error) {
 func writePNG(file string, img image.Image) error {
 	var out bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&out, img); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
 		return err
 	}
 	return os.WriteFile(file, out.Bytes(), 0o600)
