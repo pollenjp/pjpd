@@ -172,10 +172,72 @@ fn the_open_file_is_reloaded_saved_and_never_overwritten_unseen() {
         page.wait_for("!document.title.startsWith('* ')");
         assert_eq!(label_in(&open), "mine again");
     });
+    // The file and its earlier versions, and no temporary files.
+    let mut names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, [".pjpd_cache", "diagram 図.pjpdjson"]);
+}
+
+/// What a user can lose where an agent writes the file from what it read before the user's last save, and the way back.
+#[test]
+fn an_edit_that_is_taken_back_is_asked_about_and_kept() {
+    let dir = TempDir::new("webview_versions");
+    let file = dir.path().join("diagram.pjpdjson");
+    let folder = dir.path().join(".pjpd_cache");
+    let kept = move |number: u32| folder.join(format!("diagram.pjpdjson.{number}.pjpdjson"));
+    fs::write(&file, diagram("first")).unwrap();
+
+    let open = file.clone();
+    with_app("versions", &file, None, move |page| {
+        let bar = |kind: &str| {
+            page.wait_for(&format!(
+                "document.getElementById('diskBar').className==='{kind}'&&!document.getElementById('diskBar').hidden"
+            ));
+        };
+        let press = |id: &str| page.eval(&format!("document.getElementById('{id}').click()"));
+        let rename = |label: &str| {
+            page.eval(&format!("push();nodeById('a').label='{label}';renderAll()"));
+            page.wait_for("document.title.startsWith('* ')");
+            page.press_ctrl_s();
+            page.wait_for("!document.title.startsWith('* ')");
+        };
+        page.wait_for("META.id==='webview-test'&&nodeById('a').label==='first'");
+        let read = fs::read_to_string(&open).unwrap();
+        rename("mine");
+        assert_eq!(label_in(&open), "mine");
+
+        // The agent writes what it read before, with a change of its own.
+        let theirs = read.replace("\"label\":\"b\"", "\"label\":\"theirs\"");
+        assert_ne!(theirs, read);
+        fs::write(&open, &theirs).unwrap();
+        bar("undone");
+        assert_eq!(page.eval("nodeById('a').label"), "mine");
+        // The edit is only on screen now. It is kept before anybody answers, should the window be closed.
+        page.wait_for("!document.getElementById('bVersions').hidden");
+        assert_eq!(label_in(&kept(1)), "mine");
+
+        // Load it: the diagram that was on screen comes back from the list.
+        press("dbLoad");
+        bar("loaded");
+        assert_eq!(page.eval("nodeById('b').label"), "theirs");
+        press("dbVersions");
+        page.wait_for("document.querySelectorAll('#verList button').length===1&&document.getElementById('verDialog').open");
+        page.eval("document.querySelector('#verList button').click()");
+        page.wait_for("nodeById('a').label==='mine'&&document.title.startsWith('* ')");
+        assert_eq!(fs::read_to_string(&open).unwrap(), theirs);
+
+        // Saved over what the agent wrote, that becomes a version, byte for byte.
+        page.press_ctrl_s();
+        page.wait_for("!document.title.startsWith('* ')");
+        assert_eq!(label_in(&open), "mine");
+        assert_eq!(fs::read_to_string(kept(2)).unwrap(), theirs);
+    });
     assert_eq!(
-        fs::read_dir(dir.path()).unwrap().count(),
-        1,
-        "temporary files are left behind"
+        fs::read_to_string(dir.path().join(".pjpd_cache/.gitignore")).unwrap(),
+        "*\n"
     );
 }
 
@@ -241,7 +303,8 @@ fn the_send_box_hands_the_message_to_the_command() {
 const ATTACK: &str = r#"
     const say = m => parent.postMessage(m, '*'), later = ms => new Promise(r => setTimeout(r, ms));
     const calls = how => [
-        ['save_diagram_file', { path: DIR + '/stolen by ' + how + '.json', content: '{}', known: null }],
+        ['save_diagram_file', { path: DIR + '/stolen by ' + how + '.json', content: '{}', known: null, keep: false }],
+        ['keep_version', { path: DIR + '/kept by ' + how, content: '{}' }],
         ['send_to_agent', { text: 'stolen by ' + how }],
     ];
     let key = 'none';
@@ -281,7 +344,9 @@ fn scripts_of_a_description_cannot_reach_the_commands() {
             let names = fs::read_dir(&folder).unwrap();
             names
                 .map(|e| e.unwrap().file_name().into_string().unwrap())
-                .filter(|name| name.starts_with("stolen") || name == "sent.json")
+                .filter(|name| {
+                    name.starts_with("stolen") || name == "sent.json" || name == ".pjpd_cache"
+                })
                 .collect()
         };
         page.wait_for(
@@ -300,7 +365,12 @@ fn scripts_of_a_description_cannot_reach_the_commands() {
         );
         page.wait_for("__said.includes('end')");
         let reached = stolen();
-        for name in ["stolen by invoke.json", "stolen by fetch.json", "sent.json"] {
+        for name in [
+            "stolen by invoke.json",
+            "stolen by fetch.json",
+            ".pjpd_cache",
+            "sent.json",
+        ] {
             assert!(
                 reached.iter().any(|n| n == name),
                 "{reached:?} {}",

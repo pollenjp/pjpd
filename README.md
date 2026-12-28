@@ -238,10 +238,36 @@ Minimal example:
 The app looks at the open file about twice a second, so a window follows a diagram that something else writes: a coding agent, a text editor or another window.
 
 - **Without unsaved edits**, the change is loaded at once. The zoom and position, the layer, the step, the selection and the open description stay as they are, and `Ctrl+Z` goes back to the diagram before the change.
-- **With unsaved edits**, a bar asks whether to load the change (your edits are discarded; `Ctrl+Z` brings them back) or to keep your edits. Saving never overwrites a change that you have not been shown: it asks first.
+- **When the change takes back edits that you have saved**, a bar names them and asks first. This happens when an agent writes the file from what it read before your last save. A change that leaves your edits in place is loaded without a question.
+- **With unsaved edits**, a bar asks whether to load the change or to keep your edits. Saving never overwrites a change that you have not been shown: it asks first.
 - **While the file cannot be read as a diagram** (half written, or with an error in it), the diagram on screen stays. After a few seconds the bar says what is wrong, and the file is loaded once it can be read. A file given at the start opens the same way, as soon as it is there and can be read.
 
 The bundled samples are not watched.
+
+### Earlier versions
+
+When you and an agent write the same file, one of you can take away what the other did. Before that happens, the app keeps a copy in the folder `.pjpd_cache/` next to the file:
+
+- **the diagram on screen**, when a change from outside takes back your edits, or replaces the diagram and something in it is yours. Unsaved edits are part of the copy.
+- **what the file holds**, when you save over a change from outside that you did not keep, save an earlier version that you brought back, or replace another file with **Save As**.
+
+**Earlier versions** lists the copies with their time and whose version it was. The button is in the toolbar next to **Save** once there is a copy, and in the bar that reports a change. The version you choose comes on screen, `Ctrl+Z` goes back, and the file stays as it is until you save. If the file that you start the app with is broken or gone, an earlier version can take its place.
+
+The newest ten of each file stay, as `<file name>.<number>.pjpdjson`. They are ordinary diagrams, and you can delete the folder at any time. If a copy cannot be written, for example on a full disk, the app says why and asks before it replaces anything.
+
+Git ignores the folder without any setting, because the app puts a `.gitignore` with a `*` into it. So the copies get into no commit, `git status` does not show them, and `git worktree remove` takes them along with the worktree. The app changes nothing else about git, and a `.gitignore` that is in the folder already stays as it is. If you want the rule in your own settings as well, add one line:
+
+```sh
+printf '\n.pjpd_cache/\n' >> .gitignore                                          # this repository
+mkdir -p ~/.config/git && printf '\n.pjpd_cache/\n' >> ~/.config/git/ignore      # all your repositories
+```
+
+```powershell
+Add-Content .gitignore "`n.pjpd_cache/"                                          # this repository
+New-Item -ItemType Directory -Force ~/.config/git | Out-Null; Add-Content ~/.config/git/ignore "`n.pjpd_cache/"   # all your repositories
+```
+
+If `git config --global core.excludesFile` names another file, git reads that one instead of `~/.config/git/ignore`.
 
 ### Write to a coding agent about the diagram
 

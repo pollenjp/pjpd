@@ -6,6 +6,7 @@ mod launch;
 mod send;
 #[cfg(test)]
 mod testing;
+mod versions;
 #[cfg(all(test, windows))]
 mod webview_tests;
 
@@ -22,6 +23,7 @@ use serde::Serialize;
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, State, Window, Wry};
 use tauri_plugin_dialog::DialogExt;
+use versions::Version;
 
 struct AppState {
     launch: Launch,
@@ -96,21 +98,49 @@ async fn check_diagram_file(
 }
 
 /// Saves the diagram, unless `path` holds other content than the page knows (`known`). Without `known`, the user has chosen
-/// the file in the Save As dialog.
+/// the file in the Save As dialog. With `keep`, the content of the file becomes an earlier version first.
 #[tauri::command]
 async fn save_diagram_file(
     path: String,
     content: String,
     known: Option<Stamp>,
+    keep: bool,
     state: State<'_, AppState>,
 ) -> Result<SaveOutcome, String> {
     let examples_dir = state.examples_dir.clone();
     off_main_thread(move || {
         let target = Path::new(&path);
         ensure_writable_target(target, examples_dir.as_deref())?;
-        disk::save(target, &content, known.as_ref())
+        disk::save(target, &content, known.as_ref(), keep)
     })
     .await?
+}
+
+/// Keeps `content`, which is on screen and is about to be replaced, as an earlier version of the diagram at `path`.
+#[tauri::command]
+async fn keep_version(
+    path: String,
+    content: String,
+    state: State<'_, AppState>,
+) -> Result<Version, String> {
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || {
+        let diagram = Path::new(&path);
+        ensure_writable_target(diagram, examples_dir.as_deref())?;
+        versions::keep(diagram, content.as_bytes())
+    })
+    .await?
+}
+
+/// The earlier versions of the diagram at `path`, from new to old.
+#[tauri::command]
+async fn list_versions(path: String) -> Result<Vec<Version>, String> {
+    off_main_thread(move || versions::list(Path::new(&path))).await?
+}
+
+#[tauri::command]
+async fn read_version(path: String, number: u32) -> Result<String, String> {
+    off_main_thread(move || versions::read(Path::new(&path), number)).await?
 }
 
 #[tauri::command]
@@ -288,6 +318,9 @@ fn app(launch: Launch, adjust: AdjustWindow) -> tauri::Builder<Wry> {
             read_diagram_file,
             check_diagram_file,
             save_diagram_file,
+            keep_version,
+            list_versions,
+            read_version,
             open_file_dialog,
             save_file_dialog,
             list_examples,
