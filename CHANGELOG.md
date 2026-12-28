@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **A page built from an invalid diagram shows what is wrong with it.** When the JSON given to `go tool build` did not pass the checks, the page opened as an empty editor, with the list of errors out of sight below it. It now shows the list alone, at the top.
+
 ## 0.2.1 — 2026-12-27
 
 - **UML node shapes (`kinds.<k>.shape` and `nodes[].shape`).** Nodes and node kinds now accept an optional `shape` with 12 values: `rect` (default), `round` (equivalent to `round: true`), `action`, `diamond`, `initial`, `final`, `flow-final`, `bar`, `send`, `receive`, `note`, and `state` (header divider with left-aligned `entry` / `do` / `exit` lines). `diamond` snaps incoming edges to its exact slanted edges, `initial` / `final` / `flow-final` snap to their circle circumference with external labels above (`initial`) or below (`final` / `flow-final`), and the canvas, legend swatches, step highlights, SVG/PNG exports, side panel editing (undoable), and Export Diff all support every shape while omitting default `"rect"` so existing diagrams keep their fingerprints and exported pixels unchanged.
