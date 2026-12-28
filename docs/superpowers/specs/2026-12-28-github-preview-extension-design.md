@@ -40,7 +40,7 @@ github.com page
          └─ index.html as it is, in the extension's sandbox (opaque origin, its own CSP)
 ```
 
-- **`extension/`** holds the sources: `manifest.json`, `lib.js` (pure functions, settings, texts), `content.js`, `options.html`, `options.css` and `options.js`. It does not hold a copy of `index.html`.
+- **`extension/`** holds the sources: `manifest.json`, `lib.js` (pure functions, settings, texts), `content.js`, `options.html`, `options.css` and `options.js`. It does not hold a copy of `index.html`. The oldest Chrome that it takes is 105, for the newest feature in use (`:has()` in the settings page).
 - **`go tool build-extension [<folder>]`** (pure Go) puts together a folder that **Load unpacked** takes, `extension/dist` by default: the sources, `index.html` byte for byte as `pjpd.html`, the desktop app's icons, `LICENSE`, and the version of `app/Cargo.toml` in the manifest.
   - The version in the source manifest is a placeholder that Chrome refuses, so that loading `extension/` itself by mistake fails at once instead of half working.
   - The tool only overwrites its own files. It stops at a folder that holds anything else and never deletes anything.
