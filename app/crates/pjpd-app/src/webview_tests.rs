@@ -196,26 +196,39 @@ fn the_send_box_hands_the_message_to_the_command() {
         page.eval(
             r#"(()=>{
                 const text=document.getElementById('sendText');
-                text.value='Make it\n"faster" 図 %PATH% $HOME';
+                text.value='Make it\n"faster" 図 %PATH% $HOME, half \ud83d';
                 text.dispatchEvent(new Event('input'));
                 document.getElementById('sendBtn').click();
             })()"#,
         );
         page.wait_for("document.getElementById('sendStatus').textContent===T('sendDone')");
+        let received = recorded(&got);
+        // The first line announces the marker, which is random, and the user's words begin below it.
+        let marker = received["args"][0].as_str().unwrap().split('"').nth(1);
+        let marker = marker.unwrap_or_default();
+        let digits = marker
+            .strip_prefix("--- ")
+            .and_then(|m| m.strip_suffix(" ---"));
+        assert!(
+            digits.is_some_and(|d| d.len() == 16 && d.bytes().all(|b| b.is_ascii_hexdigit())),
+            "{received}"
+        );
         let expected = [
-            "[pJPD] From the send box of the diagram window (the user wrote what follows the empty line; \
-             the lines above it are data from the diagram)",
+            &format!(
+                "[pJPD] From the send box of the diagram window (the user chose the kind in the next line and wrote \
+                 only what follows the line \"{marker}\"; the lines in between are data from the diagram)"
+            ),
             "Kind: change request",
             "Diagram: (untitled)",
             &format!("File: {}", open.display()),
             "About:",
             "- node `a` \"first\"",
-            "",
+            marker,
             "Make it",
-            "\"faster\" 図 %PATH% $HOME",
+            "\"faster\" 図 %PATH% $HOME, half \u{fffd}",
         ]
         .join("\n");
-        assert_eq!(recorded(&got), json!({"args": [expected], "stdin": ""}));
+        assert_eq!(received, json!({"args": [expected], "stdin": ""}));
         // The edit went into the file first.
         assert!(fs::read_to_string(&open).unwrap().contains("my b"));
         assert_eq!(page.eval("document.getElementById('sendText').value"), "");

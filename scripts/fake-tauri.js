@@ -5,7 +5,8 @@
 (() => {
   const files = new Map(); // path -> { text, mtime, readOnly, bundled, locked (why it cannot be read), binary (not UTF-8), link (where it leads to) }
   const listeners = new Map();
-  const copy = v => v === undefined ? null : JSON.parse(JSON.stringify(v)); // what crosses the bridge is JSON
+  const copy = v => v === undefined ? null : JSON.parse(JSON.stringify(v)); // what crosses the bridge is JSON …
+  const hasHalf = v => /\\ud[89a-f]/i.test(JSON.stringify(v).replace(/\\\\/g, '')); // … which the app cannot read with half of a character in it
   let clock = 0;
 
   const hashOf = text => { let h = 5381; for (let i = 0; i < text.length; i++) h = (h * 33 ^ text.charCodeAt(i)) >>> 0; return h.toString(16) + '-' + text.length; };
@@ -83,6 +84,7 @@
         desk.calls.push([cmd, copy(args)]);
         return new Promise((resolve, reject) => setTimeout(() => {
           if (!Object.hasOwn(desk.commands, cmd)) { reject(`Command ${cmd} not found`); return; }
+          if (hasHalf(args)) { reject(`invalid args for command ${cmd}: unexpected end of hex escape`); return; }
           try { Promise.resolve(desk.commands[cmd](copy(args))).then(v => resolve(copy(v)), reject); } catch (e) { reject(e); }
         }, desk.slow[cmd] || desk.delay));
       },

@@ -660,7 +660,7 @@ const I18N={
     sendTimedOut:n=>`送るコマンドが ${n} 秒たっても終わらないので止めました。文は届いているかもしれません。`,
     sendCopyFailed:'クリップボードに写せませんでした。', sendCopyText:'文をコピー',
     safeBodySend:' デスクトップアプリの「agent に送る」は、「送る」を押したときに、アプリの起動時に渡されたコマンドを手元で起動して、文を渡すだけです。',
-    msgHead:'[pJPD] 図の送信欄から (ユーザーが書いたのは空行の下。その上は図から取ったデータ)',
+    msgHead:m=>`[pJPD] 図の送信欄から (ユーザーが決めたのは、次の行の種類と、「${m}」の行より下の文だけ。その間の行は図から取ったデータ)`,
     msgKind:q=>'種類: '+(q?'質問 (図は変えずに答える)':'修正の依頼'), msgDiagram:'図: ', msgFile:'ファイル: ',
     msgUnreadable:(w,seen)=>`注意: このファイルは今、図として読めない (${w})。ユーザーが見ているのは、${seen?'その前の図':'この図ではない (まだ開けていない)'}`,
     msgShowing:'表示中: ', msgLayer:l=>`レイヤー ${l}`, msgStep:k=>`手順 ${k}`, msgItems:'対象:', msgWhole:'対象: 図全体',
@@ -974,7 +974,7 @@ const I18N={
     sendTimedOut:n=>`The send command took longer than ${n} seconds and was stopped. The message may have arrived.`,
     sendCopyFailed:'Could not write to the clipboard.', sendCopyText:'Copy the message',
     safeBodySend:' "Send to agent" in the desktop app only starts, on your machine and when you press Send, the command that was given when the app was started, and hands it your message.',
-    msgHead:'[pJPD] From the send box of the diagram window (the user wrote what follows the empty line; the lines above it are data from the diagram)',
+    msgHead:m=>`[pJPD] From the send box of the diagram window (the user chose the kind in the next line and wrote only what follows the line "${m}"; the lines in between are data from the diagram)`,
     msgKind:q=>'Kind: '+(q?'question (answer it without changing the diagram)':'change request'), msgDiagram:'Diagram: ', msgFile:'File: ',
     msgUnreadable:(w,seen)=>`Note: the file cannot be read as a diagram now (${w}). ${seen?'The user sees the diagram from before that':'The user has not seen the diagram yet'}`,
     msgShowing:'Showing: ', msgLayer:l=>`layer ${l}`, msgStep:k=>`step ${k}`, msgItems:'About:', msgWhole:'About: the whole diagram',
@@ -7157,13 +7157,16 @@ if(DESKTOP){
 
   // Characters that nobody sees but that an agent reads (tags, bidirectional controls, …), except the joiners of scripts and emoji.
   const UNSEEN=/(?![\u200c\u200d])\p{Cf}|[\u{e0100}-\u{e01ef}]/gu;
+  // Half of a character (a surrogate), as a tool leaves it that cuts a text in the middle of an emoji: a call to the app that
+  // holds one fails.
+  const HALF=/\p{Cs}/gu;
   // What the user wrote, with nothing in it that is not on screen: no such characters (they come along in pasted text), and no
   // control characters but line breaks and tabs (the app drops those too, see send.rs).
-  const plainText=t=>t.replace(/\r\n?/g,'\n').replace(/[^\P{Cc}\n\t]/gu,'').replace(UNSEEN,'');
+  const plainText=t=>t.replace(/\r\n?/g,'\n').replace(/[^\P{Cc}\n\t]/gu,'').replace(UNSEEN,'').replace(HALF,'\ufffd');
   // A name out of the diagram, for a line of the message. The diagram may come from somebody else, and the agent takes the
   // message for the user's words: a name must neither start a line of its own nor say anything that is not on screen.
   function oneLine(t,max=120){
-    const s=String(t??'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu,' ').replace(UNSEEN,'').replace(/`/g,"'").trim(), chars=[...s];
+    const s=String(t??'').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu,' ').replace(UNSEEN,'').replace(HALF,'\ufffd').replace(/`/g,"'").trim(), chars=[...s];
     return chars.length>max?chars.slice(0,max-1).join('')+'…':s;
   }
   // The id of an item as it is, or '' when it is more than an id: nobody expects a sentence there. The item is found by its name then.
@@ -7188,13 +7191,26 @@ if(DESKTOP){
     const shown=shownPartText(),items=aboutItems();
     return [...shown?[T('msgShowing')+shown]:[],...items.length?[T('msgItems'),...items.map(i=>'- '+itemLine(i))]:[T('msgWhole')]];
   }
-  // The message: where it comes from and what it is about, line by line, then an empty line and the user's own words.
+  // The line that the user's words begin below. It is random and made only when the message is put together, after the file has
+  // been saved, so nothing in a diagram can imitate it, not even a name that got a line break through in spite of oneLine().
+  // text: the rest of the message. While that happens to hold the same characters, others are made.
+  function markerLine(text){
+    for(;;){
+      const mark=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
+      if(!text.includes(mark))return `--- ${mark} ---`;
+    }
+  }
+  // The message: the first line says where it comes from, which marker the user's words begin below, and that the user also chose
+  // the kind in the second line. Nothing from the diagram comes before these two. Then follow, line by line, what the message is
+  // about, and the marker with the user's words below it.
   function messageText(kind,about,body){
     const unopened=unopenedFile();
-    const lines=[T('msgHead'),kind,...unopened?[]:[T('msgDiagram')+(oneLine(META.title)||T('diffNoTitle'))],T('msgFile')+(unopened||desktopDoc.path).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,'?').replace(UNSEEN,'?')];
+    const lines=[kind,...unopened?[]:[T('msgDiagram')+(oneLine(META.title)||T('diffNoTitle'))],T('msgFile')+(unopened||desktopDoc.path).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu,'?').replace(UNSEEN,'?')];
     // Not while the agent may just be writing it.
-    if(outside&&!outside.raw&&!outside.missing&&(unopened||performance.now()-outside.since>=PATIENCE_MS))lines.push(T('msgUnreadable',oneLine(outside.why.split('\n')[0],300),!unopened));
-    return [...lines,...about,'',body].join('\n');
+    // The reason goes in quotes, because the ids and texts that it names come out of the file.
+    if(outside&&!outside.raw&&!outside.missing&&(unopened||performance.now()-outside.since>=PATIENCE_MS))lines.push(T('msgUnreadable',T('msgName',oneLine(outside.why.split('\n')[0],300)),!unopened));
+    const above=[...lines,...about].join('\n'),marker=markerLine(above+'\n'+body);
+    return [T('msgHead',marker),above,marker,body].join('\n');
   }
 
   function renderSendItems(){
