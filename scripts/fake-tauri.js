@@ -21,6 +21,27 @@
     return diagramOf(path, f);
   };
 
+  // Earlier versions, as versions.rs keeps them: <number>.pjpdjson after the name of the file, in .pjpd_cache next to it.
+  const versionFile = (path, number) => {
+    const [, dir, name] = /^(.*[\\/])?([^\\/]*)$/.exec(path);
+    return `${/(^|[\\/])\.pjpd_cache[\\/]$/.test(dir || '') ? dir : (dir || '') + '.pjpd_cache/'}${name}.${number}.pjpdjson`;
+  };
+  const versionsOf = path => { // from new to old
+    const [before, after] = versionFile(path, '*').split('*');
+    return [...files.keys()].filter(f => f.startsWith(before) && f.endsWith(after)).map(f => f.slice(before.length, -after.length)).filter(n => /^[1-9]\d*$/.test(n))
+      .map(Number).sort((a, b) => b - a).map(number => ({ number, time: files.get(versionFile(path, number)).kept }));
+  };
+  const keep = (path, text) => {
+    if (desk.noVersions) throw desk.noVersions;
+    const all = versionsOf(path), same = all.find(v => files.get(versionFile(path, v.number)).text === text);
+    if (same && same === all[0]) return same;
+    const number = all.length ? all[0].number + 1 : 1;
+    files.set(versionFile(path, number), { text, mtime: ++clock, kept: Date.now() });
+    if (same) files.delete(versionFile(path, same.number));
+    versionsOf(path).slice(10).forEach(v => files.delete(versionFile(path, v.number)));
+    return versionsOf(path)[0];
+  };
+
   const desk = window.__desk = {
     files,
     calls: [], // [command, arguments], in order
@@ -31,6 +52,8 @@
     sendResult: { state: 'sent' }, // what sending gives
     delay: 0, // ms before a command answers
     slow: {}, // the same for single commands
+    noVersions: '', // why no version can be kept
+    versions: path => versionsOf(path).map(v => files.get(versionFile(path, v.number)).text), // from new to old
     write(path, text, more = {}) { files.set(path, { ...files.get(path), text, mtime: ++clock, ...more }); },
     text: path => files.has(path) ? files.get(path).text : null,
     start(path, data, more) { desk.write(path, JSON.stringify(data), more); desk.initial = path; },
@@ -54,16 +77,29 @@
       if (f.binary) return { state: 'unreadable', error: `failed to read ${path}: it is not UTF-8 text`, stamp };
       return { state: 'changed', diagram: diagramOf(path, f) };
     },
-    save_diagram_file({ path, content, known }) {
+    save_diagram_file({ path, content, known, keep: first, keptHash }) {
       const f = files.get(path);
       if (f && f.bundled) throw 'bundled example files are read-only; please use Save As to save a copy';
       if (f && f.locked) throw `failed to read ${path} before saving: ${f.locked}`;
       if (f && known && known.hash !== hashOf(f.text)) return { state: 'conflict' };
+      let kept = null;
+      if (f && first && f.text !== content && hashOf(f.text) !== keptHash) try { kept = keep(path, f.text); } catch (e) { return { state: 'notKept', error: String(e) }; }
       desk.write(path, content, { binary: false });
-      return { state: 'saved', stamp: stampOf(files.get(path)) };
+      return { state: 'saved', stamp: stampOf(files.get(path)), kept };
+    },
+    keep_version({ path, content, newFolder }) {
+      const folder = versionFile(path, 1).replace(/[^\\/]*$/, '');
+      if (!newFolder && ![...files.keys()].some(f => f.startsWith(folder))) throw 'failed to write to /work/.pjpd_cache: the diagram is gone';
+      return keep(path, content);
+    },
+    list_versions: ({ path }) => versionsOf(path),
+    read_version({ path, number }) {
+      const f = files.get(versionFile(path, number));
+      if (!f) throw `failed to read version ${number}: not found`;
+      return f.text;
     },
     open_file_dialog: async () => { const path = await desk.chosen; return path === null ? null : read(path); },
-    save_file_dialog: () => desk.chosen,
+    async save_file_dialog({ open }) { const path = await desk.chosen; return open && path && open.toLowerCase() === path.toLowerCase() ? open : path; },
     list_examples: () => [],
     load_example({ id }) {
       const f = files.get(id);

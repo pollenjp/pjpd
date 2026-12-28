@@ -3,19 +3,19 @@
 //! The page asks about its file every half second ([`check`]) instead of being told by a file watcher, so that files on
 //! network shares and in `\\wsl.localhost` work like local ones. A [`Stamp`] says which content the page knows: a save
 //! hands back the stamp of what it wrote, so that a window never takes its own save for a change from outside, and a
-//! save that finds other content than the page knows writes nothing ([`SaveOutcome::Conflict`]).
+//! save that finds other content than the page knows writes nothing ([`SaveOutcome::Conflict`]). Content that a save would
+//! take away for good can be kept first (see `versions.rs`).
 
 use std::fs;
-use std::hash::{DefaultHasher, Hasher};
+use std::hash::{BuildHasher, DefaultHasher, Hasher, RandomState};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use pjpd_core::examples::is_path_inside_dir;
 use serde::{Deserialize, Serialize};
 
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+use crate::versions::{self, Version};
 
 /// Larger files are not read: the page could not show them, and one that appears in the place of the open file must not
 /// take the window with its unsaved edits down.
@@ -45,9 +45,42 @@ impl Stamp {
 }
 
 /// Where `path` leads to, if it is a link.
-fn link_target(path: &Path) -> Option<PathBuf> {
+pub fn link_target(path: &Path) -> Option<PathBuf> {
     let is_link = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
     is_link.then(|| fs::canonicalize(path).ok()).flatten()
+}
+
+/// `path` with the name that the file has on disk: Windows also opens a file by its name in other letters, or by a short one.
+/// Not for a link, because the name of the file behind it is another one.
+pub fn with_own_name(path: &Path) -> PathBuf {
+    let real = fs::canonicalize(path).ok();
+    match real.as_deref().and_then(Path::file_name) {
+        Some(name) => path.with_file_name(name),
+        None => path.to_path_buf(),
+    }
+}
+
+/// `picked`, which a file dialog has given, or `open` if that is the same file: the page knows the open file by its path, and the
+/// dialog may write it in other letters or with other separators.
+pub fn in_words_of(open: Option<&Path>, picked: PathBuf) -> PathBuf {
+    let letters = |path: &Path| -> Vec<String> {
+        let parts = path.components().map(|part| part.as_os_str());
+        parts.map(|p| p.to_string_lossy().to_lowercase()).collect()
+    };
+    let real = |path: &Path| {
+        let is_link = fs::symlink_metadata(path).ok()?.is_symlink();
+        fs::canonicalize(path).ok().filter(|_| !is_link)
+    };
+    // The file system is asked only about paths that look alike: the open file may be on a share that does not answer any more, and
+    // then the user wants to save elsewhere.
+    let is_same = |open: &Path| {
+        letters(open) == letters(&picked)
+            && real(open).is_some_and(|file| real(&picked) == Some(file))
+    };
+    match open {
+        Some(open) if is_same(open) => open.to_path_buf(),
+        _ => picked,
+    }
 }
 
 fn meta_key(meta: &fs::Metadata) -> String {
@@ -98,14 +131,18 @@ pub enum FileState {
 pub enum SaveOutcome {
     Saved {
         stamp: Stamp,
+        /// Where the content from before went, if it was kept.
+        kept: Option<Version>,
     },
     /// The file holds other content than the page knows. Nothing was written.
     Conflict,
+    /// The content of the file was to be kept, and could not be. Nothing was written.
+    NotKept { error: String },
 }
 
 /// The bytes of a file, with the metadata from before they were read: a write in between then looks like a change later
 /// instead of going unnoticed.
-fn read_bytes(path: &Path) -> std::io::Result<(Vec<u8>, fs::Metadata)> {
+pub fn read_bytes(path: &Path) -> std::io::Result<(Vec<u8>, fs::Metadata)> {
     let mut file = fs::File::open(path)?;
     let meta = file.metadata()?;
     if meta.len() > MAX_SIZE {
@@ -185,63 +222,90 @@ pub fn check(
     }
 }
 
-/// Saves `content`, unless the file holds other content than the page knows (`known`).
+/// Saves `content`, unless the file holds other content than the page knows (`known`). With `keep`, what the file holds becomes
+/// an earlier version first, unless its hash is `kept_hash`: the page has kept the same diagram already, maybe in other words.
 ///
-/// A file that is gone is written again. Without `known` the file is replaced whatever it holds: that is what choosing it
-/// in the Save As dialog means. A link stays one, and the file behind it is saved, if the page knows that link from reading
-/// the file. A link that is new there could lead to any file, so it is replaced.
-pub fn save(path: &Path, content: &str, known: Option<&Stamp>) -> Result<SaveOutcome, String> {
-    if let Some(known) = known {
+/// A file that is gone is written again, and one that is there keeps its name. Without `known` the file is replaced whatever
+/// it holds: that is what choosing it in the Save As dialog means. A link stays one, and the file behind it is saved, if the
+/// page knows that link from reading the file. A link that is new there could lead to any file, so it is replaced, and what
+/// is behind it stays where it is.
+pub fn save(
+    path: &Path,
+    content: &str,
+    known: Option<&Stamp>,
+    keep: bool,
+    kept_hash: Option<&str>,
+) -> Result<SaveOutcome, String> {
+    let known_link = known.and_then(|known| known.link.as_deref());
+    let link = link_target(path);
+    let is_new_link =
+        link.is_some() && link.as_deref().map(Path::to_string_lossy).as_deref() != known_link;
+    let keep = keep && !is_new_link;
+    let mut kept = None;
+    if known.is_some() || keep {
+        let unread = |e| format!("failed to read {} before saving: {e}", path.display());
         match read_bytes(path) {
-            Ok((bytes, _)) if content_hash(&bytes) != known.hash => {
+            Ok((bytes, _)) if known.is_some_and(|known| content_hash(&bytes) != known.hash) => {
                 return Ok(SaveOutcome::Conflict)
             }
-            Err(e) if e.kind() != ErrorKind::NotFound => {
-                return Err(format!(
-                    "failed to read {} before saving: {e}",
-                    path.display()
-                ))
+            Ok((bytes, _))
+                if keep
+                    && bytes != content.as_bytes()
+                    && kept_hash != Some(content_hash(&bytes).as_str()) =>
+            {
+                match versions::keep(path, &bytes, true) {
+                    Ok(version) => kept = Some(version),
+                    Err(error) => return Ok(SaveOutcome::NotKept { error }),
+                }
             }
-            _ => {}
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) if known.is_none() => return Ok(SaveOutcome::NotKept { error: unread(e) }),
+            Err(e) => return Err(unread(e)),
         }
     }
-    let known_link = known.and_then(|known| known.link.as_deref());
-    let target = link_target(path).filter(|to| known_link == Some(&*to.to_string_lossy()));
-    let meta = atomic_write(target.as_deref().unwrap_or(path), content)?;
+    let target = link.filter(|_| !is_new_link);
+    let own = match &target {
+        Some(target) => target.clone(),
+        None if is_new_link => path.to_path_buf(),
+        None => with_own_name(path),
+    };
+    let meta = atomic_write(&own, content)?;
     Ok(SaveOutcome::Saved {
         stamp: Stamp::new(&meta, content.as_bytes(), target.as_deref()),
+        kept,
     })
+}
+
+/// Writes a file that is not there yet. If something has the name already, that is an error, and above all a link is not
+/// followed: the folder may have come from somebody else, and the link may lead to a file of the user.
+pub fn write_new(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    let written = file.write_all(content);
+    let _ = file.sync_all(); // not every share can do that
+    drop(file);
+    if written.is_err() {
+        let _ = fs::remove_file(path); // half a file is worth nothing
+    }
+    written
 }
 
 /// Writes `content` into a temporary file next to `path` and puts it in the place of `path`. Returns its metadata.
 fn atomic_write(path: &Path, content: &str) -> Result<fs::Metadata, String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("diagram.pjpdjson");
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(
-        ".{file_name}.pjpd.tmp.{}.{seq}",
-        std::process::id()
-    ));
-
-    let write_res = (|| -> std::io::Result<fs::Metadata> {
-        let mut f = fs::File::create(&tmp_path)?;
-        f.write_all(content.as_bytes())?;
-        let _ = f.sync_all();
-        drop(f);
-        // Taken before the file is in its place, so that it cannot be the metadata of somebody else's later write.
-        fs::metadata(&tmp_path)
-    })();
-
-    let meta = match write_res {
-        Ok(meta) => meta,
-        Err(e) => {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("failed to write temporary file: {e}"));
-        }
-    };
+    // Nobody can guess the name, so nobody can put something there before that stops all saves.
+    let random = RandomState::new().build_hasher().finish();
+    let tmp_path = path.with_file_name(format!(".{file_name}.pjpd.tmp.{random:016x}"));
+    // Taken before the file is in its place, so that it cannot be the metadata of somebody else's later write.
+    let meta = write_new(&tmp_path, content.as_bytes())
+        .and_then(|()| fs::metadata(&tmp_path))
+        .map_err(|e| format!("failed to write temporary file: {e}"))?;
 
     if let Err(e) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
@@ -263,8 +327,17 @@ pub fn ensure_writable_target(path: &Path, examples_dir: Option<&Path>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::TempDir;
+    use crate::testing::{make_link, TempDir};
     use serde_json::json;
+
+    fn save(
+        path: &Path,
+        content: &str,
+        known: Option<&Stamp>,
+        keep: bool,
+    ) -> Result<SaveOutcome, String> {
+        super::save(path, content, known, keep, None)
+    }
 
     fn changed(state: FileState) -> LoadedDiagram {
         match state {
@@ -282,8 +355,8 @@ mod tests {
 
     fn saved(outcome: SaveOutcome) -> Stamp {
         match outcome {
-            SaveOutcome::Saved { stamp } => stamp,
-            SaveOutcome::Conflict => panic!("expected a save, got a conflict"),
+            SaveOutcome::Saved { stamp, .. } => stamp,
+            other => panic!("expected a save, got {other:?}"),
         }
     }
 
@@ -381,7 +454,7 @@ mod tests {
         let file = dir.path().join("d.json");
         fs::write(&file, "{\"id\":\"v1\"}").unwrap();
         let v1 = read(&file, None).unwrap().stamp.unwrap();
-        let mine = saved(save(&file, "{\"id\":\"mine\"}", Some(&v1)).unwrap());
+        let mine = saved(save(&file, "{\"id\":\"mine\"}", Some(&v1), false).unwrap());
         for trust_meta in [true, false] {
             let now = same(check(&file, Some(&mine), trust_meta, None));
             assert_eq!(now.hash, mine.hash);
@@ -393,6 +466,66 @@ mod tests {
         );
     }
 
+    /// The path can be typed in other letters than the file has, where these do not matter, as on Windows.
+    #[test]
+    fn a_save_leaves_the_name_of_the_file_as_it_is() {
+        let dir = TempDir::new("own_name");
+        fs::write(dir.path().join("Orders.json"), "{\"id\":\"v1\"}").unwrap();
+        let typed = dir.path().join("orders.json");
+        let is_same = typed.exists();
+        assert!(is_same || !cfg!(windows));
+        let known = read(&typed, None).ok().and_then(|file| file.stamp);
+        saved(save(&typed, "{\"id\":\"mine\"}", known.as_ref(), false).unwrap());
+        let mut names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        let both = ["Orders.json", "orders.json"];
+        assert_eq!(names, both[..if is_same { 1 } else { 2 }]);
+        assert_eq!(read(&typed, None).unwrap().content, "{\"id\":\"mine\"}");
+    }
+
+    #[test]
+    fn a_dialog_can_give_the_open_file_in_other_words() {
+        let dir = TempDir::new("in_words_of");
+        let (open, typed) = (
+            dir.path().join("Orders.json"),
+            dir.path().join("orders.json"),
+        );
+        let words = |picked: &Path| {
+            let path = in_words_of(Some(&open), picked.to_path_buf());
+            path.to_str().unwrap().to_string()
+        };
+        // Neither is there: nothing says that both would be one file.
+        assert_eq!(words(&typed), typed.to_str().unwrap());
+        fs::write(&open, "{}").unwrap();
+        let is_same = typed.exists();
+        assert!(is_same || !cfg!(windows));
+        let expected = if is_same { &open } else { &typed };
+        assert_eq!(words(&typed), expected.to_str().unwrap());
+        if !is_same {
+            fs::write(&typed, "{}").unwrap();
+            assert_eq!(words(&typed), typed.to_str().unwrap());
+        }
+        #[cfg(windows)]
+        {
+            let slashes = open.to_str().unwrap().replace('\\', "/");
+            assert_eq!(words(Path::new(&slashes)), open.to_str().unwrap());
+        }
+        let other = dir.path().join("other.json");
+        fs::write(&other, "{}").unwrap();
+        assert_eq!(words(&other), other.to_str().unwrap());
+        assert_eq!(in_words_of(None, typed.clone()), typed);
+
+        // A link and the file behind it are two places to save to.
+        let link = dir.path().join("Link.json");
+        if make_link(&open, &link) {
+            assert_eq!(words(&link), link.to_str().unwrap());
+            assert_eq!(in_words_of(Some(&link), open.clone()), open);
+        }
+    }
+
     #[test]
     fn a_save_never_overwrites_content_the_page_does_not_know() {
         let dir = TempDir::new("conflict");
@@ -401,20 +534,114 @@ mod tests {
         let v1 = read(&file, None).unwrap().stamp.unwrap();
         fs::write(&file, "{\"id\":\"theirs\"}").unwrap();
 
-        let outcome = save(&file, "{\"id\":\"mine\"}", Some(&v1)).unwrap();
+        let outcome = save(&file, "{\"id\":\"mine\"}", Some(&v1), false).unwrap();
         assert!(matches!(outcome, SaveOutcome::Conflict), "{outcome:?}");
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"theirs\"}");
 
         // Once the page knows it (the viewer decided to overwrite it), the save goes through.
         let theirs = changed(check(&file, Some(&v1), true, None)).stamp.unwrap();
-        saved(save(&file, "{\"id\":\"mine\"}", Some(&theirs)).unwrap());
+        saved(save(&file, "{\"id\":\"mine\"}", Some(&theirs), false).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"mine\"}");
 
         // Save As over an existing file, and a file that is gone.
-        saved(save(&file, "{\"id\":\"as\"}", None).unwrap());
+        saved(save(&file, "{\"id\":\"as\"}", None, false).unwrap());
         fs::remove_file(&file).unwrap();
-        saved(save(&file, "{\"id\":\"again\"}", Some(&theirs)).unwrap());
+        saved(save(&file, "{\"id\":\"again\"}", Some(&theirs), false).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"again\"}");
+    }
+
+    /// `File::create` would write through the link, and replace a file anywhere else with the diagram.
+    #[test]
+    fn a_new_file_never_goes_through_a_link() {
+        let dir = TempDir::new("write_new");
+        let (other, link) = (dir.path().join("other"), dir.path().join("link"));
+        write_new(&other, b"something else").unwrap();
+        assert!(write_new(&other, b"mine").is_err());
+        if make_link(&other, &link) {
+            assert!(write_new(&link, b"mine").is_err());
+            assert!(is_link(&link));
+        }
+        assert_eq!(fs::read_to_string(&other).unwrap(), "something else");
+    }
+
+    #[test]
+    fn a_save_can_keep_what_the_file_held() {
+        let dir = TempDir::new("save_keep");
+        let file = dir.path().join("d.json");
+        let versions = || versions::list(&file).unwrap().len();
+        // Broken as it is: whoever wrote it may want it back.
+        let theirs = b"{\"id\": \"theirs\", \xff";
+        fs::write(&file, theirs).unwrap();
+        let known = match check(&file, None, true, None) {
+            FileState::Unreadable { stamp, .. } => stamp.unwrap(),
+            other => panic!("{other:?}"),
+        };
+        let wrong = Stamp {
+            hash: "x".into(),
+            ..known.clone()
+        };
+        let outcome = save(&file, "mine", Some(&wrong), true).unwrap();
+        assert!(matches!(outcome, SaveOutcome::Conflict), "{outcome:?}");
+        assert_eq!(versions(), 0);
+
+        let SaveOutcome::Saved {
+            stamp: mine,
+            kept: Some(_),
+        } = save(&file, "mine", Some(&known), true).unwrap()
+        else {
+            panic!("the content was not kept");
+        };
+        let kept = dir.path().join(".pjpd_cache/d.json.1.pjpdjson");
+        assert_eq!(fs::read(&kept).unwrap(), theirs);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "mine");
+
+        // The same content once more takes nothing away, and neither does a save without `keep`.
+        for (content, keep) in [("mine", true), ("mine 2", false)] {
+            let outcome = save(&file, content, Some(&mine), keep).unwrap();
+            assert!(
+                matches!(outcome, SaveOutcome::Saved { kept: None, .. }),
+                "{outcome:?}"
+            );
+        }
+        // Nor does one of content that the page has kept already.
+        let known = read(&file, None).unwrap().stamp.unwrap();
+        let save_kept = |hash: &str| super::save(&file, "mine 3", Some(&known), true, Some(hash));
+        assert!(matches!(
+            save_kept(&known.hash).unwrap(),
+            SaveOutcome::Saved { kept: None, .. }
+        ));
+        assert_eq!(versions(), 1);
+        fs::write(&file, "mine 2").unwrap();
+        assert!(matches!(
+            save_kept(&mine.hash).unwrap(),
+            SaveOutcome::Saved { kept: Some(_), .. }
+        ));
+        assert_eq!(versions(), 2);
+        fs::remove_file(dir.path().join(".pjpd_cache/d.json.2.pjpdjson")).unwrap();
+
+        // The same for a file that is chosen in the Save As dialog, also if it cannot be read.
+        fs::write(&file, "chosen").unwrap();
+        saved(save(&file, "as", None, true).unwrap());
+        assert_eq!(versions(), 2);
+        saved(save(&dir.path().join("new.json"), "as", None, true).unwrap());
+        assert_eq!(versions::list(&dir.path().join("new.json")).unwrap(), []);
+        let outcome = save(dir.path(), "as", None, true).unwrap();
+        assert!(
+            matches!(outcome, SaveOutcome::NotKept { .. }),
+            "{outcome:?}"
+        );
+
+        // Where nothing can be kept, nothing is written.
+        fs::remove_dir_all(dir.path().join(".pjpd_cache")).unwrap();
+        fs::write(dir.path().join(".pjpd_cache"), "a file").unwrap();
+        let known = changed(check(&file, None, true, None)).stamp.unwrap();
+        for known in [Some(&known), None] {
+            match save(&file, "mine 3", known, true).unwrap() {
+                SaveOutcome::NotKept { error } => assert!(error.contains(".pjpd_cache"), "{error}"),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), "as");
     }
 
     #[test]
@@ -441,7 +668,7 @@ mod tests {
         };
         assert_eq!(same(check(&file, Some(&stamp), true, None)), stamp);
         // The user can decide to overwrite it.
-        saved(save(&file, "{}", Some(&stamp)).unwrap());
+        saved(save(&file, "{}", Some(&stamp), false).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{}");
         // A folder can be opened by nobody, so there is nothing to stamp.
         assert!(matches!(
@@ -466,17 +693,6 @@ mod tests {
         }
     }
 
-    /// Makes `link` lead to `to`. False where that is not possible: Windows lets only administrators and machines in
-    /// developer mode make links.
-    fn make_link(to: &Path, link: &Path) -> bool {
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_file(to, link);
-        #[cfg(not(windows))]
-        let made = std::os::unix::fs::symlink(to, link);
-        made.inspect_err(|e| eprintln!("skipped: cannot make a link ({e})"))
-            .is_ok()
-    }
-
     fn is_link(path: &Path) -> bool {
         fs::symlink_metadata(path).unwrap().is_symlink()
     }
@@ -492,7 +708,7 @@ mod tests {
         }
         let mut known = read(&link, None).unwrap().stamp.unwrap();
         for content in ["{\"id\":\"v2\"}", "{\"id\":\"v3\"}"] {
-            known = saved(save(&link, content, Some(&known)).unwrap());
+            known = saved(save(&link, content, Some(&known), false).unwrap());
             assert_eq!(fs::read_to_string(&real).unwrap(), content);
             assert!(is_link(&link));
             assert_eq!(same(check(&link, Some(&known), false, None)), known);
@@ -523,7 +739,9 @@ mod tests {
             ..there
         };
         for known in [Some(&overwrite), None] {
-            let stamp = saved(save(&file, "{\"id\":\"mine\"}", known).unwrap());
+            let stamp = saved(save(&file, "{\"id\":\"mine\"}", known, true).unwrap());
+            // What is behind the link stays where it is, so it does not go into the versions of this file.
+            assert_eq!(versions::list(&file).unwrap(), []);
             assert_eq!(stamp.link, None);
             assert!(!is_link(&file));
             assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"mine\"}");
@@ -584,12 +802,16 @@ mod tests {
             json!({"state": "unreadable", "error": "e", "stamp": null})
         );
         assert_eq!(
-            json_of(&SaveOutcome::Saved { stamp }),
-            json!({"state": "saved", "stamp": stamp_json})
+            json_of(&SaveOutcome::Saved { stamp, kept: None }),
+            json!({"state": "saved", "stamp": stamp_json, "kept": null})
         );
         assert_eq!(
             json_of(&SaveOutcome::Conflict),
             json!({"state": "conflict"})
+        );
+        assert_eq!(
+            json_of(&SaveOutcome::NotKept { error: "e".into() }),
+            json!({"state": "notKept", "error": "e"})
         );
     }
 
