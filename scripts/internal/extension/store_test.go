@@ -51,7 +51,7 @@ func TestStoreTextsFitTheirFields(t *testing.T) {
 // The store holds addresses of files of this repository, first of all that of the privacy policy. They break when a file moves.
 func TestStoreLinksLeadToFiles(t *testing.T) {
 	links := regexp.MustCompile(`https://github\.com/pollenjp/pjpd/(?:blob|tree|commits)/main/([\w./-]*\w)`)
-	for _, page := range []string{"extension/store/listing.md", "extension/PRIVACY.md", "extension/PRIVACY.ja.md"} {
+	for _, page := range []string{"extension/store/listing.md", "extension/PRIVACY.md", "extension/PRIVACY.ja.md", "extension/options.js"} {
 		found := links.FindAllStringSubmatch(readText(t, page), -1)
 		if len(found) == 0 {
 			t.Errorf("%s: found no link into the repository", page)

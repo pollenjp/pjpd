@@ -45,4 +45,5 @@ small { display: block; color: var(--muted); font-size: 12px; }
 .row select { width: 190px; padding: 3px 6px; }
 .size input, .row select { border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); }
 
-.note { margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.note { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.4; }
+.note a { color: var(--accent); }

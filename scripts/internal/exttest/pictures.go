@@ -159,7 +159,7 @@ func (s *suite) filePage(example string, settings map[string]any, dark bool, act
 
 // settingsPage is the settings of the extension. They are as narrow as a popup, so that a closer look fills the picture.
 func (s *suite) settingsPage() (image.Image, error) {
-	const height = 575
+	const height = 600 // of a popup, at most
 	p, err := s.open("about:blank")
 	if err != nil {
 		return nil, err
@@ -171,7 +171,7 @@ func (s *suite) settingsPage() (image.Image, error) {
 		return nil, err
 	}
 	inPage := func(expr string, out any) error { return s.evaluate(p.session, 0, expr, out) }
-	if err := p.wait(inPage, "document.querySelector('.note').textContent !== '' && !!document.querySelector('[name=show]:checked')", "the settings"); err != nil {
+	if err := p.wait(inPage, "document.querySelector('.note a').textContent !== '' && !!document.querySelector('[name=show]:checked')", "the settings"); err != nil {
 		return nil, err
 	}
 	return p.picture(screenshotWidth, screenshotHeight)

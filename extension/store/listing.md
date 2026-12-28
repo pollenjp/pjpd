@@ -39,7 +39,7 @@ The store takes an update only with a [larger version](https://developer.chrome.
 
 Both languages go into the one field. The dashboard offers a field for each language only to extensions with [`_locales` folders](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#localize_your_listing), which this one does not have.
 
-The part on what it reads, sends and keeps is the [prominent disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) that the store asks for. It has to stay in. The store's [troubleshooting page](https://developer.chrome.com/docs/webstore/troubleshooting) accepts it here, while its [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) wants it in the extension's own interface.
+The part on what it reads, sends and keeps is the [prominent disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) that the store asks for. It has to stay in. The store's [troubleshooting page](https://developer.chrome.com/docs/webstore/troubleshooting) accepts it here, while its [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) wants it in the extension's own interface. There, the note on the settings page says it in short.
 
 ```text
 See diagram files on GitHub as diagrams, right on their pages.
@@ -158,7 +158,7 @@ Tick what this table says. What an extension handles has to be disclosed [even i
 | Authentication information | no | The browser adds its GitHub login to the request for the file by itself. The extension does not get to see it, and takes no cookies, passwords or tokens. |
 | Personal communications | no | Not handled |
 | Location | no | Not handled |
-| **Web history** | **yes** | The extension looks at the address of every page that is opened on github.com. It makes no list of them and forgets each with the next, so the words of the form ("the list of web pages a user has visited") would allow a "no". But the FAQ, to which the store [points for the meaning of the boxes](https://developer.chrome.com/docs/webstore/troubleshooting), counts every address. The feature that needs them, showing the diagram on its page, then has to be [described prominently](https://developer.chrome.com/docs/webstore/program-policies/limited-use) in the store and in the extension. This was the closest call. |
+| **Web history** | **yes** | The extension looks at the address of every page that is opened on github.com. It makes no list of them and forgets each with the next, so the words of the form ("the list of web pages a user has visited") would allow a "no". But the FAQ, to which the store [points for the meaning of the boxes](https://developer.chrome.com/docs/webstore/troubleshooting), counts every address. The feature that needs them, showing the diagram on its page, then has to be [described prominently](https://developer.chrome.com/docs/webstore/program-policies/limited-use) in the store and in the extension. The description above and the note on the settings page do that. This was the closest call. |
 | User activity | no | Clicks and keys only work the extension's own window. In the full view it also keeps keys from GitHub's shortcuts. None are recorded. |
 | **Website content** | **yes** | The extension reads the file whose page is open. |
 
