@@ -1,6 +1,6 @@
 // Package exttest tests the browser extension for GitHub the way a viewer meets it: it loads the folder that
 // `go tool build-extension` makes into headless Chromium or Chrome and opens file pages of a stand-in for GitHub that runs
-// on this computer. Nothing here reaches the real GitHub.
+// on this computer. No test reaches the real GitHub. Only the pictures for the Chrome Web Store (pictures.go) are taken there.
 package exttest
 
 import (
@@ -71,30 +71,14 @@ func Suite(ctx context.Context, browserBin, work, repoRoot string, out, log io.W
 func (s *suite) run(ctx context.Context, browserBin, folder, profile string, log io.Writer, parts []part) error {
 	s.site = newStandIn()
 	defer s.site.srv.Close()
-
-	var err error
-	s.b, err = cdp.Start(ctx, browserBin, profile, log,
-		"--enable-unsafe-extension-debugging",
+	if err := s.start(ctx, browserBin, folder, profile, log,
 		"--ignore-certificate-errors-spki-list="+s.site.key(),
 		// Every host is the stand-in, also those that nothing should ask: a request to one shows up among its hits.
 		"--host-resolver-rules=MAP * "+s.site.addr()+", EXCLUDE 127.0.0.1",
-	)
-	if err != nil {
+	); err != nil {
 		return err
 	}
 	defer s.b.Close()
-
-	raw, err := s.b.Send("Extensions.loadUnpacked", map[string]any{"path": folder}, "", replyTimeout)
-	if err != nil {
-		return err
-	}
-	var loaded struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(raw, &loaded); err != nil {
-		return err
-	}
-	s.id = loaded.ID
 
 	for _, p := range parts {
 		_, _ = fmt.Fprintln(s.out, "# "+p.name)
@@ -105,9 +89,43 @@ func (s *suite) run(ctx context.Context, browserBin, folder, profile string, log
 	return nil
 }
 
+// start opens the browser, with the extension that is in folder.
+func (s *suite) start(ctx context.Context, browserBin, folder, profile string, log io.Writer, flags ...string) error {
+	var err error
+	if s.b, err = cdp.Start(ctx, browserBin, profile, log, append(flags, "--enable-unsafe-extension-debugging")...); err != nil {
+		return err
+	}
+	raw, err := s.b.Send("Extensions.loadUnpacked", map[string]any{"path": folder}, "", replyTimeout)
+	if err == nil {
+		var loaded struct {
+			ID string `json:"id"`
+		}
+		err = json.Unmarshal(raw, &loaded)
+		s.id = loaded.ID
+	}
+	if err != nil {
+		s.b.Close()
+	}
+	return err
+}
+
 // Run executes the CLI entrypoint for `go tool test-extension`.
 func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.Writer) int {
-	const usage = "Usage: go tool test-extension [--browser <path>]"
+	return withBrowser(ctx, "test-extension", args, repoRoot, stdout, stderr, func(browserBin, work, repoRoot string) int {
+		var said bytes.Buffer
+		Suite(ctx, browserBin, work, repoRoot, &said, io.Discard)
+		_, _ = stdout.Write(said.Bytes())
+		if failed := strings.Count("\n"+said.String(), "\nnot ok"); failed > 0 {
+			_, _ = fmt.Fprintf(stdout, "# failed: %d\n", failed)
+			return 1
+		}
+		return 0
+	})
+}
+
+// withBrowser runs do for a command that takes only --browser: with a browser, on Linux from the devShell in nix/ if it has
+// to, a folder for its files that is gone afterwards, and the root of the repository.
+func withBrowser(ctx context.Context, command string, args []string, repoRoot string, stdout, stderr io.Writer, do func(browserBin, work, repoRoot string) int) int {
 	explicit := ""
 	switch {
 	case len(args) == 0:
@@ -116,11 +134,11 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	case len(args) == 1 && strings.HasPrefix(args[0], "--browser="):
 		explicit = strings.TrimPrefix(args[0], "--browser=")
 	default:
-		_, _ = fmt.Fprintln(stderr, usage)
+		_, _ = fmt.Fprintf(stderr, "Usage: go tool %s [--browser <path>]\n", command)
 		return 2
 	}
 	if !cdp.PipeSupported {
-		_, _ = fmt.Fprintln(stdout, "# test-extension skipped (--remote-debugging-pipe requires unix fd 3/4)")
+		_, _ = fmt.Fprintf(stdout, "# %s skipped (--remote-debugging-pipe requires unix fd 3/4)\n", command)
 		return 0
 	}
 	if repoRoot == "" {
@@ -148,13 +166,5 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-
-	var said bytes.Buffer
-	Suite(ctx, browserBin, work, repoRoot, &said, io.Discard)
-	_, _ = stdout.Write(said.Bytes())
-	if failed := strings.Count("\n"+said.String(), "\nnot ok"); failed > 0 {
-		_, _ = fmt.Fprintf(stdout, "# failed: %d\n", failed)
-		return 1
-	}
-	return 0
+	return do(browserBin, work, repoRoot)
 }
