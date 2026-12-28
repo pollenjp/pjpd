@@ -22,8 +22,8 @@
 - **Step-by-step walkthroughs** — Give a diagram `steps` (each with a title, a text, and the nodes and edges it is about) to walk readers through it in order. A step bar (◀ ▶, a slider, or the `←` `→` keys) moves between the steps: the current step's nodes and edges get a highlighter mark and the rest fades, either cumulatively (earlier steps stay visible) or for the current step only, and the step's text opens next to the diagram. Steps work on top of layers, and `#step=N` in the URL opens a diagram at step N. See [Steps](docs/json-format.md#steps).
 - **Node and edge descriptions (text, HTML or code)** — Give a node or an edge a longer description in `detail`; those that have one show 📄, and clicking such a node or edge opens the description in a panel right of the diagram (✕, `Esc` or a click on empty canvas closes it). Text stays plain text (URLs become links that open in a new tab). Code (`"detailFormat": "code"`) is shown in monospace, and JSON such as an IAM policy is indented and colored, with `Allow` and `Deny` standing out. HTML is shown only inside a sandboxed frame without network access: its links open in a new tab, and its scripts run only after the viewer presses **Run scripts** above it (remembered in this browser for that diagram and that exact text). See [Descriptions](docs/json-format.md#descriptions).
 - **Foldable side panels** — The description panel and the edit panel each have a half-round grip with a triangle on their left edge: ▶ folds the panel and gives its room to the diagram, ◀ brings it back. A folded panel comes back by itself when you click a node or an edge with a description (description panel) or select something (edit panel), unless you lock it with the lock under its grip (the description panel also has one in its header): then it stays folded, its grip shows a dot while a description or a selection waits in it, and the grip opens it. The step text folds with the description panel. Each panel's fold and lock are remembered in this browser, never in the diagram JSON. On narrow screens the grips sit side by side above the edit panel and point down and up.
-- **Kinds of lines, badges and icons** — `edgeKinds` gives lines a color, a line style, a width and marks at their ends (✕, open arrowheads, dots, arrows at both ends), so that one diagram can tell allowed from denied access, a trust (AssumeRole) and an attached policy; pick an edge's kind in the side panel. `badges` puts small colored tags on a box (encrypted, public, MFA), and `icon` draws a picture at its left from SVG markup or a `data:` URI, only ever as an image (nothing is fetched). See [Edge kinds](docs/json-format.md#edge-kinds-edgekinds), [Badges](docs/json-format.md#badges-badges) and [Icons](docs/json-format.md#icons-icon-iconkey).
-- **Local official icon packs (`iconKey`, `.zip` / `.svg`)** — Nodes, `kinds` and `groupKinds` can carry an optional `iconKey` (such as `"gcp/cloud-run"`, `"aws/ec2"`, `"azure/aks"` or `"k8s/ing"`). Load official vendor icon archives (`.zip` or `.svg`, multiple files and drag-and-drop supported) via **Icon Pack** in the toolbar: they are extracted 100% locally inside your browser (zero network uploads, remembered via IndexedDB when available) and matched automatically — including Google Cloud Core / Category / Legacy packs (with Core > Category > Legacy priority), AWS, Azure and Kubernetes Community icons (unlabeled preferred). Without a pack loaded, the diagram falls back cleanly to its built-in MIT `icon` SVGs. **Export Image** renders active pack icons, while **Export JSON** outputs only `iconKey` and the original built-in `icon` by default so third-party vendor icons are never redistributed unintentionally (an optional checkbox embeds active pack icons as `data:image/svg+xml;base64,…` for private offline copies). See [Icons and official icon packs](docs/json-format.md#icons-icon-iconkey).
+- **Kinds of lines, badges and icons** — `edgeKinds` gives lines a color, a line style, a width and marks at their ends (✕, open arrowheads, dots, arrows at both ends), so that one diagram can tell allowed from denied access, a trust (AssumeRole) and an attached policy; pick an edge's kind in the side panel. `badges` puts small colored tags on a box (encrypted, public, MFA), and `icon` draws a picture at its left from SVG markup or a `data:` URI, only ever as an image (nothing is fetched). See [Edge kinds](docs/json-format.md#edge-kinds-edgekinds), [Badges](docs/json-format.md#badges-badges) and [Icons](docs/json-format.md#icons-and-official-icon-packs-icon-iconkey).
+- **Local official icon packs (`iconKey`, `.zip` / `.svg`)** — Nodes, `kinds` and `groupKinds` can carry an optional `iconKey` (such as `"gcp/cloud-run"`, `"aws/ec2"`, `"azure/aks"` or `"k8s/ing"`). Load official vendor icon archives (`.zip` or `.svg`, multiple files and drag-and-drop supported) via **Icon Pack** in the toolbar: they are extracted 100% locally inside your browser (zero network uploads, remembered via IndexedDB when available) and matched automatically — including Google Cloud Core / Category / Legacy packs (with Core > Category > Legacy priority), AWS, Azure and Kubernetes Community icons (unlabeled preferred). Without a pack loaded, the diagram falls back cleanly to its built-in MIT `icon` SVGs. **Export Image** renders active pack icons, while **Export JSON** outputs only `iconKey` and the original built-in `icon` by default so third-party vendor icons are never redistributed unintentionally (an optional checkbox embeds active pack icons as `data:image/svg+xml;base64,…` for private offline copies). See [Icons and official icon packs](docs/json-format.md#icons-and-official-icon-packs-icon-iconkey).
 - **Nested groups, boundary styles and UML shapes** — A group can sit inside another (`parent` tells the automatic layouts where it goes; on screen, a group inside another's rect is in it), so that an account holds a region, a region a VPC and a VPC its zones and subnets. Dragging a group moves the groups inside it, **G** wraps inside the innermost group, and Export Diff writes where things sit as `account › region › VPC`. `groupKinds` gives a group's frame a color, a fill, a line, an icon at its top left, and a visual `style` (`"box"`, `"swimlane"` for UML activity partitions, or `"composite"` for UML composite states). `kinds.<k>.shape` and `nodes[].shape` add 12 node shapes (`rect`, `round`, `action`, `diamond`, `initial` ●, `final` ◉, `flow-final` ⊗, `bar`, `send` ▶, `receive` ▷, `note`, `state` with `entry/do/exit` divider) with exact diamond slanted-edge and circle port snapping and matching legend swatches. See [Nested groups](docs/json-format.md#nested-groups), [Group kinds](docs/json-format.md#group-kinds-groupkinds) and [Node shapes](docs/json-format.md#node-shapes-kindskshape-nodesshape).
 - **Legend** — A legend of the kinds of boundaries, boxes and lines, colored layers and status marks that the diagram shows sits in the bottom-right corner (**Legend** in the toolbar shows and hides it) and goes below exported images (`--legend`). It shows by default for diagrams that use edge kinds or group kinds, or as `"legend"` says; other diagrams look and export as before. See [Legend](docs/json-format.md#legend-legend).
 - **Interactive editing** — Drag nodes (5px snap) and groups (header moves contained nodes), marquee or Shift+click multi-select, connect edges (`E`), wrap groups (`G`), reconnect edge endpoints, add/remove bend points by double-clicking, duplicate (`Ctrl+D`), and undo (`Ctrl+Z`).
@@ -32,6 +32,7 @@
 - **Light / Dark theme** — Follows your OS color scheme by default (**System**), or switch anytime to **Light** or **Dark** from the theme menu next to **LANG** (or via `?theme=system|light|dark`). The choice is shared with `compare.html` via `localStorage`; exported SVG/PNG images always keep a clean white-background light palette.
 - **Compact one-line toolbar** — The toolbar never wraps. Buttons that do not fit wait behind the **▾** button at its right end; click it to show them all in extra rows below (the choice is remembered in this browser).
 - **Open from a URL** — Scripts and tools (such as a coding agent that wrote a diagram JSON) can open the editor with a diagram already loaded by putting it in the URL fragment (`#load=…`), or point at a local file (`#file=…`) or at a file in a public GitHub repository (`#gh=…`). The fragment never leaves your browser. See [Open a diagram from a URL](#open-a-diagram-from-a-url) and [Open a diagram from a public GitHub repository](#open-a-diagram-from-a-public-github-repository).
+- **Diagrams on GitHub itself** — With the optional extension for Chrome and Edge, a diagram file shows its diagram on its own page on GitHub, in private repositories too: in a small window that spreads to the full editor. See [Browser Extension for GitHub](#browser-extension-for-github-chrome--edge).
 - **Sample gallery** — Explore the 15 bilingual examples of [`examples/`](examples/) (`examples/<id>.pjpd.json` in English and `examples/<id>.ja.pjpd.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests, and three UML samples (**E-Commerce Order Fulfillment**, **Release Approval Pipeline** and **Service Deployment Lifecycle**) showcase swimlane activities, vertical-spine Fork/Join pipelines and composite state machines. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
 - **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), write back to that agent from a box next to the diagram, and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
 
@@ -54,6 +55,7 @@
 
 - `?lang=en` / `?lang=ja` — Force initial UI language.
 - `?theme=system` / `?theme=light` / `?theme=dark` — Force initial color theme (default: `system`).
+- `?embed=diagram` / `?embed=editor` — For a frame in another page: show only the diagram of the fragment (`#load=` or `#gh=`), which can be moved and zoomed, or the whole editor. In both, edits are not saved in the browser, saved edits do not take the diagram's place, and scripts in descriptions do not run. The browser extension uses them.
 
 ### Open a diagram from a URL
 
@@ -144,7 +146,7 @@ https://pollenjp.github.io/pjpd/?lang=en#gh=https://github.com/example/diagrams/
 ```
 
 - `<ref>` is a branch, tag or commit SHA, in the same place as in GitHub's own URLs. `HEAD` means the default branch, and a branch name with `/` in it (`feature/new-flow`) works as it is. `?plain=1` and `#L10` at the end of a copied URL are ignored. In `#gh=`, a whole URL may also be encoded with `encodeURIComponent`, and characters such as spaces in the short form are written as `%20`.
-- Only **public** repositories: the editor sends no token and has no GitHub login (no OAuth, no personal access token). GitHub answers a file of a private repository with 404, just like a missing file, so the error says that only files of public repositories can be opened and asks you to check the repository, branch and path.
+- Only **public** repositories: the editor sends no token and has no GitHub login (no OAuth, no personal access token). GitHub answers a file of a private repository with 404, just like a missing file, so the error says that only files of public repositories can be opened and asks you to check the repository, branch and path. For private repositories there is the [browser extension](#browser-extension-for-github-chrome--edge).
 - The file opens like `#load=`: as a new diagram, with the bar for saved edits of the same `id`, `&step=N`, and the same error dialog.
 - **When the page goes out to the network.** On `#gh=` or **Open from GitHub** (and when you choose a sample that the page does not carry: see [Samples](#samples)), the page downloads that one file from `raw.githubusercontent.com` (without cookies or a referrer) and sends none of your diagram data. The address is built from the owner, repository, ref and path, so any other URL is refused before anything is requested. Nothing is fetched until you open such a URL or press the button. GitHub may serve a file pushed in the last few minutes from its cache.
 
@@ -155,7 +157,7 @@ The **Samples** dropdown opens the 15 bilingual diagrams of [`examples/`](exampl
 | Page | Where the other samples come from |
 | --- | --- |
 | [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].pjpd.json`, at the commit the page was deployed from (so the list and the files always match) |
-| `index.html` of a clone, opened as a file (`file://`) | The same address at `main` |
+| `index.html` of a clone, opened as a file (`file://`), and the browser extension | The same address at `main` |
 | An HTML file built with `go tool build` | Nowhere: the file carries every `examples/*.pjpd.json` (all 30 EN/JA files), so the dropdown and `EN ⇄ JA` sample switching work without a network connection |
 
 - Switching `LANG` (`EN ⇄ JA`) while viewing an **unedited** sample automatically swaps to that sample's English or Japanese file (preserving your active layer filter and walkthrough step). Once you edit the diagram or open your own JSON, switching `LANG` changes only the UI chrome and never overwrites your diagram.
@@ -220,6 +222,66 @@ Minimal example:
 `editor`, the first key, names the editor that opens the JSON, its repository and its license (the editor's license, not the diagram's), for whoever is handed only the JSON. The editor writes it first in every JSON it writes (**Export JSON**, and `go tool export --align` / `--write-json` below) and does not look at it when reading, so a JSON written by hand or by an agent should start with it too. See [Editor](docs/json-format.md#editor-editor).
 
 `detail` is an optional description that opens when the node (or edge) is clicked: plain text by default, HTML with `"detailFormat": "html"` (shown only inside a sandboxed frame, whose scripts run only when the viewer allows them), or code with `"detailFormat": "code"` (JSON shown indented and colored). `edgeKinds` and an edge's `kind` draw lines by kind (allow, deny, trust, …), `badges` and `icon` mark boxes, and `legend` shows a legend (see [Edge kinds](docs/json-format.md#edge-kinds-edgekinds)). `steps` is an optional walk through the diagram, one step at a time. Without coordinates, the nodes are laid out left to right; `"layout": "tb"` or `"layout": "tree"` lays them out top to bottom or as a tree instead (see [Layouts](docs/json-format.md#layouts)).
+
+## Browser Extension for GitHub (Chrome / Edge)
+
+[`extension/`](extension/) is an optional extension for Chrome, Edge and other browsers built on Chromium. Open a diagram file on GitHub, in a private repository too, and the diagram shows on that page.
+
+- **A small window** in the top right corner shows the diagram, right below GitHub's buttons for the file. **✕** closes it.
+- **A click on the diagram**, or the button next to **✕**, spreads it over the whole browser window, in the full editor. **Close** or `Esc` goes back to the page. (`Esc` first closes what is open in the editor, and does nothing while the cursor is inside an HTML description.)
+- **Edits are not saved**, neither in the browser nor on GitHub, and the bar above the editor says so. They stay until you close the small window or leave the page. To keep them, use **Export JSON**.
+
+What a file page shows depends on the file:
+
+| File | Shown |
+| --- | --- |
+| `*.pjpd.json` and `*.pjpdjson`, up to 5 MiB | The small window |
+| Another `.json` file up to 1 MiB with `"editor": {"name": "pJPD"}` | The small window |
+| Another `.json` file up to 1 MiB that has only the shape of a diagram (`nodes` with ids, and `edges` between them) | Only a button, **Open in pJPD**, because other tools for graphs write files of the same shape |
+| Any other file, and a larger `.json` file, which is not looked into | Nothing |
+
+### Install the extension
+
+The extension is not in the Chrome Web Store. Build its folder in a clone of this repository, with [Go](https://go.dev/) or [mise](https://mise.jdx.dev/) installed:
+
+```sh
+go tool build-extension   # writes extension/dist
+```
+
+1. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
+2. Press **Load unpacked** and choose the folder `extension/dist`.
+3. Open a diagram on GitHub, such as [`examples/webapp.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.pjpd.json).
+
+To update it, pull, run the command again, press the reload button of the extension in `chrome://extensions`, and reload the pages of GitHub that are open.
+
+### Settings of the extension
+
+The button of the extension in the toolbar opens its settings. They are kept in `chrome.storage.sync`, so the browser can carry them to your other computers.
+
+| Setting | Choices |
+| --- | --- |
+| When you open a diagram on GitHub | A small window (default); only a button, which opens the diagram when you press it; nothing |
+| Place and size of the window | One of the four corners (default: top right); 240–1200 × 160–900 px (default: 480 × 320) |
+| Language | The browser's (default), English, Japanese |
+| Diagram theme | The same as GitHub (default), the same as the system, light, dark |
+
+### What the extension may do and what it reads
+
+| Permission | Why |
+| --- | --- |
+| Pages of `https://github.com/` | To see which page is open, to read the file of a file page, and to show the diagram there |
+| `storage` | To keep the settings |
+
+- **What it reads**: the file whose page is open, if its name ends in `.json` or `.pjpdjson`. It asks for the file the way GitHub's **Raw** button does, with the login that the browser has on GitHub, so it needs no token and never asks for one. Set to only a button, it reads `.pjpd.json` and `.pjpdjson` files when you press it, and other `.json` files at once, to see whether they are diagrams. Set to nothing, it reads nothing.
+- **Where the diagram goes**: into a frame on the page, and nowhere else. The frame is a sandboxed page of the extension without access to GitHub's page, to storage or to the extension's own rights. Its security policy lets it load only from `raw.githubusercontent.com`, for **Open from GitHub** and the samples, and scripts in [HTML descriptions](docs/json-format.md#descriptions) never run in it.
+- **What it writes to GitHub**: nothing.
+
+### Limits of the extension
+
+- It works on file pages (`/blob/`) of github.com, not on pull requests and not on GitHub Enterprise Server.
+- After a push, reload the page to see the new version. When GitHub goes from page to page without loading them, it may still hand out a version that is up to five minutes old.
+- Scripts in HTML descriptions do not run. To run them, open the diagram in pJPD itself.
+- The official icons of an [icon pack](docs/json-format.md#icons-and-official-icon-packs-icon-iconkey) are not kept: a pack loaded in the full view lasts until you leave the page.
 
 ## Desktop App (Windows / Tauri v2)
 
@@ -424,8 +486,11 @@ golangci-lint run
 govulncheck ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
 
-# Full headless Chromium/Edge, security NetLog/CDP, and CLI export test suite
+# Full headless Chromium/Edge, security NetLog/CDP, browser extension, and CLI export test suite
 go tool test
+
+# Only the browser extension (Linux and macOS; go tool test runs it too)
+go tool test-extension
 
 # Rust desktop workspace (format, lint, tests, and release build on Windows)
 cargo fmt --manifest-path app/Cargo.toml --all --check

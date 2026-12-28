@@ -4,7 +4,6 @@
 package detailclicks
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,13 +13,13 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/pollenjp/pjpd/scripts/internal/build"
+	"github.com/pollenjp/pjpd/scripts/internal/cdp"
 	"github.com/pollenjp/pjpd/scripts/internal/repo"
 )
 
@@ -34,210 +33,6 @@ func (t *tapLog) ok(name string, cond bool, detail any) {
 		return
 	}
 	t.lines = append(t.lines, fmt.Sprintf("not ok - %s :: %v", name, detail))
-}
-
-type cdpError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
-
-type cdpMsg struct {
-	ID        *int            `json:"id,omitempty"`
-	Method    string          `json:"method,omitempty"`
-	SessionID string          `json:"sessionId,omitempty"`
-	Params    json.RawMessage `json:"params,omitempty"`
-	Result    json.RawMessage `json:"result,omitempty"`
-	Error     *cdpError       `json:"error,omitempty"`
-}
-
-type browser struct {
-	cmd  *exec.Cmd
-	cmdW *os.File
-	resR *os.File
-
-	writeMu sync.Mutex
-
-	mu       sync.Mutex
-	nextID   int
-	pending  map[int]chan cdpMsg
-	events   []cdpMsg
-	notifyCh chan struct{}
-	closedCh chan struct{}
-	closed   bool
-}
-
-func newBrowser(ctx context.Context, exe, userDataDir string, log io.Writer) (*browser, error) {
-	cmd, cmdW, resR, err := startChromiumPipe(ctx, exe, userDataDir, log)
-	if err != nil {
-		return nil, err
-	}
-	b := &browser{
-		cmd:      cmd,
-		cmdW:     cmdW,
-		resR:     resR,
-		pending:  make(map[int]chan cdpMsg),
-		notifyCh: make(chan struct{}),
-		closedCh: make(chan struct{}),
-	}
-	go b.readLoop()
-	return b, nil
-}
-
-func (b *browser) readLoop() {
-	reader := bufio.NewReaderSize(b.resR, 1<<16)
-	for {
-		raw, err := reader.ReadBytes(0)
-		if len(raw) > 0 && raw[len(raw)-1] == 0 {
-			raw = raw[:len(raw)-1]
-		}
-		if len(raw) > 0 {
-			var m cdpMsg
-			if uErr := json.Unmarshal(raw, &m); uErr == nil {
-				b.mu.Lock()
-				if m.ID != nil {
-					if ch, ok := b.pending[*m.ID]; ok {
-						delete(b.pending, *m.ID)
-						ch <- m
-					}
-				} else {
-					b.events = append(b.events, m)
-					close(b.notifyCh)
-					b.notifyCh = make(chan struct{})
-				}
-				b.mu.Unlock()
-			}
-		}
-		if err != nil {
-			b.mu.Lock()
-			if !b.closed {
-				b.closed = true
-				close(b.closedCh)
-				close(b.notifyCh)
-			}
-			b.mu.Unlock()
-			return
-		}
-	}
-}
-
-func (b *browser) send(method string, params map[string]any, session string, timeout time.Duration) (json.RawMessage, error) {
-	if params == nil {
-		params = map[string]any{}
-	}
-	replyCh := make(chan cdpMsg, 1)
-
-	b.mu.Lock()
-	if b.closed {
-		b.mu.Unlock()
-		return nil, fmt.Errorf("%s: no reply", method)
-	}
-	b.nextID++
-	mid := b.nextID
-	b.pending[mid] = replyCh
-	b.mu.Unlock()
-
-	payload := map[string]any{
-		"id":     mid,
-		"method": method,
-		"params": params,
-	}
-	if session != "" {
-		payload["sessionId"] = session
-	}
-	data, err := json.Marshal(payload)
-	if err != nil {
-		b.removePending(mid)
-		return nil, fmt.Errorf("%s: marshal: %w", method, err)
-	}
-	data = append(data, 0)
-
-	b.writeMu.Lock()
-	_, wErr := b.cmdW.Write(data)
-	b.writeMu.Unlock()
-	if wErr != nil {
-		b.removePending(mid)
-		return nil, fmt.Errorf("%s: write: %w", method, wErr)
-	}
-
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	select {
-	case m := <-replyCh:
-		if m.Error != nil {
-			return nil, fmt.Errorf("%s: %s", method, m.Error.Message)
-		}
-		if len(m.Result) == 0 {
-			return json.RawMessage("{}"), nil
-		}
-		return m.Result, nil
-	case <-b.closedCh:
-		b.removePending(mid)
-		return nil, fmt.Errorf("%s: no reply", method)
-	case <-timer.C:
-		b.removePending(mid)
-		return nil, fmt.Errorf("%s: no reply", method)
-	}
-}
-
-func (b *browser) removePending(id int) {
-	b.mu.Lock()
-	delete(b.pending, id)
-	b.mu.Unlock()
-}
-
-func (b *browser) mark() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.events)
-}
-
-func (b *browser) waitEvent(pred func(cdpMsg) bool, timeout time.Duration, since int) *cdpMsg {
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	for {
-		b.mu.Lock()
-		for i := since; i < len(b.events); i++ {
-			if pred(b.events[i]) {
-				m := b.events[i]
-				b.mu.Unlock()
-				return &m
-			}
-		}
-		since = len(b.events)
-		if b.closed {
-			b.mu.Unlock()
-			return nil
-		}
-		ch := b.notifyCh
-		b.mu.Unlock()
-
-		select {
-		case <-ch:
-		case <-timer.C:
-			return nil
-		}
-	}
-}
-
-func (b *browser) close() {
-	_, _ = b.send("Browser.close", nil, "", 5*time.Second)
-	done := make(chan struct{})
-	go func() {
-		_ = b.cmd.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		if b.cmd.Process != nil {
-			_ = b.cmd.Process.Kill()
-		}
-		<-done
-	}
-	_ = b.cmdW.Close()
-	_ = b.resR.Close()
 }
 
 type httpHit struct {
@@ -375,13 +170,13 @@ type openedPageState struct {
 	Referrer string `json:"referrer"`
 }
 
-func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) error {
+func runScenarios(b *cdp.Browser, pageHTML string, store *hitStore, log *tapLog) error {
 	const defaultTimeout = 15 * time.Second
 
-	if _, err := b.send("Target.setDiscoverTargets", map[string]any{"discover": true}, "", defaultTimeout); err != nil {
+	if _, err := b.Send("Target.setDiscoverTargets", map[string]any{"discover": true}, "", defaultTimeout); err != nil {
 		return err
 	}
-	rawTarget, err := b.send("Target.createTarget", map[string]any{"url": "about:blank"}, "", defaultTimeout)
+	rawTarget, err := b.Send("Target.createTarget", map[string]any{"url": "about:blank"}, "", defaultTimeout)
 	if err != nil {
 		return err
 	}
@@ -393,7 +188,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 	}
 	pageTarget := created.TargetID
 
-	rawAttach, err := b.send("Target.attachToTarget", map[string]any{
+	rawAttach, err := b.Send("Target.attachToTarget", map[string]any{
 		"targetId": pageTarget,
 		"flatten":  true,
 	}, "", defaultTimeout)
@@ -409,11 +204,11 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 	page := attached.SessionID
 
 	for _, m := range []string{"Page.enable", "Runtime.enable"} {
-		if _, err := b.send(m, nil, page, defaultTimeout); err != nil {
+		if _, err := b.Send(m, nil, page, defaultTimeout); err != nil {
 			return err
 		}
 	}
-	if _, err := b.send("Target.setAutoAttach", map[string]any{
+	if _, err := b.Send("Target.setAutoAttach", map[string]any{
 		"autoAttach":             true,
 		"waitForDebuggerOnStart": false,
 		"flatten":                true,
@@ -421,18 +216,18 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 		return err
 	}
 
-	since := b.mark()
-	if _, err := b.send("Page.navigate", map[string]any{
+	since := b.Mark()
+	if _, err := b.Send("Page.navigate", map[string]any{
 		"url": repo.FileURL(pageHTML) + "?lang=en",
 	}, page, defaultTimeout); err != nil {
 		return err
 	}
-	b.waitEvent(func(m cdpMsg) bool {
+	b.WaitEvent(func(m cdp.Msg) bool {
 		return m.Method == "Page.loadEventFired" && m.SessionID == page
 	}, 20*time.Second, since)
 
 	ev := func(expr, session string) (json.RawMessage, error) {
-		raw, err := b.send("Runtime.evaluate", map[string]any{
+		raw, err := b.Send("Runtime.evaluate", map[string]any{
 			"expression":    expr,
 			"returnByValue": true,
 			"awaitPromise":  true,
@@ -517,7 +312,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 			{"type": "mouseReleased", "x": x, "y": y, "button": "left", "buttons": 0, "clickCount": 1},
 		}
 		for _, params := range steps {
-			if _, err := b.send("Input.dispatchMouseEvent", params, page, defaultTimeout); err != nil {
+			if _, err := b.Send("Input.dispatchMouseEvent", params, page, defaultTimeout); err != nil {
 				return err
 			}
 		}
@@ -525,11 +320,11 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 	}
 
 	openFrame := func(doClick func() error) (string, error) {
-		mark := b.mark()
+		mark := b.Mark()
 		if err := doClick(); err != nil {
 			return "", err
 		}
-		m := b.waitEvent(func(ev cdpMsg) bool {
+		m := b.WaitEvent(func(ev cdp.Msg) bool {
 			if ev.Method != "Target.attachedToTarget" || ev.SessionID != page {
 				return false
 			}
@@ -575,7 +370,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 		deadline := time.Now().Add(10 * time.Second)
 		var x, y float64
 		for {
-			rawDoc, err := b.send("DOM.getDocument", map[string]any{"depth": 0}, frame, defaultTimeout)
+			rawDoc, err := b.Send("DOM.getDocument", map[string]any{"depth": 0}, frame, defaultTimeout)
 			if err != nil {
 				return err
 			}
@@ -587,7 +382,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 			if err := json.Unmarshal(rawDoc, &doc); err != nil {
 				return err
 			}
-			rawNode, err := b.send("DOM.querySelector", map[string]any{
+			rawNode, err := b.Send("DOM.querySelector", map[string]any{
 				"nodeId":   doc.Root.NodeID,
 				"selector": sel,
 			}, frame, defaultTimeout)
@@ -601,7 +396,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 				return err
 			}
 			if qNode.NodeID != 0 {
-				rawBox, err := b.send("DOM.getBoxModel", map[string]any{"nodeId": qNode.NodeID}, frame, defaultTimeout)
+				rawBox, err := b.Send("DOM.getBoxModel", map[string]any{"nodeId": qNode.NodeID}, frame, defaultTimeout)
 				if err != nil {
 					return err
 				}
@@ -623,7 +418,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 				q := box.Model.Border
 				x = fx + (q[0]+q[4])/2
 				y = fy + (q[1]+q[5])/2
-				if _, err := b.send("Input.dispatchMouseEvent", map[string]any{
+				if _, err := b.Send("Input.dispatchMouseEvent", map[string]any{
 					"type": "mouseMoved",
 					"x":    x,
 					"y":    y,
@@ -651,11 +446,11 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 	}
 
 	newTabAfter := func(action func() error, wait time.Duration) (*targetInfo, error) {
-		mark := b.mark()
+		mark := b.Mark()
 		if err := action(); err != nil {
 			return nil, err
 		}
-		m := b.waitEvent(func(ev cdpMsg) bool {
+		m := b.WaitEvent(func(ev cdp.Msg) bool {
 			if ev.Method != "Target.targetCreated" {
 				return false
 			}
@@ -679,7 +474,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 	}
 
 	openedPage := func(info *targetInfo, wantFrom string) (*openedPageState, error) {
-		rawTab, err := b.send("Target.attachToTarget", map[string]any{
+		rawTab, err := b.Send("Target.attachToTarget", map[string]any{
 			"targetId": info.TargetID,
 			"flatten":  true,
 		}, "", defaultTimeout)
@@ -714,7 +509,7 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
-		_, _ = b.send("Target.closeTarget", map[string]any{"targetId": info.TargetID}, "", defaultTimeout)
+		_, _ = b.Send("Target.closeTarget", map[string]any{"targetId": info.TargetID}, "", defaultTimeout)
 		return seen, nil
 	}
 
@@ -834,12 +629,12 @@ func runScenarios(b *browser, pageHTML string, store *hitStore, log *tapLog) err
 		return err
 	}
 	for _, count := range []int{1, 2} {
-		if _, err := b.send("Input.dispatchMouseEvent", map[string]any{
+		if _, err := b.Send("Input.dispatchMouseEvent", map[string]any{
 			"type": "mousePressed", "x": bx, "y": by, "button": "left", "buttons": 1, "clickCount": count,
 		}, page, defaultTimeout); err != nil {
 			return err
 		}
-		if _, err := b.send("Input.dispatchMouseEvent", map[string]any{
+		if _, err := b.Send("Input.dispatchMouseEvent", map[string]any{
 			"type": "mouseReleased", "x": bx, "y": by, "button": "left", "buttons": 0, "clickCount": count,
 		}, page, defaultTimeout); err != nil {
 			return err
@@ -1122,11 +917,11 @@ func Run(args []string, repoRoot string, stdout, stderr io.Writer) int {
 	defer func() { _ = logFile.Close() }()
 
 	log := &tapLog{}
-	b, err := newBrowser(ctx, exe, filepath.Join(work, "profile"), logFile)
+	b, err := cdp.Start(ctx, exe, filepath.Join(work, "profile"), logFile)
 	if err != nil {
 		log.ok("detail-clicks ran to the end", false, err)
 	} else {
-		defer b.close()
+		defer b.Close()
 		if err := runScenarios(b, pageHTML, store, log); err != nil {
 			log.ok("detail-clicks ran to the end", false, err)
 		}

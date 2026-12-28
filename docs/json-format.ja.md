@@ -65,6 +65,7 @@ English: [json-format.md](json-format.md)
 
 - `.pjpd.json` は、名前だけで pJPD の図と分かり、GitHub やテキストエディタでは JSON として扱われる。
 - Windows は最後の `.` より後ろだけを拡張子とみなすので、デスクトップアプリへ直接関連付けられるのは `.pjpdjson` だけ。
+- [GitHub 用のブラウザ拡張](../README.ja.md#github-用のブラウザ拡張-chrome--edge)は、`.pjpd.json` と `.pjpdjson` を名前だけで図とみなす。ほかの `.json` は 1 MiB まで中身を見て、[`editor`](#エディタ-editor) があれば図と分かる。
 - `go tool build` と `go tool export` は、拡張子を全部外した名前で書き出す (`webapp.pjpd.json` なら `webapp.html`・`webapp.svg`・`webapp.png`)。
 
 ## トップレベルの欄
@@ -216,7 +217,7 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 | `label` | 表示名 (省略時は `id`)。 |
 | `sub` | 補足 (`\n` で複数行表示)。 |
 | `kind` | `kinds` のキー (省略時は先頭の種類)。未定義の種類はエラー。 |
-| `shape` | 任意。ノード個別の形状指定 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`)。`kinds.<k>.shape` や `round` より優先する ([ノードの形状](#ノードの形状-kindskshape-nodesshape))。 |
+| `shape` | 任意。ノード個別の形状指定 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`)。`kinds.<k>.shape` や `round` より優先する ([ノードの形状](#ノードの形状-kindskshapenodesshape))。 |
 | `group` | 自動配置 (`"lr"`・`"tb"`・`"tree"`) で使う所属グループ `id`。配置後は中心座標から所属を判定する。 |
 | `x`, `y` | 座標 (`layout: "keep"` 時に必須)。 |
 | `w`, `h` | サイズ (既定 `170` × `60`)。 |
@@ -397,6 +398,7 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 - **`"html"` の中のスクリプト**
   - 既定ではスクリプトを止めておく: 枠に `allow-scripts` は無く、`<script>` は枠に入れる前に抜く。
   - HTML にスクリプト (`<script>` か `on…` のイベント属性) があると、説明の欄の上に **「スクリプトを実行する」** のボタンと、動かすと残る危うさの短い文が出る。
+  - ほかのページの枠の中 (`?embed=`。GitHub 用のブラウザ拡張が使う) では、このボタンは出ず、スクリプトは動かない。
   - ボタンを押すと、枠を `allow-scripts` 付きで作り直し、CSP に `script-src 'unsafe-inline'` を足して、inline のスクリプトとイベント属性を動かす。
   - ボタンは、ダブルクリックの 2 回目以降と、出た直後の押下を受け付けない (箱の置き場所は図が決めるので、1 回目の後にボタンが出る所へ箱を置かれうる)。
   - `allow-same-origin` は付けないので、動いたスクリプトもエディタ・図・このページの保存・ほかの箱には触れない。
