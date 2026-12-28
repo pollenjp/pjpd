@@ -595,6 +595,26 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.inject(hashGhHTML, "hashGh", captureAlerts+ghFetch)
 	r.runPage("hashGh", hashGhHTML, "?lang=ja#gh=example/diagrams/main/docs/system%20map.json&step=2", "")
 
+	// 9a'. In a frame of another page (?embed=)
+	told := "window.__told=[];addEventListener('message',e=>{window.__told.push(e.data)});"
+	embedRaw, _ := os.ReadFile(examplePath(examplesDir, "aws-iam"))
+	embedPayload, _ := testutil.EncodePayload(embedRaw, true)
+	noNodePayload, _ := testutil.EncodePayload([]byte(`{"id":"no-node","nodes":[{"id":"a"},{"id":"b"}],"edges":[["a","nope"]]}`), true)
+	for _, suite := range []struct{ name, query, size, pre string }{
+		{"embedDiagram", "?embed=diagram&lang=en#load=" + embedPayload, "1000,700",
+			"localStorage.setItem('pjpd:example-aws-iam',JSON.stringify({v:2,base:'deadbeef',state:{groups:[],nodes:[{id:'old',label:'old edit',sub:'',kind:'service',x:0,y:0,w:170,h:60,status:'new',note:''}],edges:[],layers:[]}}));" +
+				"localStorage.setItem('pjpd:example-aws-iam:view',JSON.stringify({all:false,active:[],showBase:true,hiddenMode:'hide',legend:false}));" +
+				"window.__stored=Object.fromEntries(Object.entries(localStorage));"},
+		{"embedEditor", "?lang=en&embed=editor#load=" + embedPayload, "", ""},
+		{"embedError", "?embed=diagram&lang=en#load=" + noNodePayload, "", "window.__good='" + gzPayload + "';"},
+		{"embedOther", "?lang=en&embed=editorial", "", ""},
+	} {
+		pagePath := filepath.Join(work, suite.name+".html")
+		_ = copyFile(indexHTML, pagePath)
+		r.inject(pagePath, suite.name, told+suite.pre)
+		r.runPage(suite.name, pagePath, suite.query, suite.size)
+	}
+
 	// 9b. Node descriptions + NetLog
 	detailNetlog := filepath.Join(work, "detail.netlog.json")
 	detailHTML := filepath.Join(work, "detail.html")

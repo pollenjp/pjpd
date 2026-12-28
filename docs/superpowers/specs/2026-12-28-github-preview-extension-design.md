@@ -20,7 +20,7 @@ The extension acts on file pages, `https://github.com/<owner>/<repo>/blob/<ref>/
 | File | How it is recognized | What appears by default |
 | --- | --- | --- |
 | `*.pjpd.json`, `*.pjpdjson` (any case, also a file named just `.pjpd.json`) | by its name | the small window |
-| another `*.json` up to 1 MiB with `editor.name` `"pJPD"` at the top level | by its content, as `pjpd-core::classify` does | the small window |
+| another `*.json` up to 1 MiB with `editor.name` `"pJPD"` at the top level | by its content, as `pjpd-core::classify` does; also when the JSON is broken further on, if `editor` comes first, as pJPD writes it | the small window |
 | another `*.json` up to 1 MiB without pJPD's `editor`, with `nodes` that have ids and `edges` that all join two of them | by its content | only a button **Open in pJPD**, because other graph tools write the same shape |
 | any other `*.json`, one over 1 MiB, any other file | | nothing |
 
@@ -63,10 +63,10 @@ github.com page
 
 ## The Window
 
-- **One frame**: the small window and the full view are the same `<dialog>` and the same frame, shown with `show`-like and `showModal()`. Expanding is instant, and edits, step and position survive `Esc`.
+- **One frame**: the small window and the full view are the same `<dialog>` and the same frame, shown with `show`-like and `showModal()`. Expanding is instant, and edits, the step and the place that the full view was zoomed to survive `Esc`.
 - **Small**: title bar with the file name, **Expand** and **Close**. The frame is `inert` under a transparent button, so that the wheel scrolls GitHub's page and a click anywhere expands.
 - **Full**: a bar with the file name, the sentence that edits are not saved, and **Close**. The frame has the focus.
-- **`Esc`** first closes what pJPD has open (a menu, a dialog, a description, a selection) and then the full view.
+- **`Esc`** first closes what pJPD has open (a menu, a dialog, a description, selected nodes, the cursor in a text field) and then the full view.
 - **Edited**: once the diagram differs from the one on GitHub, the title bar of the small window says that it was edited here and not saved.
 - **Place**: in a top corner the window starts right below GitHub's row of file buttons (found by the **Raw** link, else 96 px from the top), so that it does not cover **Raw**, **Copy** and **Edit**.
 - Colors come from GitHub's own CSS variables, so the frame around the diagram follows GitHub's theme.
@@ -90,14 +90,14 @@ Everything below depends on `?embed=diagram` or `?embed=editor`. Without it, the
 - **`?embed=diagram`** shows only the canvas: no header, bars, panels, grips, hint or legend box. Dragging pans and the wheel zooms; nothing can be edited, by pointer or by key.
 - **`?embed=editor`** shows the whole editor.
 - **Nothing is saved in either**: saved edits and views are neither read nor written, so that the diagram in the address always wins. The 🔒 LOCAL ONLY tooltip and the guide say so instead of naming `localStorage`.
-- **Nothing shows before the diagram does**: the page stays hidden until the diagram in the fragment is open, so that the default sample does not flash. A diagram that cannot be opened leaves the list of errors and no sample.
-- **Fitting**: the diagram is fitted again when the frame changes size, unless the viewer has moved or zoomed it, and always when the view changes.
+- **Nothing shows before the diagram does**: the page stays hidden until the diagram in the fragment is open, so that the default sample does not flash. A diagram that cannot be opened leaves the list of errors on the page, in place of a dialog that could be closed, and no sample.
+- **Fitting**: the diagram is fitted again when the frame changes size, unless the viewer has moved or zoomed it. The diagram alone always starts fitted, and the editor comes back where it was moved or zoomed to.
 - **Messages** (`postMessage`), none of which carries anything of the diagram:
 
 | From | Message | When |
 | --- | --- | --- |
 | the frame | `{pjpd: 'ready'}` | the diagram of the fragment is open, or has failed |
-| the frame | `{pjpd: 'edited', edited: true}` (or `false`) | it starts or stops to differ from what was opened |
+| the frame | `{pjpd: 'edited', edited: true}` (or `false`) | it starts or stops to differ from the diagram of the fragment (a sample or another file opened in its place differs too) |
 | the frame | `{pjpd: 'escape'}` | `Esc` had nothing left to close |
 | the embedding page | `{pjpd: 'view', view: 'diagram'}` (or `'editor'`) | switches the view |
 
@@ -108,7 +108,7 @@ The frame listens only to its parent window, and the content script only to its 
 - **Permissions**: `storage` and the content script on `https://github.com/*`. No host permissions, no background script, no `tabs`, `cookies` or `webNavigation`.
 - **Reach of the page**: `web_accessible_resources` lists only `pjpd.html`, only for `https://github.com/*`.
 - **Isolation of the diagram**: `pjpd.html` is a sandboxed page. It has an opaque origin, no `chrome.*`, no storage, no cookies, and runs in another process than GitHub's page. A diagram comes from whoever wrote the file, and the page opens it without being asked, so this matters.
-- **CSP of the sandbox**: `default-src 'none'`, inline scripts and styles, images from `data:` only, and `connect-src https://raw.githubusercontent.com` for **Open from GitHub** and the samples. What `AGENTS.md` asks of `index.html` is enforced by the browser here: a private diagram cannot leave for another host, not even by a mistake in the page.
+- **CSP of the sandbox**: `default-src 'none'`, inline scripts and styles, images and fonts from `data:` only, and `connect-src https://raw.githubusercontent.com` for **Open from GitHub** and the samples. What `AGENTS.md` asks of `index.html` is enforced by the browser here: a private diagram cannot leave for another host, not even by a mistake in the page.
 - **Sandbox flags**: scripts, popups (links open as normal tabs, as on the public page), modals (**Reset** asks), downloads (**Download**, **Export Image**). Never `allow-same-origin`, top navigation or forms.
 - **Descriptions**: the frame of HTML descriptions stays as it is and nests in the sandbox. It inherits the CSP, so allowed scripts cannot even move it to another address there.
 - **No HTML from strings**: the content script builds its elements with DOM calls and `textContent`. File names and texts of a diagram never become markup of GitHub's page.
@@ -138,11 +138,12 @@ These were left open and are settled as follows.
 - **A `.json` with another tool's `editor`** is judged by its shape, like one without `editor`: files from before pJPD had its name carry the old one.
 - **The button** opens the full view directly, and `Esc` goes back to the button: whoever chose it does not want a window over the code.
 - **Closing the small window** lasts until the page is loaded again or another file is opened.
-- **The samples** stay reachable in the full view and come from GitHub, as on the public page.
+- **The samples** stay reachable in the full view and come from GitHub, from the `main` branch, as in any unchanged copy of `index.html`.
 - **Edits are not guarded** against leaving the page. The bar says that they are not saved, and **Export JSON** takes them along.
 - **The plain text of the options page and the window** is English or Japanese like the editor. The manifest is English only.
 
 ## Known Limits
 
 - After a navigation inside GitHub, a branch that was pushed to in the last five minutes may show the version before. Reloading the page shows the new one.
+- An icon pack is kept in the browser's storage, which the sandbox does not have. Icons that a diagram takes from a pack (`iconKey`) show their built-in icon, and a pack loaded in the full view lasts until the page is left.
 - Files in Git LFS have not been tried.
