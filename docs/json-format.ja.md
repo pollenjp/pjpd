@@ -217,7 +217,7 @@ AWS のアカウントがリージョンを、リージョンが VPC を、VPC �
 | `label` | 表示名 (省略時は `id`)。 |
 | `sub` | 補足 (`\n` で複数行表示)。 |
 | `kind` | `kinds` のキー (省略時は先頭の種類)。未定義の種類はエラー。 |
-| `shape` | 任意。ノード個別の形状指定 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`)。`kinds.<k>.shape` や `round` より優先する ([ノードの形状](#ノードの形状-kindskshape-nodesshape))。 |
+| `shape` | 任意。ノード個別の形状指定 (`"rect"`・`"round"`・`"action"`・`"diamond"`・`"initial"`・`"final"`・`"flow-final"`・`"bar"`・`"send"`・`"receive"`・`"note"`・`"state"`)。`kinds.<k>.shape` や `round` より優先する ([ノードの形状](#ノードの形状-kindskshapenodesshape))。 |
 | `group` | 自動配置 (`"lr"`・`"tb"`・`"tree"`) で使う所属グループ `id`。配置後は中心座標から所属を判定する。 |
 | `x`, `y` | 座標 (`layout: "keep"` 時に必須)。 |
 | `w`, `h` | サイズ (既定 `170` × `60`)。 |

@@ -32,6 +32,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;font-size:13px}
 #app{display:grid;grid-template-rows:auto auto auto 1fr;grid-template-columns:1fr 300px;height:100vh;--detail-w:clamp(280px,30vw,480px)}
+#app[hidden]{display:none}
 /* Rows: header, layer bar, step bar, then the 1fr row. The canvas, the description panel (while open) and the side panel
    always sit in the 1fr row, also when the layer bar or the step bar is hidden. */
 #canvasWrap{grid-row:4;grid-column:1}

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - **A browser extension shows diagrams on GitHub.** With the new optional extension for Chrome and Edge, a file page of GitHub shows the diagram of a `.pjpd.json` or `.pjpdjson` file, or of a `.json` file that names pJPD as its `editor`, in a small window that spreads to the full editor. A `.json` file that only has the shape of a diagram gets a button. It works in private repositories, with the login of the browser and without a token, sends the diagram nowhere, and writes nothing to GitHub: edits in it are not saved. Its settings page decides what is shown, where and how large, and in which language and theme. It is not in a store: `go tool build-extension` writes a folder for **Load unpacked** (see the README).
 - **`?embed=diagram` and `?embed=editor` for a frame in another page.** The first shows only the diagram of the URL, which can be moved and zoomed but not edited, the second the whole editor. Neither saves edits in the browser, lets saved edits take the diagram's place or runs scripts in descriptions, and both fit the diagram again when the frame changes size. Without the parameter the editor is as before.
+- **A page built from an invalid diagram shows what is wrong with it.** When the JSON given to `go tool build` did not pass the checks, the page opened as an empty editor, with the list of errors out of sight below it. It now shows the list alone, at the top.
 
 ## 0.2.1 — 2026-12-27
 

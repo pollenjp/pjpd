@@ -227,8 +227,8 @@ Groups can sit inside groups, as an AWS account holds a region, a region a VPC, 
 | `note` | Optional rationale or memo. |
 | `detail` | Optional description, opened in a panel right of the diagram when the node is clicked (see [Descriptions](#descriptions)). Empty or missing means no description. |
 | `detailFormat` | How `detail` is shown: `"text"` (default), `"html"` or `"code"`. |
-| `icon` | An icon drawn at the left of the box: SVG markup or a `data:image/…` URI (see [Icons and official icon packs](#icons-icon-iconkey)). Defaults to the icon of the node's kind. |
-| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/cloud-run"` or `"k8s/ing"`). Uses a locally loaded icon pack when matched, falling back to `icon` and the kind's icon (see [Icons and official icon packs](#icons-icon-iconkey)). |
+| `icon` | An icon drawn at the left of the box: SVG markup or a `data:image/…` URI (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). Defaults to the icon of the node's kind. |
+| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/cloud-run"` or `"k8s/ing"`). Uses a locally loaded icon pack when matched, falling back to `icon` and the kind's icon (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
 | `badges` | Small colored tags along the bottom of the box: strings or `{ "text", "color" }` (see [Badges](#badges-badges)). |
 
 ## Edges
@@ -339,8 +339,8 @@ An edge can be a shorthand tuple `[from, to, label?, dashed?]` or an object:
 | `fillDark` | `fill` for the dark theme (default: the dark theme's fill of a group, so that a light `fill` does not glare). |
 | `line` | `"solid"`, `"dashed"` (default for `"box"`, as a group without a kind) or `"dotted"`. Defaults to `"solid"` when `style` is `"swimlane"` or `"composite"`. |
 | `style` | Optional boundary visual style: `"box"` (default rounded `rx=10` frame), `"swimlane"` (UML activity partition: sharp `rx=0` corners, 34px header bar with bottom separator line and centered title), or `"composite"` (UML composite state: larger `rx=16` rounded corners, top-rounded header bar with bottom separator line). Omitted from Export JSON when `"box"`. |
-| `icon` | An icon at the top left, left of the title: SVG markup or a `data:image/…` URI, drawn only as an image, as the icons of nodes (see [Icons and official icon packs](#icons-icon-iconkey)). |
-| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/vpc"` or `"k8s/ns"`), resolved against a locally loaded icon pack with fallback to `icon` (see [Icons and official icon packs](#icons-icon-iconkey)). |
+| `icon` | An icon at the top left, left of the title: SVG markup or a `data:image/…` URI, drawn only as an image, as the icons of nodes (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
+| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/vpc"` or `"k8s/ns"`), resolved against a locally loaded icon pack with fallback to `icon` (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
 
 - **In the editor**
   - The side panel of a group picks its kind (or none), and when a kind is assigned, edits that kind's `style` (`box` / `swimlane` / `composite`).
@@ -652,7 +652,7 @@ When filtering layers, nodes not belonging to the active layer that are endpoint
 }
 ```
 
-Built-in kinds when `kinds` is omitted: `actor`, `entry`, `service`, `job`, `db` (`round: true`), `ai`, `unused`, `ext`. A kind's `icon` / `iconKey` applies to every node of that kind unless overridden on the node (see [Icons and official icon packs](#icons-icon-iconkey)).
+Built-in kinds when `kinds` is omitted: `actor`, `entry`, `service`, `job`, `db` (`round: true`), `ai`, `unused`, `ext`. A kind's `icon` / `iconKey` applies to every node of that kind unless overridden on the node (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)).
 
 ### Node shapes (`kinds.<k>.shape`, `nodes[].shape`)
 
