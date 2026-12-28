@@ -66,19 +66,22 @@ func (s *suite) testIsolation() error {
 	if err := p.frame(`Promise.all([
 	  fetch('https://raw.githubusercontent.com/example/diagrams/main/none.json').then(r => 'raw ' + r.status, () => 'raw blocked'),
 	  fetch('https://github.com/example', { mode: 'no-cors' }).then(() => 'github.com reached', () => 'github.com blocked'),
-	  fetch('https://frame-fetch.probe.invalid/').then(() => 'elsewhere reached', () => 'elsewhere blocked'),
-	  new Promise(r => { const i = new Image(); i.onload = () => r('image reached'); i.onerror = () => r('image blocked'); i.src = 'https://frame-image.probe.invalid/x'; }),
+	  fetch('https://frame-fetch.policy.invalid/').then(() => 'elsewhere reached', () => 'elsewhere blocked'),
+	  new Promise(r => { const i = new Image(); i.onload = () => r('image reached'); i.onerror = () => r('image blocked'); i.src = 'https://frame-image.policy.invalid/x'; }),
 	])`, &out); err != nil {
 		return err
 	}
 	s.eq("The policy of the frame lets pJPD itself reach only the host for public files, never another one", out,
 		[]string{"raw 404", "github.com blocked", "elsewhere blocked", "image blocked"})
 
-	// A description with scripts, which the viewer allows
+	// A description with scripts
 	if err := p.press(".expand"); err != nil {
 		return err
 	}
 	if err := p.inEditor(); err != nil {
+		return err
+	}
+	if err := p.frame("globalThis.heard = []; addEventListener('message', ev => heard.push(ev.data)); 1", nil); err != nil {
 		return err
 	}
 	at, err := p.spot("a")
@@ -91,28 +94,28 @@ func (s *suite) testIsolation() error {
 	if err := p.click(at[0], at[1]); err != nil {
 		return err
 	}
-	var frame, bar [2]float64
-	if !within(func() bool {
-		var ready bool
-		return p.frame("!detailScriptsBar.hidden && performance.now() > detailRunReady + 100", &ready) == nil && ready
-	}) {
-		s.ok("The description opens and offers to run its scripts", false, "")
-	}
-	if err := p.frame("globalThis.heard = []; addEventListener('message', ev => heard.push(ev.data)); (r => [r.left + r.width / 2, r.top + r.height / 2])(detailRun.getBoundingClientRect())", &frame); err != nil {
-		return err
-	}
-	if err := p.script("(r => [r.left, r.top])(preview.frame.getBoundingClientRect())", &bar); err != nil {
-		return err
-	}
-	if err := p.click(frame[0]+bar[0], frame[1]+bar[1]); err != nil {
-		return err
-	}
-	ran := within(func() bool {
-		var ok bool
-		return p.frame("heard.includes('ran')", &ok) == nil && ok
+	open := within(func() bool {
+		var there bool
+		return p.frame("!!document.getElementById('detailFrame') && !detailScriptsBar.hidden", &there) == nil && there
 	})
-	s.ok("The viewer can run the scripts of a description", ran, "")
 	time.Sleep(1200 * time.Millisecond)
+	var run []any
+	if err := p.frame("[detailRun.checkVisibility(), detailScriptsBar.innerText.trim(), heard]", &run); err != nil {
+		return err
+	}
+	s.eq("A description opens without its scripts, and there is no way to allow them", []any{open, run},
+		[]any{true, []any{false, "This description has scripts. They do not run here.", []string{}}})
+
+	// Somebody else's messages: a frame inside pJPD's own, with scripts, plays the part of a description that got around that
+	if err := p.frame(`(() => { const f = document.createElement('iframe'); f.srcdoc = '<script>parent.postMessage("forged", "*"); top.postMessage({ pjpd: "escape" }, "*"); top.postMessage({ pjpd: "edited", edited: true }, "*"); '
+	  + 'parent.postMessage({ pjpd: "view", view: "diagram" }, "*"); try { top.location = "https://run-top.probe.invalid/"; } catch {}</scr' + 'ipt>'; document.body.append(f); })()`, nil); err != nil {
+		return err
+	}
+	sent := within(func() bool {
+		var ok bool
+		return p.frame("heard.includes('forged')", &ok) == nil && ok
+	})
+	time.Sleep(300 * time.Millisecond)
 	if v, err = p.look(); err != nil {
 		return err
 	}
@@ -124,15 +127,14 @@ func (s *suite) testIsolation() error {
 	if err := s.evaluate(p.session, 0, "location.href", &url); err != nil {
 		return err
 	}
-	s.eq("Those scripts can neither close the full view, nor switch it, nor move GitHub's page",
-		[]any{v != nil && v.State == "full", d.View, strings.HasPrefix(url, "https://github.com/")}, []any{true, "editor", true})
-	reached := []string{}
-	for _, h := range s.site.take() {
-		if strings.HasSuffix(h.Host, ".probe.invalid") {
-			reached = append(reached, h.Host+h.Path)
-		}
+	var edited bool
+	if err := p.script("preview.edited", &edited); err != nil {
+		return err
 	}
-	s.eq("Neither the diagram nor its scripts have asked any other host, not even by moving their frame there", reached, []string{})
+	s.eq("Messages from a frame inside pJPD's own neither close the full view, nor switch it, nor mark it as edited, and GitHub's page stays",
+		[]any{sent, v != nil && v.State == "full", d.View, edited, strings.HasPrefix(url, "https://github.com/")}, []any{true, true, "editor", false, true})
+	probes := slices.DeleteFunc(s.site.contacted(), func(host string) bool { return !strings.HasSuffix(host, ".probe.invalid") })
+	s.eq("Nothing in the diagram has opened a connection to any host, not even without asking for something", probes, []string{})
 
 	// Who can open the page of the extension
 	other, err := s.open("https://elsewhere.example/")
@@ -282,6 +284,32 @@ func (s *suite) testEdges() error {
 	}
 	s.eq("In the full view the wheel scrolls pJPD's side panel and never the page behind it", []any{panel > 0, scrolled()}, []any{true, y})
 
+	// From a folder to a file, with GitHub's page slower than the extension
+	below := `(() => { const raw = document.querySelector('[data-testid="raw-button"]'); return !!raw && Math.round(preview.dialog.getBoundingClientRect().top - raw.getBoundingClientRect().bottom) === 12; })()`
+	for _, show := range []string{"window", "button"} {
+		if err := p.script("writeSettings(cleanSettings({ show: "+js(show)+" }))", nil); err != nil {
+			return err
+		}
+		if err := p.load("https://" + siteHost + "/example/diagrams/tree/main/docs"); err != nil {
+			return err
+		}
+		if err := s.evaluate(p.session, 0, "void softNav('/example/diagrams/blob/main/docs/other.pjpd.json', 900)", nil); err != nil {
+			return err
+		}
+		if v, err = p.until(isShown); err != nil {
+			return err
+		}
+		first := v.Box[1]
+		s.eq("Where GitHub is slower than the extension, the "+show+" starts near the top and goes below the file buttons once they are there",
+			[]any{first, within(func() bool { var ok bool; return p.script(below, &ok) == nil && ok })}, []any{96, true})
+	}
+	if err := p.script("chrome.storage.sync.clear()", nil); err != nil {
+		return err
+	}
+	if _, err = p.until(func(v *shown) bool { return v != nil && v.State == "window" && v.Ready }); err != nil {
+		return err
+	}
+
 	// Names and small screens
 	s.site.take()
 	if err := p.load(blobPage + "my%20docs/map%231%2050%25.pjpd.json?plain=1#L3"); err != nil {
@@ -314,6 +342,21 @@ func (s *suite) testEdges() error {
 	}
 	whole := within(func() bool { d, err = p.pjpd(); return err == nil && d.Whole })
 	s.ok("The diagram is still a whole after the browser window has grown again", whole, compact(d))
+	if err := p.press(".expand"); err != nil {
+		return err
+	}
+	if err := p.inEditor(); err != nil {
+		return err
+	}
+	var bar struct {
+		Repo   bool    `json:"repo"`
+		Saving float64 `json:"saving"`
+		Back   bool    `json:"back"`
+	}
+	if err := p.script(`(() => { const [repo, saving, back] = ['repo', 'saving', 'back'].map(n => preview.part(n)); return { repo: repo.scrollWidth <= repo.clientWidth, saving: saving.clientWidth, back: back.getBoundingClientRect().right <= innerWidth }; })()`, &bar); err != nil {
+		return err
+	}
+	s.ok("However long the name is, the bar of the full view shows the repository, that nothing is saved, and the way back", bar.Repo && bar.Saving >= 260 && bar.Back, compact(bar))
 	return nil
 }
 
@@ -376,6 +419,8 @@ func (s *suite) testHosts() error {
 	}
 	slices.Sort(others)
 	s.eq("In all of these pages, no host but GitHub's was asked", slices.Compact(others), []string{})
+	strangers := slices.DeleteFunc(s.site.contacted(), func(host string) bool { return slices.Contains(known, host) })
+	s.eq("…and no connection was opened to any other", strangers, []string{})
 	writes := slices.DeleteFunc(asked(s.site.all()), func(h hit) bool { return h.Method == "GET" })
 	s.eq("…and nothing was ever sent, only read", writes, []hit{})
 	return nil

@@ -3,8 +3,9 @@
 //
 // The diagram may come from anyone who can write to a repository, so it is only ever opened in a frame with pjpd.html
 // (index.html of this repository). The manifest makes that a sandboxed page: an origin of its own that is nobody's, no
-// extension API, no storage, and a CSP that lets it reach only raw.githubusercontent.com. What this script adds to GitHub's
-// page itself is built from elements and text, never from HTML in a string.
+// extension API, no storage, and a CSP that lets it load only from raw.githubusercontent.com. Opened with ?embed=, it runs no
+// scripts of descriptions either. What this script adds to GitHub's page itself is built from elements and text, never from
+// HTML in a string.
 'use strict';
 
 let settings;
@@ -26,6 +27,10 @@ let visit = new AbortController(); // stops what was started for the page once i
   addEventListener('message', ev => {
     if (preview?.frame && ev.source === preview.frame.contentWindow) preview.hear(ev.data);
   });
+  // In the full view keys are for pJPD and for the bar above it, not for the shortcuts of GitHub's page behind them.
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    addEventListener(type, ev => { if (preview?.state === 'full') ev.stopPropagation(); }, true);
+  }
   // GitHub goes from page to page without loading them. The Navigation API tells of each step, after the address has changed.
   navigation.addEventListener('currententrychange', follow);
   follow();
@@ -100,7 +105,7 @@ async function readUpTo(stream, limit) {
 class Preview {
   // home: what it is while it does not cover the window, 'window' or 'button'. got: what readFile returned, if it was asked.
   constructor(file, home, signal, got = {}) {
-    Object.assign(this, { file, home, signal, bytes: got.bytes, lang: langOf(settings), state: null, frame: null, loading: false, ready: false, edited: false });
+    Object.assign(this, { file, home, signal, bytes: got.bytes, lang: langOf(settings), state: null, frame: null, loading: false, ready: false, edited: false, waits: 12 });
     this.build();
     this.place();
     document.documentElement.append(this.host); // not in <body>, which GitHub puts a new one in place of
@@ -128,6 +133,7 @@ class Preview {
       element('div', { className: 'bar' },
         drawing(MARK),
         button('open', () => this.open(), '', this.text('open')),
+        element('span', { className: 'repo', title: this.file.repo }, this.file.repo),
         element('span', { className: 'name', title: this.file.name }, this.file.name),
         element('span', { className: 'edited', title: this.text('edited') }, this.text('edited')),
         element('span', { className: 'saving', title: this.text('notSaved') }, this.text('notSaved')),
@@ -139,6 +145,8 @@ class Preview {
         // Over the small diagram: a click spreads it, and the wheel goes on scrolling GitHub's page.
         element('button', { type: 'button', className: 'cover', tabIndex: -1, ariaHidden: 'true', title: this.text('expand'), onclick: () => this.open() })));
     this.root.append(this.dialog);
+    // A press on the bar beside its buttons would take the keyboard from pJPD and give it to nobody.
+    this.part('bar').addEventListener('mousedown', ev => { if (!ev.target.closest('button')) ev.preventDefault(); });
     // Esc while the keyboard is on the bar. (From the frame it comes as a message.) Chrome lets a page hold the dialog open
     // only so often, and then closes it by itself.
     this.dialog.addEventListener('cancel', ev => { ev.preventDefault(); this.back(); });
@@ -152,6 +160,8 @@ class Preview {
     style.setProperty('--width', `${settings.width}px`);
     style.setProperty('--height', `${settings.height}px`);
     style.setProperty('--top', `${raw && raw.bottom > 0 && raw.bottom < innerHeight / 2 ? Math.round(raw.bottom) + 12 : 96}px`);
+    // GitHub may still be drawing the page that it has moved to.
+    if (!raw && this.waits-- > 0) setTimeout(() => { if (!this.signal.aborted) this.place(); }, 250);
   }
 
   // state: 'window', 'button' or 'full'. It is one dialog and one frame in all of them, so that pJPD is loaded once and keeps
@@ -278,9 +288,13 @@ dialog[data-state="full"] { inset: 0; width: auto; height: auto; border: 0; bord
 .bar { display: flex; flex: none; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 10px;
   background: var(--bgColor-muted, #f6f8fa); border-bottom: 1px solid var(--borderColor-default, #d1d9e0); }
 dialog[data-state="button"] .bar { border-bottom: 0; }
-.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.edited { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fgColor-attention, #9a6700); }
-.saving { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fgColor-muted, #59636e); }
+.bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-weight: 600; }
+.edited { color: var(--fgColor-attention, #9a6700); }
+.repo, .saving { color: var(--fgColor-muted, #59636e); }
+/* Whose file this is and that nothing is saved can be read however long the name is: that one its author has chosen. */
+.repo { flex: none; max-width: 30%; }
+.saving { flex: 1 0 min(260px, 30%); }
 
 button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; margin: 0; padding: 0 8px; height: 26px;
   border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -307,5 +321,5 @@ dialog:not([data-state="button"]) .open,
 dialog[data-state="button"] :is(.name, .body),
 dialog[data-state="full"] :is(.edited, .expand, .close),
 dialog:not([data-state="window"]) :is(.expand, .cover),
-dialog:not([data-state="full"]) :is(.saving, .back) { display: none; }
+dialog:not([data-state="full"]) :is(.repo, .saving, .back) { display: none; }
 `;

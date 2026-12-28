@@ -55,7 +55,7 @@
 
 - `?lang=en` / `?lang=ja` — Force initial UI language.
 - `?theme=system` / `?theme=light` / `?theme=dark` — Force initial color theme (default: `system`).
-- `?embed=diagram` / `?embed=editor` — For a frame in another page: show only the diagram of the fragment (`#load=` or `#gh=`), which can be moved and zoomed, or the whole editor. In both, nothing is saved in the browser, and saved edits do not take the diagram's place. The browser extension uses them.
+- `?embed=diagram` / `?embed=editor` — For a frame in another page: show only the diagram of the fragment (`#load=` or `#gh=`), which can be moved and zoomed, or the whole editor. In both, edits are not saved in the browser, saved edits do not take the diagram's place, and scripts in descriptions do not run. The browser extension uses them.
 
 ### Open a diagram from a URL
 
@@ -228,8 +228,8 @@ Minimal example:
 [`extension/`](extension/) is an optional extension for Chrome, Edge and other browsers built on Chromium. Open a diagram file on GitHub, in a private repository too, and the diagram shows on that page.
 
 - **A small window** in the top right corner shows the diagram, right below GitHub's buttons for the file. **✕** closes it.
-- **A click on the diagram**, or the button next to **✕**, spreads it over the whole browser window, in the full editor. `Esc` or **Close** goes back to the page.
-- **Edits are not saved**, neither in the browser nor on GitHub, and the bar above the editor says so. They stay until you leave the page. To keep them, use **Export JSON**.
+- **A click on the diagram**, or the button next to **✕**, spreads it over the whole browser window, in the full editor. **Close** or `Esc` goes back to the page. (`Esc` first closes what is open in the editor, and does nothing while the cursor is inside an HTML description.)
+- **Edits are not saved**, neither in the browser nor on GitHub, and the bar above the editor says so. They stay until you close the small window or leave the page. To keep them, use **Export JSON**.
 
 What a file page shows depends on the file:
 
@@ -260,7 +260,7 @@ The button of the extension in the toolbar opens its settings. They are kept in 
 
 | Setting | Choices |
 | --- | --- |
-| When you open a diagram on GitHub | A small window (default); only a button, which reads the file when you press it; nothing |
+| When you open a diagram on GitHub | A small window (default); only a button, which opens the diagram when you press it; nothing |
 | Place and size of the window | One of the four corners (default: top right); 240–1200 × 160–900 px (default: 480 × 320) |
 | Language | The browser's (default), English, Japanese |
 | Diagram theme | The same as GitHub (default), the same as the system, light, dark |
@@ -272,14 +272,15 @@ The button of the extension in the toolbar opens its settings. They are kept in 
 | Pages of `https://github.com/` | To see which page is open, to read the file of a file page, and to show the diagram there |
 | `storage` | To keep the settings |
 
-- **What it reads**: the file whose page is open, if it ends in `.json` or `.pjpdjson`. It asks for the same address as GitHub's **Raw** button, with the login that the browser has on GitHub, so it needs no token and never asks for one.
-- **Where the diagram goes**: into a frame on the page, and nowhere else. The frame is a sandboxed page of the extension. It has no access to GitHub's page, to storage or to the extension's own rights, and the browser lets it reach only `raw.githubusercontent.com`, for **Open from GitHub** and the samples.
+- **What it reads**: the file whose page is open, if its name ends in `.json` or `.pjpdjson`. It asks for the same address as GitHub's **Raw** button, with the login that the browser has on GitHub, so it needs no token and never asks for one. Set to only a button, it reads `.pjpd.json` and `.pjpdjson` files when you press it, and other `.json` files at once, to see whether they are diagrams. Set to nothing, it reads nothing.
+- **Where the diagram goes**: into a frame on the page, and nowhere else. The frame is a sandboxed page of the extension without access to GitHub's page, to storage or to the extension's own rights. Its security policy lets it load only from `raw.githubusercontent.com`, for **Open from GitHub** and the samples, and scripts in [HTML descriptions](docs/json-format.md#descriptions) never run in it.
 - **What it writes to GitHub**: nothing.
 
 ### Limits of the extension
 
 - It works on file pages (`/blob/`) of github.com, not on pull requests and not on GitHub Enterprise Server.
 - After a push, reload the page to see the new version. When GitHub goes from page to page without loading them, it may still hand out a version that is up to five minutes old.
+- Scripts in HTML descriptions do not run. To run them, open the diagram in pJPD itself.
 - The official icons of an [icon pack](docs/json-format.md#icons-and-official-icon-packs-icon-iconkey) are not kept: a pack loaded in the full view lasts until you leave the page.
 
 ## Desktop App (Windows / Tauri v2)

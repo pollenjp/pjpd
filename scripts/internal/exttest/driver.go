@@ -87,7 +87,7 @@ func (s *suite) open(url string) (*page, error) {
 	if err := p.speak("en-US"); err != nil {
 		return nil, err
 	}
-	for _, method := range []string{"Page.enable", "Runtime.enable"} {
+	for _, method := range []string{"Page.enable", "Runtime.enable", "Log.enable"} {
 		if _, err := s.b.Send(method, nil, p.session, replyTimeout); err != nil {
 			return nil, err
 		}
@@ -259,6 +259,7 @@ func within(cond func() bool) bool {
 type shown struct {
 	State   string   `json:"state"`   // window, button or full
 	Box     [4]int   `json:"box"`     // left, top, width, height
+	Repo    string   `json:"repo"`    // of the file, in the bar
 	Name    string   `json:"name"`    // of the file, in the bar
 	Buttons []string `json:"buttons"` // that can be seen
 	Message string   `json:"message"` // in place of the diagram
@@ -273,7 +274,7 @@ const lookScript = `(() => {
   const seen = e => !!e && e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0;
   const q = s => preview.root.querySelector(s), said = s => (seen(q(s)) ? q(s).textContent : ''), r = preview.dialog.getBoundingClientRect();
   return {
-    state: preview.state, box: [r.left, r.top, r.width, r.height].map(Math.round), name: said('.name'),
+    state: preview.state, box: [r.left, r.top, r.width, r.height].map(Math.round), repo: said('.repo'), name: said('.name'),
     buttons: [...preview.root.querySelectorAll('button')].filter(seen).map(b => b.className),
     message: said('.message'), edited: said('.edited'), saving: said('.saving'), ready: preview.ready, frame: seen(preview.frame),
   };
@@ -384,6 +385,25 @@ func (p *page) drag(x0, y0, x1, y1 float64) error {
 		}
 	}
 	return p.mouse("mouseReleased", x1, y1, map[string]any{"button": "left", "buttons": 0, "clickCount": 1})
+}
+
+// complaints are the errors that the browser has logged for the tab: exceptions, and what a policy has blocked.
+func (p *page) complaints() []string {
+	out := []string{}
+	for _, m := range p.s.b.Events(p.session) {
+		if m.Method == "Runtime.exceptionThrown" || (m.Method == "Log.entryAdded" && strings.Contains(string(m.Params), "Content Security Policy")) {
+			out = append(out, string(m.Params))
+		}
+	}
+	return out
+}
+
+// paste presses Ctrl+V in what has the keyboard.
+func (p *page) paste() error {
+	_, err := p.s.b.Send("Input.dispatchKeyEvent", map[string]any{
+		"type": "keyDown", "key": "v", "code": "KeyV", "windowsVirtualKeyCode": 86, "modifiers": 2, "commands": []string{"paste"},
+	}, p.session, replyTimeout)
+	return err
 }
 
 var keyCodes = map[string]int{"Escape": 27, "Tab": 9, "Enter": 13}

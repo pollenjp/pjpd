@@ -63,11 +63,9 @@ func (s *suite) testWindow(repoRoot string) error {
 	if err := s.evaluate(plain.session, 0, pageState, &before); err != nil {
 		return err
 	}
-	none, err := plain.look()
-	if err != nil {
+	if err := plain.staysEmpty("A file that is no diagram shows nothing"); err != nil {
 		return err
 	}
-	s.eq("A file that is no diagram shows nothing", none, nil)
 	plain.close()
 
 	s.site.take()
@@ -152,8 +150,8 @@ func (s *suite) testWindow(repoRoot string) error {
 		return err
 	}
 	s.eq("A click on the diagram spreads it over the whole window, with the name, the way back and what is not saved",
-		[]any{v.Box, v.Name, v.Buttons, v.Saving, v.Frame},
-		[]any{[4]int{0, 0, inner[0], inner[1]}, "map.pjpd.json", []string{"back"}, "Edits here are not saved, neither in this browser nor on GitHub. To keep them, use Export JSON.", true})
+		[]any{v.Box, v.Repo, v.Name, v.Buttons, v.Saving, v.Frame},
+		[]any{[4]int{0, 0, inner[0], inner[1]}, "example/diagrams", "map.pjpd.json", []string{"back"}, "Edits here are not saved, neither in this browser nor on GitHub. To keep them, use Export JSON.", true})
 	isEditor := func() bool { d, err = p.pjpd(); return err == nil && d.View == "editor" && d.Focused && d.Whole }
 	within(isEditor)
 	s.eq("That is the whole editor, with the keyboard, and the diagram fitted into it",
@@ -169,6 +167,33 @@ func (s *suite) testWindow(repoRoot string) error {
 		return err
 	}
 	s.eq("Keys go to pJPD and not to GitHub's shortcuts", keys, "")
+	// A click on the bar, where there is nothing to press, and then E, which draws a line in pJPD and edits the file on GitHub
+	if err := p.press(".name"); err != nil {
+		return err
+	}
+	if err := p.key("e"); err != nil {
+		return err
+	}
+	var drawing bool
+	if err := p.frame("connectMode", &drawing); err != nil {
+		return err
+	}
+	if err := p.script("preview.part('back').focus()", nil); err != nil {
+		return err
+	}
+	if err := p.key("e"); err != nil {
+		return err
+	}
+	if err := s.evaluate(p.session, 0, "window.keysOnPage || ''", &keys); err != nil {
+		return err
+	}
+	s.eq("A click on the bar leaves the keyboard with pJPD, and keys on a button of the bar do not reach GitHub either", []any{drawing, keys}, []any{true, ""})
+	if err := p.frame("connectMode = false; render(); 1", nil); err != nil {
+		return err
+	}
+	if err := p.script("preview.frame.focus()", nil); err != nil {
+		return err
+	}
 	if err := p.key("Escape"); err != nil {
 		return err
 	}

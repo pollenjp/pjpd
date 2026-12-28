@@ -1,6 +1,9 @@
 package exttest
 
 import (
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -10,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -38,7 +42,12 @@ async function show(path, swapBody) {
   else document.querySelector('main').replaceWith(document.adoptNode(doc.querySelector('main')));
   document.title = doc.title;
 }
-window.softNav = async path => { history.pushState({}, '', path); await show(path, false); history.replaceState({ again: 1 }, '', path); };
+window.softNav = async (path, slow = 0) => {
+  history.pushState({}, '', path);
+  await new Promise(r => setTimeout(r, slow));
+  await show(path, false);
+  history.replaceState({ again: 1 }, '', path);
+};
 window.turboNav = async path => { await show(path, true); history.pushState({ turbo: 1 }, '', path); };
 window.addEventListener('popstate', () => show(location.pathname, false));
 window.addEventListener('keydown', e => { window.keysOnPage = (window.keysOnPage || '') + e.key + ','; });
@@ -71,14 +80,29 @@ type standIn struct {
 	mode   string
 	hits   []hit
 	taken  []hit
+	// names are the hosts that somebody opened a connection for, also without asking for anything (a preconnect).
+	names map[string]bool
 }
 
 func newStandIn() *standIn {
-	s := &standIn{files: map[string]file{}, mode: "auto"}
+	s := &standIn{files: map[string]file{}, names: map[string]bool{}, mode: "auto"}
 	s.srv = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
+	s.srv.TLS = &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.names[hello.ServerName] = true
+		return nil, nil //nolint:nilnil // keep the configuration
+	}}
 	s.srv.Config.ErrorLog = log.New(io.Discard, "", 0) // browsers drop connections all the time
 	s.srv.StartTLS()
 	return s
+}
+
+// key names the certificate of the stand-in the way --ignore-certificate-errors-spki-list takes it. A browser that is told to
+// trust this one keeps the answers in its cache, as it does those of the real GitHub.
+func (s *standIn) key() string {
+	sum := sha256.Sum256(s.srv.Certificate().RawSubjectPublicKeyInfo)
+	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
 func (s *standIn) addr() string {
@@ -117,6 +141,20 @@ func (s *standIn) all() []hit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.taken
+}
+
+// contacted are the hosts that somebody opened a connection for so far, but for those of the browser itself.
+func (s *standIn) contacted() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []string{}
+	for name := range s.names {
+		if !ofBrowser(name) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {

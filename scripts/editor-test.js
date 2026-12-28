@@ -2296,11 +2296,60 @@
     eq('With nothing left to close, Esc goes to the page around it, each time (a selected group or line does not hold it)',
       [await escape(), await escape()], [[{ pjpd: 'escape' }], [{ pjpd: 'escape' }]]);
 
+    // Esc that ends a conversion of a Japanese input method belongs to the text, not to the editor
+    sel = { t: 'n', id: n0.id }; renderAll();
+    const field = panel.querySelector('[data-f="label"]');
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+    eq('Esc in the middle of a Japanese input leaves the cursor and the selection where they are', [document.activeElement === field, sel && sel.id], [true, n0.id]);
+    sel = null; renderAll();
+
+    // Scripts in a description: in a frame of another page they never run, whatever this browser has allowed before
+    const html = '<p id="d">text</p><script>parent.postMessage("ran", "*")</scr' + 'ipt>';
+    n1.detail = html; n1.detailFormat = 'html';
+    const ok1 = JSON.stringify([[diagramName(META), detailHash(html)], ['another diagram', detailHash(html)]]);
+    localStorage.setItem('pjpd/allowed-scripts', ok1);
+    sel = { t: 'n', id: n1.id }; renderAll(); openDetail(n1.id);
+    const bar = document.getElementById('detailScripts');
+    eq('A description with scripts opens without them, says so, and offers no button',
+      [document.getElementById('detailFrame').getAttribute('sandbox'), shown(bar), bar.innerText.trim(), shown(detailRun)],
+      ['allow-popups allow-popups-to-escape-sandbox', true, 'This description has scripts. They do not run here.', false]);
+    detailRunReady = 0;
+    detailRun.click();
+    await sleep(300);
+    eq('…also when something presses the hidden button', [document.getElementById('detailFrame').getAttribute('sandbox'), window.__told.includes('ran')],
+      ['allow-popups allow-popups-to-escape-sandbox', false]);
+    eq('What was allowed in this browser stays as it was', localStorage.getItem('pjpd/allowed-scripts'), ok1);
+    localStorage.removeItem('pjpd/allowed-scripts');
+    sel = null; renderAll();
+    await say({});
+    told();
+
     // Another diagram in its place counts as edited: it is not the one that the page around it opened
     await loadSample('webapp');
     await say({});
-    eq('Opening a sample in its place counts as an edit', [META.id, told()], ['example-webapp', [{ pjpd: 'edited', edited: true }]]);
+    eq('Opening a sample in its place counts as an edit', [META.id, edited], ['example-webapp', true]);
     eq('Still nothing of a diagram in this browser', Object.keys(localStorage).filter(k => k !== LANG_KEY), []);
+  }
+
+  async function embedLayers() {
+    // A diagram in which a layer has positions of its own: looking at it writes the diagram anew
+    await hashLoad;
+    await say({});
+    told();
+    for (const l of S.layers) { soloLayer(l.id); setAllLayers(); }
+    setHiddenMode('hide'); setHiddenMode('dim');
+    await say({});
+    eq('Looking at the layers one by one is no edit', told(), []);
+    soloLayer('jobs');
+    const n = S.nodes.find(x => x.layerPos && x.layerPos.jobs), from = nodeAtC(n.id);
+    dragTo(from, { x: from.x + 50, y: from.y + 50 });
+    setAllLayers();
+    await say({});
+    eq('Moving a box in the positions of a layer is one', told(), [{ pjpd: 'edited', edited: true }]);
+    undo();
+    await say({});
+    eq('…until it is undone', told(), [{ pjpd: 'edited', edited: false }]);
   }
 
   async function embedError() {
@@ -5100,7 +5149,7 @@
     }
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedError, embedOther };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);

@@ -23,28 +23,30 @@ func (s *suite) testLib() error {
 	defer p.close()
 
 	type fileOf struct {
+		Repo string `json:"repo"`
 		Name string `json:"name"`
 		Kind string `json:"kind"`
 		Raw  string `json:"rawPath"`
 	}
 	const repo = "/example/diagrams/"
+	const diagrams = "example/diagrams"
 	files := []struct {
 		path string
 		want *fileOf
 	}{
-		{repo + "blob/main/docs/map.pjpd.json", &fileOf{"map.pjpd.json", "diagram", repo + "raw/main/docs/map.pjpd.json"}},
-		{repo + "blob/main/docs/map.pjpdjson", &fileOf{"map.pjpdjson", "diagram", repo + "raw/main/docs/map.pjpdjson"}},
-		{repo + "blob/main/MAP.PJPD.JSON", &fileOf{"MAP.PJPD.JSON", "diagram", repo + "raw/main/MAP.PJPD.JSON"}},
-		{repo + "blob/main/Map.PjpdJson", &fileOf{"Map.PjpdJson", "diagram", repo + "raw/main/Map.PjpdJson"}},
-		{repo + "blob/main/.pjpd.json", &fileOf{".pjpd.json", "diagram", repo + "raw/main/.pjpd.json"}},
-		{repo + "blob/main/.pjpdjson", &fileOf{".pjpdjson", "diagram", repo + "raw/main/.pjpdjson"}},
-		{repo + "blob/feature/new-map/docs/map.pjpd.json", &fileOf{"map.pjpd.json", "diagram", repo + "raw/feature/new-map/docs/map.pjpd.json"}},
-		{repo + "blob/v1.2.0/map.ja.pjpd.json", &fileOf{"map.ja.pjpd.json", "diagram", repo + "raw/v1.2.0/map.ja.pjpd.json"}},
-		{repo + "blob/main/my%20docs/my%20map%231%25.pjpd.json", &fileOf{"my map#1%.pjpd.json", "diagram", repo + "raw/main/my%20docs/my%20map%231%25.pjpd.json"}},
-		{repo + "blob/main/%E5%9B%B3.pjpd.json", &fileOf{"図.pjpd.json", "diagram", repo + "raw/main/%E5%9B%B3.pjpd.json"}},
-		{repo + "blob/main/package.json", &fileOf{"package.json", "json", repo + "raw/main/package.json"}},
-		{repo + "blob/main/DATA.JSON", &fileOf{"DATA.JSON", "json", repo + "raw/main/DATA.JSON"}},
-		{repo + "blob/main/mappjpd.json", &fileOf{"mappjpd.json", "json", repo + "raw/main/mappjpd.json"}},
+		{repo + "blob/main/docs/map.pjpd.json", &fileOf{diagrams, "map.pjpd.json", "diagram", repo + "raw/main/docs/map.pjpd.json"}},
+		{repo + "blob/main/docs/map.pjpdjson", &fileOf{diagrams, "map.pjpdjson", "diagram", repo + "raw/main/docs/map.pjpdjson"}},
+		{repo + "blob/main/MAP.PJPD.JSON", &fileOf{diagrams, "MAP.PJPD.JSON", "diagram", repo + "raw/main/MAP.PJPD.JSON"}},
+		{repo + "blob/main/Map.PjpdJson", &fileOf{diagrams, "Map.PjpdJson", "diagram", repo + "raw/main/Map.PjpdJson"}},
+		{repo + "blob/main/.pjpd.json", &fileOf{diagrams, ".pjpd.json", "diagram", repo + "raw/main/.pjpd.json"}},
+		{repo + "blob/main/.pjpdjson", &fileOf{diagrams, ".pjpdjson", "diagram", repo + "raw/main/.pjpdjson"}},
+		{repo + "blob/feature/new-map/docs/map.pjpd.json", &fileOf{diagrams, "map.pjpd.json", "diagram", repo + "raw/feature/new-map/docs/map.pjpd.json"}},
+		{repo + "blob/v1.2.0/map.ja.pjpd.json", &fileOf{diagrams, "map.ja.pjpd.json", "diagram", repo + "raw/v1.2.0/map.ja.pjpd.json"}},
+		{repo + "blob/main/my%20docs/my%20map%231%25.pjpd.json", &fileOf{diagrams, "my map#1%.pjpd.json", "diagram", repo + "raw/main/my%20docs/my%20map%231%25.pjpd.json"}},
+		{repo + "blob/main/%E5%9B%B3.pjpd.json", &fileOf{diagrams, "図.pjpd.json", "diagram", repo + "raw/main/%E5%9B%B3.pjpd.json"}},
+		{repo + "blob/main/package.json", &fileOf{diagrams, "package.json", "json", repo + "raw/main/package.json"}},
+		{repo + "blob/main/DATA.JSON", &fileOf{diagrams, "DATA.JSON", "json", repo + "raw/main/DATA.JSON"}},
+		{repo + "blob/main/mappjpd.json", &fileOf{diagrams, "mappjpd.json", "json", repo + "raw/main/mappjpd.json"}},
 		{"/", nil},
 		{"/example/diagrams", nil},
 		{repo + "tree/main/map.pjpd.json", nil},

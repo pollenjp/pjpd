@@ -580,9 +580,11 @@ applyTheme();
 
 // ---- Embedded in another page (?embed=diagram, ?embed=editor) ----
 // For a page that shows pJPD in a frame, such as the browser extension for GitHub (extension/). "diagram" shows only the
-// canvas, which can be moved and zoomed but not edited; "editor" shows everything. In both, nothing is kept in this browser
-// (neither edits nor the view of layers and legend), so that what was kept there never takes the place of the diagram in the
-// address. Until that diagram is open the page shows nothing, not even the sample, and if it cannot be opened, only why.
+// canvas, which can be moved and zoomed but not edited; "editor" shows everything. In both, nothing of a diagram is kept in
+// this browser or taken from it (edits, the view of layers and legend, which scripts may run), so that it never takes the
+// place of the diagram in the address. Scripts in descriptions never run: the page around the frame shows diagrams of others
+// next to something else, and scripts could still reach the network and take the keyboard. Until the diagram is open the page
+// shows nothing, not even the sample, and if it cannot be opened, only why.
 // The page around the frame switches between the two and hears what it cannot see for itself. No message carries anything
 // of the diagram, so it does not matter who else hears it:
 //   {pjpd:'ready'}                         the diagram in the address is open, or its errors are shown
@@ -752,6 +754,7 @@ const I18N={
     detailFrameNote:'閉じた枠の中だけで表示しています。スクリプトと外への通信は止めています。リンクは新しいタブで開きます (referrer は送りません)。',
     detailFrameNoteRun:'スクリプトはこの枠の中だけで動いています。説明そのものは fetch や画像などで外から読めませんが、上の注意も読んでください。リンクは新しいタブで開きます。',
     detailScriptsOff:'この説明にはスクリプトがあります (止めています)。',
+    detailScriptsNever:'この説明にはスクリプトがあります。ここでは動きません。',
     detailScriptsOn:'この説明のスクリプトを動かしています。',
     detailRun:'スクリプトを実行する', detailStop:'スクリプトを止める',
     detailRunTitle:'この図のこの説明にだけ、このブラウザで許可します (本文が変わると許可は消えます)',
@@ -1040,6 +1043,7 @@ const I18N={
     detailFrameNote:'Shown only inside a closed frame: scripts and network access are blocked. Links open in a new tab (no referrer is sent).',
     detailFrameNoteRun:'Scripts run only inside this frame. The description itself cannot load anything from the network (fetch, images, …), but read the warning above. Links open in a new tab.',
     detailScriptsOff:'This description has scripts (stopped).',
+    detailScriptsNever:'This description has scripts. They do not run here.',
     detailScriptsOn:'The scripts of this description are running.',
     detailRun:'Run scripts', detailStop:'Stop scripts',
     detailRunTitle:'Allow scripts for this description of this diagram, in this browser only (any change to the text takes the permission away)',
@@ -4145,7 +4149,7 @@ window.addEventListener('resize',()=>{if(EMBED&&!viewMoved)refit();else applyVie
 document.addEventListener('keyup',ev=>{if(ev.key===' ')spaceDown=false});
 window.addEventListener('blur',()=>{spaceDown=false});
 document.addEventListener('keydown',ev=>{if(errDialog.open)return;
-  if(EMBED&&ev.key==='Escape'){escapeEmbedded();return}
+  if(EMBED&&ev.key==='Escape'&&!ev.isComposing){escapeEmbedded();return}
   if(diagramOnly())return;
   const inField=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'&&!inField){ev.preventDefault();undo();return}
@@ -5627,18 +5631,21 @@ const openDialogs=()=>[modal,imgModal,layerModal,iconModal].filter(m=>m.style.di
 function closeDialogs(){closeModal();closeImage();closeLayerModal();closeIconModal()}
 // Fits the diagram again, once the canvas has a size (in a hidden frame it has none).
 function refit(){const r=cv.getBoundingClientRect();if(r.width&&r.height)fit()}
-// Whether the diagram differs from the one that was opened (openedAs: that one, once it is there).
+// Whether the diagram differs from the one that was opened (openedAs: that one, once it is there). The keys are put in order
+// for this: looking at one layer and going back leaves the same diagram with its keys in another order.
 let openedAs=null, edited=false;
+const keysInOrder=(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v;
+const asJson=()=>JSON.stringify(canonical(),keysInOrder);
 function syncEdited(){
   if(openedAs===null)return;
-  const now=JSON.stringify(canonical())!==openedAs;
+  const now=asJson()!==openedAs;
   if(now!==edited){edited=now;tellAround({pjpd:'edited',edited})}
 }
 // The diagram in the address is open, or its errors are shown: from here on, a change is an edit.
 function embedReady(){
   if(!EMBED)return;
   document.documentElement.classList.remove('embed-wait');
-  openedAs=JSON.stringify(canonical());
+  openedAs=asJson();
   syncEdited();
   tellAround({pjpd:'ready'});
 }
@@ -6236,17 +6243,19 @@ function detailHasScripts(html){
 // diagram, not in Export JSON — and written only by the Run / Stop button. Another text has another hash, so a changed
 // description is stopped again, and pruneScriptPermissions() (on every save) drops this diagram's pairs whose text is
 // gone, so an undo does not bring a permission back either. The key never equals a diagram's own key
-// ('pjpd:' + name), whatever the diagram's id is.
+// ('pjpd:' + name), whatever the diagram's id is. In a frame of another page (EMBED) nothing is ever allowed.
 const SCRIPT_OK_KEY='pjpd/allowed-scripts', LEGACY_SCRIPT_OK_KEY='arch-diagram-editor/allowed-scripts', SCRIPT_OK_MAX=200;
 let scriptOk=[], scriptOkStore=true;
 const okPair=p=>Array.isArray(p)&&p.length===2&&typeof p[0]==='string'&&typeof p[1]==='string'&&/^[0-9a-f]{64}$/.test(p[1]);
 function scriptPermissions(){
+  if(EMBED)return [];
   if(!scriptOkStore)return scriptOk; // no localStorage: this page keeps them until it is closed
   let raw;try{raw=localStorage.getItem(SCRIPT_OK_KEY);if(raw===null)raw=localStorage.getItem(LEGACY_SCRIPT_OK_KEY)}catch(e){scriptOkStore=false;return scriptOk}
   let v=null;try{v=JSON.parse(raw)}catch(e){}
   return scriptOk=Array.isArray(v)?v.filter(okPair):[];
 }
 function saveScriptPermissions(list){
+  if(EMBED)return;
   scriptOk=list.slice(-SCRIPT_OK_MAX);
   if(scriptOkStore)try{if(scriptOk.length)localStorage.setItem(SCRIPT_OK_KEY,JSON.stringify(scriptOk));else{localStorage.removeItem(SCRIPT_OK_KEY);localStorage.removeItem(LEGACY_SCRIPT_OK_KEY)}}catch(e){scriptOkStore=false}
 }
@@ -6403,9 +6412,10 @@ function renderItemDetail(n){
   detailScriptsBar.hidden=!(f&&has);detailRunOn=!!(f&&on);
   if(f&&has){
     detailScriptsBar.classList.toggle('on',on);
-    document.getElementById('detailScriptsMsg').textContent=T(on?'detailScriptsOn':'detailScriptsOff');
+    document.getElementById('detailScriptsMsg').textContent=T(EMBED?'detailScriptsNever':on?'detailScriptsOn':'detailScriptsOff');
     detailRun.textContent=T(on?'detailStop':'detailRun');detailRun.title=T(on?'detailStopTitle':'detailRunTitle');
-    document.getElementById('detailScriptsRisk').textContent=T('detailScriptsRisk');
+    const risk=document.getElementById('detailScriptsRisk');risk.textContent=T('detailScriptsRisk');
+    risk.hidden=detailRun.hidden=EMBED;
   }
   detailNote.hidden=!f;detailNote.textContent=f?T(on?'detailFrameNoteRun':'detailFrameNote'):'';
 }

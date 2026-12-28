@@ -75,7 +75,7 @@ func (s *suite) run(ctx context.Context, browserBin, folder, profile string, log
 	var err error
 	s.b, err = cdp.Start(ctx, browserBin, profile, log,
 		"--enable-unsafe-extension-debugging",
-		"--ignore-certificate-errors",
+		"--ignore-certificate-errors-spki-list="+s.site.key(),
 		// Every host is the stand-in, also those that nothing should ask: a request to one shows up among its hits.
 		"--host-resolver-rules=MAP * "+s.site.addr()+", EXCLUDE 127.0.0.1",
 	)

@@ -634,6 +634,8 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	told := "window.__told=[];addEventListener('message',e=>{window.__told.push(e.data)});"
 	embedRaw, _ := os.ReadFile(examplePath(examplesDir, "aws-iam"))
 	embedPayload, _ := testutil.EncodePayload(embedRaw, true)
+	layerPosRaw, _ := os.ReadFile(examplePath(examplesDir, "webapp-layer-pos"))
+	layerPosPayload, _ := testutil.EncodePayload(layerPosRaw, true)
 	noNodePayload, _ := testutil.EncodePayload([]byte(`{"id":"no-node","nodes":[{"id":"a"},{"id":"b"}],"edges":[["a","nope"]]}`), true)
 	for _, suite := range []struct{ name, query, size, pre string }{
 		{"embedDiagram", "?embed=diagram&lang=en#load=" + embedPayload, "1000,700",
@@ -641,6 +643,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 				"localStorage.setItem('pjpd:example-aws-iam:view',JSON.stringify({all:false,active:[],showBase:true,hiddenMode:'hide',legend:false}));" +
 				"window.__stored=Object.fromEntries(Object.entries(localStorage));"},
 		{"embedEditor", "?lang=en&embed=editor#load=" + embedPayload, "", ""},
+		{"embedLayers", "?lang=en&embed=editor#load=" + layerPosPayload, "", ""},
 		{"embedError", "?embed=diagram&lang=en#load=" + noNodePayload, "", "window.__good='" + gzPayload + "';"},
 		{"embedOther", "?lang=en&embed=editorial", "", ""},
 	} {

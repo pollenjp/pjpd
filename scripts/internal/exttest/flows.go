@@ -37,13 +37,13 @@ func (s *suite) rawHits() []string {
 // browserHosts are the hosts that the browser itself asks, for its components, dictionaries and the like.
 var browserHosts = []string{"google.com", "googleapis.com", "gvt1.com", "gvt2.com", "gstatic.com", "googleusercontent.com", "chromium.org"}
 
+func ofBrowser(host string) bool {
+	return host == "" || slices.ContainsFunc(browserHosts, func(own string) bool { return host == own || strings.HasSuffix(host, "."+own) })
+}
+
 // asked leaves out what the browser asks for itself.
 func asked(hits []hit) []hit {
-	return slices.DeleteFunc(append([]hit{}, hits...), func(h hit) bool {
-		return h.Path == "/favicon.ico" || slices.ContainsFunc(browserHosts, func(own string) bool {
-			return h.Host == own || strings.HasSuffix(h.Host, "."+own)
-		})
-	})
+	return slices.DeleteFunc(append([]hit{}, hits...), func(h hit) bool { return h.Path == "/favicon.ico" || ofBrowser(h.Host) })
 }
 
 // downloadSince waits for a download that started after the mark and returns the name that it was given.
@@ -293,11 +293,18 @@ func (s *suite) testEdits() error {
 	if err := p.inEditor(); err != nil {
 		return err
 	}
-	var copied string
-	if err := p.frame(`(async () => { document.getElementById('bJson').click(); document.getElementById('mOk').click(); await new Promise(r => setTimeout(r, 200)); return document.getElementById('mOk').textContent; })()`, &copied); err != nil {
+	var json1, json2 string
+	if err := p.frame(`(async () => { document.getElementById('bJson').click(); const text = mText.value; document.getElementById('mOk').click(); await new Promise(r => setTimeout(r, 200));
+	  mText.value = ''; mText.focus(); return text; })()`, &json1); err != nil {
 		return err
 	}
-	s.eq("Export JSON can be copied", copied, "Copied")
+	if err := p.paste(); err != nil {
+		return err
+	}
+	if err := p.frame("mText.value", &json2); err != nil {
+		return err
+	}
+	s.ok("What Export JSON copies is in the clipboard", strings.Contains(json1, `"id": "map"`) && json2 == json1, json2)
 	mark := s.b.Mark()
 	if _, err := s.b.Send("Browser.setDownloadBehavior", map[string]any{"behavior": "deny", "eventsEnabled": true}, "", replyTimeout); err != nil {
 		return err
@@ -369,6 +376,27 @@ func (s *suite) testNavigation() error {
 	if err := shows("Back shows the first one again", "one"); err != nil {
 		return err
 	}
+
+	// What GitHub's raw host lets a browser keep for five minutes
+	s.site.put(repoPath+"one.pjpd.json", file{body: strings.Replace(map3, `"id": "map"`, `"id": "one, changed"`, 1)})
+	if err := to("softNav", base+"blob/main/two.pjpd.json"); err != nil {
+		return err
+	}
+	if err := shows("On to the second file again", "two"); err != nil {
+		return err
+	}
+	if err := to("softNav", base+"blob/main/one.pjpd.json"); err != nil {
+		return err
+	}
+	if _, err := p.until(func(v *shown) bool { return v != nil && v.Ready && v.Name == "one.pjpd.json" }); err != nil {
+		return err
+	}
+	fresh, err := p.pjpd()
+	if err != nil {
+		return err
+	}
+	s.eq("A file that has changed since shows the new version, not the one in the browser's cache", fresh.ID, "one, changed")
+	s.site.put(repoPath+"one.pjpd.json", file{body: strings.Replace(map3, `"id": "map"`, `"id": "one"`, 1)})
 
 	// The same page again: other lines, another way to show it, GitHub's own changes of the entry
 	s.site.take()

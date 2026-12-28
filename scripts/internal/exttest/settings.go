@@ -1,7 +1,7 @@
 package exttest
 
 import (
-	"strings"
+	"errors"
 	"time"
 )
 
@@ -122,6 +122,25 @@ func (s *suite) testSettings() error {
 	s.eq("All of it is stored under one key", kept, map[string]any{"settings": map[string]any{
 		"show": "window", "corner": "bottom-left", "width": 240, "height": 320, "lang": "ja", "theme": "dark"}})
 
+	// What was edited stays, also when it is not spread out
+	if err := github.script("preview.edited = true; preview.mine = 2", nil); err != nil {
+		return err
+	}
+	for _, c := range [][2]string{{"theme", "light"}, {"theme", "dark"}} {
+		if err := choose(c[0], c[1]); err != nil {
+			return err
+		}
+	}
+	time.Sleep(400 * time.Millisecond)
+	var mine any
+	if err := github.script("preview && preview.mine", &mine); err != nil {
+		return err
+	}
+	s.eq("A new theme does not take away a small window with edits in it", mine, 2)
+	if err := github.script("preview.edited = false", nil); err != nil {
+		return err
+	}
+
 	// Only a button
 	s.site.take()
 	if err := choose("show", "button"); err != nil {
@@ -214,6 +233,12 @@ func (s *suite) testSettings() error {
 		Width  int `json:"width"`
 		Height int `json:"height"`
 	}
+	if !within(func() bool {
+		var there bool
+		return s.evaluate(popup.session, 0, "!!settings", &there) == nil && there
+	}) {
+		return errors.New("the settings page did not read the settings")
+	}
 	for _, lang := range []string{"en", "ja"} {
 		if err := s.evaluate(popup.session, 0, "settings.lang = "+js(lang)+"; render(); ({ width: document.body.offsetWidth, height: document.body.offsetHeight })", &size); err != nil {
 			return err
@@ -221,10 +246,6 @@ func (s *suite) testSettings() error {
 		s.ok("The settings page fits into a popup, which is 600px high at most, with room for other fonts ("+lang+")",
 			size.Width >= 300 && size.Width <= 480 && size.Height <= 580, compact(size))
 	}
-	for _, m := range s.b.Events(options.session) {
-		if m.Method == "Runtime.exceptionThrown" || (m.Method == "Log.entryAdded" && strings.Contains(string(m.Params), "Content Security Policy")) {
-			s.ok("The settings page has no errors", false, string(m.Params))
-		}
-	}
+	s.eq("The settings page has no errors, and its policy has nothing to block", append(options.complaints(), popup.complaints()...), []string{})
 	return nil
 }

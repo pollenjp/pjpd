@@ -22,7 +22,7 @@ function fileOf(pathname) {
   let name;
   try { name = decodeURIComponent(m[2].slice(m[2].lastIndexOf('/') + 1)); } catch { return null; }
   const kind = /\.pjpd\.?json$/i.test(name) ? 'diagram' : /\.json$/i.test(name) ? 'json' : null;
-  return kind && { name, kind, rawPath: `${m[1]}/raw/${m[2]}` };
+  return kind && { repo: m[1].slice(1), name, kind, rawPath: `${m[1]}/raw/${m[2]}` };
 }
 
 // The path of the raw file at the very commit that the page shows, or null when the page does not tell it.
