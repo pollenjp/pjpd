@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "pJPD for GitHub",
+  "version": "__PJPD_VERSION__",
+  "description": "Shows pJPD diagrams (.pjpd.json, .pjpdjson) on their file pages on GitHub, also in private repositories.",
+  "homepage_url": "https://github.com/pollenjp/pjpd",
+  "minimum_chrome_version": "114",
+  "icons": { "32": "icons/32.png", "128": "icons/128.png" },
+  "permissions": ["storage"],
+  "content_scripts": [
+    { "matches": ["https://github.com/*"], "js": ["lib.js", "content.js"], "run_at": "document_idle" }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["pjpd.html"], "matches": ["https://github.com/*"] }
+  ],
+  "sandbox": { "pages": ["pjpd.html"] },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'",
+    "sandbox": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'"
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": false },
+  "action": { "default_popup": "options.html", "default_title": "pJPD for GitHub: settings" }
+}

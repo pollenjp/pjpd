@@ -176,6 +176,19 @@ func (b *Browser) Mark() int {
 	return len(b.events)
 }
 
+// Events returns the events of a session seen so far, the oldest first.
+func (b *Browser) Events(session string) []Msg {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []Msg
+	for _, m := range b.events {
+		if m.SessionID == session {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // WaitEvent returns the first event after the mark since for which pred is true, or nil when none comes in time.
 func (b *Browser) WaitEvent(pred func(Msg) bool, timeout time.Duration, since int) *Msg {
 	timer := time.NewTimer(timeout)

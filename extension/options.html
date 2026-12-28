@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pJPD for GitHub</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<h1><img src="icons/32.png" alt="">pJPD for GitHub</h1>
+<form>
+  <fieldset>
+    <legend data-text="show"></legend>
+    <label class="choice"><input type="radio" name="show" value="window"><span data-text="show-window"></span></label>
+    <label class="choice"><input type="radio" name="show" value="button"><span><span data-text="show-button"></span><small data-text="show-button-hint"></small></span></label>
+    <label class="choice"><input type="radio" name="show" value="nothing"><span data-text="show-nothing"></span></label>
+  </fieldset>
+  <fieldset>
+    <legend data-text="place"></legend>
+    <!-- A page of GitHub in small. The window sits where the chosen corner is, in its size on a screen of 1440 x 900. -->
+    <div class="screen">
+      <label class="top left"><input type="radio" name="corner" value="top-left"><span data-text="top-left"></span></label>
+      <label class="top right"><input type="radio" name="corner" value="top-right"><span data-text="top-right"></span></label>
+      <label class="bottom left"><input type="radio" name="corner" value="bottom-left"><span data-text="bottom-left"></span></label>
+      <label class="bottom right"><input type="radio" name="corner" value="bottom-right"><span data-text="bottom-right"></span></label>
+      <div class="pane"><img src="icons/32.png" alt=""></div>
+    </div>
+    <div class="size">
+      <label><span data-text="width"></span><input type="number" name="width" step="10" inputmode="numeric"></label>
+      <label><span data-text="height"></span><input type="number" name="height" step="10" inputmode="numeric"></label>
+      <span>px</span>
+    </div>
+  </fieldset>
+  <label class="row"><span data-text="lang"></span><select name="lang">
+    <option value="auto" data-text="lang-auto"></option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option>
+  </select></label>
+  <label class="row"><span data-text="theme"></span><select name="theme">
+    <option value="github" data-text="theme-github"></option><option value="system" data-text="theme-system"></option>
+    <option value="light" data-text="theme-light"></option><option value="dark" data-text="theme-dark"></option>
+  </select></label>
+</form>
+<p id="status" role="status"></p>
+<p class="note" data-text="note"></p>
+<script src="lib.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
