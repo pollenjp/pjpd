@@ -20,6 +20,7 @@ import (
 
 	"github.com/pollenjp/pjpd/scripts/internal/browser"
 	"github.com/pollenjp/pjpd/scripts/internal/build"
+	"github.com/pollenjp/pjpd/scripts/internal/cdp"
 	"github.com/pollenjp/pjpd/scripts/internal/detailclicks"
 	"github.com/pollenjp/pjpd/scripts/internal/export"
 	"github.com/pollenjp/pjpd/scripts/internal/pngcmp"
@@ -631,7 +632,7 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 
 	// 9c. Real clicks (CDP over pipe)
 	_, _ = fmt.Fprintln(stdout, "## detail-clicks")
-	if !detailclicks.PipeSupported {
+	if !cdp.PipeSupported {
 		_, _ = fmt.Fprintln(stdout, "# detail-clicks skipped (--remote-debugging-pipe requires unix fd 3/4)")
 	} else {
 		var clicksOut, clicksErr bytes.Buffer
