@@ -272,7 +272,7 @@ The button of the extension in the toolbar opens its settings. They are kept in 
 | Pages of `https://github.com/` | To see which page is open, to read the file of a file page, and to show the diagram there |
 | `storage` | To keep the settings |
 
-- **What it reads**: the file whose page is open, if its name ends in `.json` or `.pjpdjson`. It asks for the same address as GitHub's **Raw** button, with the login that the browser has on GitHub, so it needs no token and never asks for one. Set to only a button, it reads `.pjpd.json` and `.pjpdjson` files when you press it, and other `.json` files at once, to see whether they are diagrams. Set to nothing, it reads nothing.
+- **What it reads**: the file whose page is open, if its name ends in `.json` or `.pjpdjson`. It asks for the file the way GitHub's **Raw** button does, with the login that the browser has on GitHub, so it needs no token and never asks for one. Set to only a button, it reads `.pjpd.json` and `.pjpdjson` files when you press it, and other `.json` files at once, to see whether they are diagrams. Set to nothing, it reads nothing.
 - **Where the diagram goes**: into a frame on the page, and nowhere else. The frame is a sandboxed page of the extension without access to GitHub's page, to storage or to the extension's own rights. Its security policy lets it load only from `raw.githubusercontent.com`, for **Open from GitHub** and the samples, and scripts in [HTML descriptions](docs/json-format.md#descriptions) never run in it.
 - **What it writes to GitHub**: nothing.
 

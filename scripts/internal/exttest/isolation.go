@@ -84,14 +84,10 @@ func (s *suite) testIsolation() error {
 	if err := p.frame("globalThis.heard = []; addEventListener('message', ev => heard.push(ev.data)); 1", nil); err != nil {
 		return err
 	}
-	at, err := p.spot("a")
-	if err != nil {
+	if err := p.hold(p.frame, "cv", func() ([2]float64, error) { return p.spot("a") }); err != nil {
 		return err
 	}
-	if err := p.reach(p.frame, "cv", at); err != nil {
-		return err
-	}
-	if err := p.click(at[0], at[1]); err != nil {
+	if err := p.release(); err != nil {
 		return err
 	}
 	open := within(func() bool {
@@ -303,6 +299,15 @@ func (s *suite) testEdges() error {
 		s.eq("Where GitHub is slower than the extension, the "+show+" starts near the top and goes below the file buttons once they are there",
 			[]any{first, within(func() bool { var ok bool; return p.script(below, &ok) == nil && ok })}, []any{96, true})
 	}
+	// From far down in one file to the next, which GitHub shows from its top
+	if err := s.evaluate(p.session, 0, "scrollTo(0, 1500); void softNav('/example/diagrams/blob/main/docs/map.pjpd.json', 900).then(() => scrollTo(0, 0))", nil); err != nil {
+		return err
+	}
+	if _, err = p.until(isShown); err != nil {
+		return err
+	}
+	s.ok("From far down in one file to the next, it goes below the file buttons once GitHub shows them",
+		within(func() bool { var ok bool; return p.script(below, &ok) == nil && ok }), "")
 	if err := p.script("chrome.storage.sync.clear()", nil); err != nil {
 		return err
 	}
@@ -357,6 +362,12 @@ func (s *suite) testEdges() error {
 		return err
 	}
 	s.ok("However long the name is, the bar of the full view shows the repository, that nothing is saved, and the way back", bar.Repo && bar.Saving >= 260 && bar.Back, compact(bar))
+	// The sentence is cut there, so the point of it has to come first.
+	var points []string
+	if err := p.script("['en', 'ja'].map(lang => TEXTS[lang].notSaved.slice(0, lang === 'ja' ? 12 : 26))", &points); err != nil {
+		return err
+	}
+	s.ok("The sentence starts with what matters", strings.Contains(points[0], "not saved") && strings.Contains(points[1], "保存されません"), points)
 	return nil
 }
 

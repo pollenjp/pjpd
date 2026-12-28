@@ -59,6 +59,7 @@ func compact(v any) string {
 type page struct {
 	s               *suite
 	target, session string
+	at              [2]float64 // where the pointer is, while the mouse button is held
 }
 
 // open opens url in a new tab and waits until it has loaded.
@@ -312,44 +313,69 @@ func (p *page) mouse(kind string, x, y float64, more map[string]any) error {
 	return err
 }
 
-func (p *page) click(x, y float64) error {
-	if err := p.mouse("mouseMoved", x, y, nil); err != nil {
-		return err
-	}
-	if err := p.mouse("mousePressed", x, y, map[string]any{"button": "left", "buttons": 1, "clickCount": 1}); err != nil {
-		return err
-	}
-	return p.mouse("mouseReleased", x, y, map[string]any{"button": "left", "buttons": 0, "clickCount": 1})
-}
-
-// press clicks in the middle of the part of the extension that sel names.
+// press clicks in the middle of the part of the extension that sel names, wherever it has moved to by then.
 func (p *page) press(sel string) error {
-	var at [2]float64
 	part := "preview.root.querySelector(" + js(sel) + ")"
-	if err := p.script("(r => [r.left + r.width / 2, r.top + r.height / 2])("+part+".getBoundingClientRect())", &at); err != nil {
-		return err
+	middle := func() ([2]float64, error) {
+		var at [2]float64
+		err := p.script("(r => [r.left + r.width / 2, r.top + r.height / 2])("+part+".getBoundingClientRect())", &at)
+		return at, err
 	}
-	if err := p.reach(p.script, part, at); err != nil {
+	if err := p.hold(p.script, part, middle); err != nil {
 		return fmt.Errorf("%s: %w", sel, err)
 	}
-	return p.click(at[0], at[1])
+	return p.release()
 }
 
-// reach moves the pointer to at until the element that target names, where run evaluates it, hears of it: right after the
-// window has changed, the browser still sends the pointer to what was there before.
-func (p *page) reach(run func(string, any) error, target string, at [2]float64) error {
-	if err := run("globalThis.reached = false; "+target+".addEventListener('pointermove', () => { globalThis.reached = true; }, { once: true })", nil); err != nil {
+// hold presses the mouse button on the element that target names, where run evaluates it, at the place that where tells.
+// Right after the window has changed, the browser can still send the mouse to what was there before, on a busy machine even
+// between a movement and the press. So it tries again until the element has heard of the press.
+func (p *page) hold(run func(string, any) error, target string, where func() ([2]float64, error)) error {
+	if err := run("globalThis.held = false; "+target+".addEventListener('pointerdown', () => { globalThis.held = true; }, { once: true })", nil); err != nil {
 		return err
 	}
-	nudge := 0.0
-	if !within(func() bool {
-		nudge = 1 - nudge
-		var reached bool
-		return p.mouse("mouseMoved", at[0]+nudge, at[1], nil) == nil && run("globalThis.reached", &reached) == nil && reached
-	}) {
-		return errors.New("the pointer never got there")
+	var err error
+	try := func() (held bool) {
+		if p.at, err = where(); err != nil {
+			return false
+		}
+		if err = p.mouse("mouseMoved", p.at[0], p.at[1], nil); err != nil {
+			return false
+		}
+		if err = p.mouse("mousePressed", p.at[0], p.at[1], map[string]any{"button": "left", "buttons": 1, "clickCount": 1}); err != nil {
+			return false
+		}
+		for range 10 {
+			if err = run("globalThis.held", &held); err != nil || held {
+				return held
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		err = p.release()
+		return false
 	}
-	return nil
+	if within(try) {
+		return nil
+	}
+	return errors.Join(errors.New("the mouse never got there"), err)
+}
+
+// release lets the mouse button go where the pointer is.
+func (p *page) release() error {
+	return p.mouse("mouseReleased", p.at[0], p.at[1], map[string]any{"button": "left", "buttons": 0, "clickCount": 1})
+}
+
+// drag moves the pointer by dx and dy with the button held and lets it go.
+func (p *page) drag(dx, dy float64) error {
+	from := p.at
+	for i := 1; i <= 4; i++ {
+		f := float64(i) / 4
+		p.at = [2]float64{from[0] + dx*f, from[1] + dy*f}
+		if err := p.mouse("mouseMoved", p.at[0], p.at[1], map[string]any{"button": "left", "buttons": 1}); err != nil {
+			return err
+		}
+	}
+	return p.release()
 }
 
 // inEditor waits until the full view has settled: the editor has the keyboard and the diagram is fitted into it.
@@ -372,19 +398,6 @@ func (p *page) spot(node string) ([2]float64, error) {
 	}
 	err := p.script("(r => [r.left, r.top])(preview.frame.getBoundingClientRect())", &frame)
 	return [2]float64{in[0] + frame[0], in[1] + frame[1]}, err
-}
-
-func (p *page) drag(x0, y0, x1, y1 float64) error {
-	if err := p.mouse("mousePressed", x0, y0, map[string]any{"button": "left", "buttons": 1, "clickCount": 1}); err != nil {
-		return err
-	}
-	for i := 1; i <= 4; i++ {
-		f := float64(i) / 4
-		if err := p.mouse("mouseMoved", x0+(x1-x0)*f, y0+(y1-y0)*f, map[string]any{"button": "left", "buttons": 1}); err != nil {
-			return err
-		}
-	}
-	return p.mouse("mouseReleased", x1, y1, map[string]any{"button": "left", "buttons": 0, "clickCount": 1})
 }
 
 // complaints are the errors that the browser has logged for the tab: exceptions, and what a policy has blocked.

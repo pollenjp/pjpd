@@ -231,14 +231,10 @@ func (s *suite) testEdits() error {
 	s.site.take()
 
 	// Moves the node b with the mouse
-	at, err := p.spot("b")
-	if err != nil {
+	if err := p.hold(p.frame, "cv", func() ([2]float64, error) { return p.spot("b") }); err != nil {
 		return err
 	}
-	if err := p.reach(p.frame, "cv", at); err != nil {
-		return err
-	}
-	if err := p.drag(at[0], at[1], at[0]+90, at[1]+140); err != nil {
+	if err := p.drag(90, 140); err != nil {
 		return err
 	}
 	where := "(n => [n.x, n.y])(nodeById('b'))"
@@ -263,6 +259,30 @@ func (s *suite) testEdits() error {
 		return err
 	}
 	s.eq("The small window says that the diagram was edited and is not saved", v.Edited, "Edited here, not saved")
+	// "Reload frame" in the browser's menu
+	if err := p.script("preview.ready = false", nil); err != nil {
+		return err
+	}
+	if err := p.frame("setTimeout(() => location.reload(), 50), 1", nil); err != nil {
+		return err
+	}
+	if v, err = p.untilReady(); err != nil {
+		return err
+	}
+	var anew [2]float64
+	if err := p.frame(where, &anew); err != nil {
+		return err
+	}
+	d, err := p.pjpd()
+	if err != nil {
+		return err
+	}
+	s.eq("Loading only the frame again shows the file again, not the sample, and without the edits and the mark",
+		[]any{d.ID, d.View, anew, v.Edited}, []any{"map", "diagram", []float64{300, 0}, ""})
+	if err := p.frame("(n => { push(); n.x = "+js(moved[0])+"; n.y = "+js(moved[1])+"; renderAll(); })(nodeById('b'))", nil); err != nil {
+		return err
+	}
+
 	if err := p.press(".expand"); err != nil {
 		return err
 	}

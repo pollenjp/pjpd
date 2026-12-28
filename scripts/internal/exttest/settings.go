@@ -123,7 +123,16 @@ func (s *suite) testSettings() error {
 		"show": "window", "corner": "bottom-left", "width": 240, "height": 320, "lang": "ja", "theme": "dark"}})
 
 	// What was edited stays, also when it is not spread out
-	if err := github.script("preview.edited = true; preview.mine = 2", nil); err != nil {
+	if _, err := github.untilReady(); err != nil {
+		return err
+	}
+	if err := github.frame("push(); nodeById('b').x = 500; renderAll(); 1", nil); err != nil {
+		return err
+	}
+	if v, err = github.until(func(v *shown) bool { return v != nil && v.Edited != "" }); err != nil {
+		return err
+	}
+	if err := github.script("preview.mine = 2", nil); err != nil {
 		return err
 	}
 	for _, c := range [][2]string{{"theme", "light"}, {"theme", "dark"}} {
@@ -136,8 +145,11 @@ func (s *suite) testSettings() error {
 	if err := github.script("preview && preview.mine", &mine); err != nil {
 		return err
 	}
-	s.eq("A new theme does not take away a small window with edits in it", mine, 2)
-	if err := github.script("preview.edited = false", nil); err != nil {
+	s.eq("A new theme does not take away a small window with edits in it", []any{v.State, mine}, []any{"window", 2})
+	if err := github.frame("undo()", nil); err != nil {
+		return err
+	}
+	if _, err := github.until(func(v *shown) bool { return v != nil && v.Edited == "" }); err != nil {
 		return err
 	}
 

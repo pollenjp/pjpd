@@ -159,9 +159,10 @@ class Preview {
     dataset.corner = settings.corner;
     style.setProperty('--width', `${settings.width}px`);
     style.setProperty('--height', `${settings.height}px`);
-    style.setProperty('--top', `${raw && raw.bottom > 0 && raw.bottom < innerHeight / 2 ? Math.round(raw.bottom) + 12 : 96}px`);
-    // GitHub may still be drawing the page that it has moved to.
-    if (!raw && this.waits-- > 0) setTimeout(() => { if (!this.signal.aborted) this.place(); }, 250);
+    const below = !!raw && raw.bottom > 0 && raw.bottom < innerHeight / 2;
+    style.setProperty('--top', `${below ? Math.round(raw.bottom) + 12 : 96}px`);
+    // Where they are not in sight, GitHub may still be drawing the page that it has moved to.
+    if (!below && this.waits-- > 0) setTimeout(() => { if (!this.signal.aborted) this.place(); }, 250);
   }
 
   // state: 'window', 'button' or 'full'. It is one dialog and one frame in all of them, so that pJPD is loaded once and keeps
@@ -226,9 +227,14 @@ class Preview {
   // What pJPD tells from the frame (see "Embedded in another page" in index.html).
   hear(message) {
     if (!isObject(message)) return;
-    if (message.pjpd === 'ready') { this.ready = true; this.say(null); this.reach(); }
-    if (message.pjpd === 'edited') { this.edited = message.edited === true; this.dialog.classList.toggle('was-edited', this.edited); }
+    if (message.pjpd === 'ready') { this.ready = true; this.say(null); this.mark(false); this.reach(); }
+    if (message.pjpd === 'edited') this.mark(message.edited === true);
     if (message.pjpd === 'escape' && this.state === 'full') this.back();
+  }
+
+  mark(edited) {
+    this.edited = edited;
+    this.dialog.classList.toggle('was-edited', edited);
   }
 
   // A text in place of the diagram, or none (null).

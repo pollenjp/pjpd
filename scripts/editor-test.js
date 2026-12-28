@@ -2153,6 +2153,7 @@
       ['example-aws-iam', true, true, true, true]);
     ok('The fixture has all that the editor would show around it', S.layers.length > 0 && S.steps.length > 0 && legendOn() && S.nodes.some(hasDetail));
     eq('Only the diagram is on screen', onScreen([...CHROME, '#detailPanel', '#cv']), ['#cv']);
+    ok('The fragment stays, for when the frame is loaded again', location.hash.startsWith('#load='), location.href.slice(-60));
     const r = rectOf(cv);
     eq('It fills the frame', [r.left, r.top, r.width, r.height].map(Math.round), [0, 0, innerWidth, innerHeight]);
     ok('All of it is in view, as large as it fits', fitted(), `whole=${wholeInView()} share=${fitShare()}`);

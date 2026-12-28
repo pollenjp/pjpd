@@ -5433,8 +5433,9 @@ document.getElementById('nKeep').onclick=()=>{closeNotice();takeUrlStep(false)};
 //   …/index.html#step=<N>   (also after the others: #load=…&step=N, #file=…&step=N, #gh=…&step=N)
 // Either way the diagram opens like "Open as new diagram". The fragment is removed with history.replaceState
 // once read (even on failure) so that a reload does not load it again; ?lang= stays. step=N opens step N of that
-// diagram (0 is the whole diagram), after a #file= one once the file is chosen.
-function clearHash(){try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}}
+// diagram (0 is the whole diagram), after a #file= one once the file is chosen. In a frame of another page (EMBED) the
+// fragment stays, so that loading the frame again shows its diagram again and not the sample.
+function clearHash(){if(!EMBED)try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}}
 // The fragment's parts load=…, file=…, gh=… and step=…, joined with &. A part that does not start with one of these keys belongs
 // to the value before it, so an unencoded path with & in it still reads as one path (base64url never has &).
 function hashParts(h){

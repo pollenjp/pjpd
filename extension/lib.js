@@ -131,7 +131,7 @@ const TEXTS = {
     close: 'プレビューを閉じる',
     loading: '図を読み込み中…',
     edited: 'ここで編集 (保存されません)',
-    notSaved: 'ここでの編集は、このブラウザにも GitHub にも保存されません。残すには「JSON を出す」を使ってください。',
+    notSaved: '編集は保存されません (このブラウザにも GitHub にも)。残すには「JSON を出す」を使ってください。',
     label: name => `${name} (pJPD)`,
     tooLarge: 'この図は大きすぎて、プレビューでは表示できません。',
     refused: status => `GitHub からファイルを受け取れませんでした (HTTP ${status})。`,
