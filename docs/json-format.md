@@ -65,6 +65,7 @@ The editor, the CLI tools and the desktop app open a diagram with any of these e
 
 - `.pjpd.json` shows that the file is a pJPD diagram, while GitHub and text editors still treat it as JSON.
 - Windows looks only at what follows the last dot, so `.pjpdjson` is the one it can associate directly with the desktop app.
+- The [browser extension for GitHub](../README.md#browser-extension-for-github-chrome--edge) takes `.pjpd.json` and `.pjpdjson` files for diagrams by their name alone. It looks into any other `.json` file up to 1 MiB and takes it for a diagram when it has [`editor`](#editor-editor).
 - `go tool build` and `go tool export` drop the whole extension from the names they write: `webapp.pjpd.json` gives `webapp.html`, `webapp.svg` and `webapp.png`.
 
 ## Top-Level Fields
@@ -226,8 +227,8 @@ Groups can sit inside groups, as an AWS account holds a region, a region a VPC, 
 | `note` | Optional rationale or memo. |
 | `detail` | Optional description, opened in a panel right of the diagram when the node is clicked (see [Descriptions](#descriptions)). Empty or missing means no description. |
 | `detailFormat` | How `detail` is shown: `"text"` (default), `"html"` or `"code"`. |
-| `icon` | An icon drawn at the left of the box: SVG markup or a `data:image/…` URI (see [Icons and official icon packs](#icons-icon-iconkey)). Defaults to the icon of the node's kind. |
-| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/cloud-run"` or `"k8s/ing"`). Uses a locally loaded icon pack when matched, falling back to `icon` and the kind's icon (see [Icons and official icon packs](#icons-icon-iconkey)). |
+| `icon` | An icon drawn at the left of the box: SVG markup or a `data:image/…` URI (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). Defaults to the icon of the node's kind. |
+| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/cloud-run"` or `"k8s/ing"`). Uses a locally loaded icon pack when matched, falling back to `icon` and the kind's icon (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
 | `badges` | Small colored tags along the bottom of the box: strings or `{ "text", "color" }` (see [Badges](#badges-badges)). |
 
 ## Edges
@@ -338,8 +339,8 @@ An edge can be a shorthand tuple `[from, to, label?, dashed?]` or an object:
 | `fillDark` | `fill` for the dark theme (default: the dark theme's fill of a group, so that a light `fill` does not glare). |
 | `line` | `"solid"`, `"dashed"` (default for `"box"`, as a group without a kind) or `"dotted"`. Defaults to `"solid"` when `style` is `"swimlane"` or `"composite"`. |
 | `style` | Optional boundary visual style: `"box"` (default rounded `rx=10` frame), `"swimlane"` (UML activity partition: sharp `rx=0` corners, 34px header bar with bottom separator line and centered title), or `"composite"` (UML composite state: larger `rx=16` rounded corners, top-rounded header bar with bottom separator line). Omitted from Export JSON when `"box"`. |
-| `icon` | An icon at the top left, left of the title: SVG markup or a `data:image/…` URI, drawn only as an image, as the icons of nodes (see [Icons and official icon packs](#icons-icon-iconkey)). |
-| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/vpc"` or `"k8s/ns"`), resolved against a locally loaded icon pack with fallback to `icon` (see [Icons and official icon packs](#icons-icon-iconkey)). |
+| `icon` | An icon at the top left, left of the title: SVG markup or a `data:image/…` URI, drawn only as an image, as the icons of nodes (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
+| `iconKey` | Optional vendor/pack lookup key `"<provider>/<name>"` (such as `"gcp/vpc"` or `"k8s/ns"`), resolved against a locally loaded icon pack with fallback to `icon` (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)). |
 
 - **In the editor**
   - The side panel of a group picks its kind (or none), and when a kind is assigned, edits that kind's `style` (`box` / `swimlane` / `composite`).
@@ -397,6 +398,7 @@ A node or an edge can carry a longer description in `detail`, as plain text (def
 - **Scripts in `"html"`**
   - Scripts stay stopped by default: the frame has no `allow-scripts`, and `<script>` elements are removed before the HTML goes in.
   - When the HTML has scripts (`<script>` elements or `on…` event handler attributes), the description panel shows **Run scripts** above it, next to a short note on what running them risks.
+  - In a frame of another page (`?embed=`), which the browser extension for GitHub uses, there is no such button, and scripts never run.
   - **Run scripts** rebuilds the frame with `allow-scripts` and with `script-src 'unsafe-inline'` added to its Content Security Policy, and inline scripts and event handler attributes run.
   - The button ignores a press that is a later click of a double-click or comes right after the button appeared, because the diagram decides where its nodes sit (a node could sit where the button shows up after the first click).
   - `allow-same-origin` is never added, so a running script cannot reach the editor, the diagram, the storage of the page or other nodes.
@@ -650,7 +652,7 @@ When filtering layers, nodes not belonging to the active layer that are endpoint
 }
 ```
 
-Built-in kinds when `kinds` is omitted: `actor`, `entry`, `service`, `job`, `db` (`round: true`), `ai`, `unused`, `ext`. A kind's `icon` / `iconKey` applies to every node of that kind unless overridden on the node (see [Icons and official icon packs](#icons-icon-iconkey)).
+Built-in kinds when `kinds` is omitted: `actor`, `entry`, `service`, `job`, `db` (`round: true`), `ai`, `unused`, `ext`. A kind's `icon` / `iconKey` applies to every node of that kind unless overridden on the node (see [Icons and official icon packs](#icons-and-official-icon-packs-icon-iconkey)).
 
 ### Node shapes (`kinds.<k>.shape`, `nodes[].shape`)
 

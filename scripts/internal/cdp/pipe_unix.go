@@ -1,6 +1,6 @@
 //go:build unix
 
-package detailclicks
+package cdp
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 // PipeSupported reports whether --remote-debugging-pipe (fd 3/4) is available on this OS.
 const PipeSupported = true
 
-func startChromiumPipe(ctx context.Context, exe, userDataDir string, log io.Writer) (*exec.Cmd, *os.File, *os.File, error) {
+func startChromiumPipe(ctx context.Context, exe, userDataDir string, log io.Writer, extraArgs []string) (*exec.Cmd, *os.File, *os.File, error) {
 	cmdR, cmdW, err := os.Pipe()
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("create command pipe: %w", err)
@@ -26,17 +26,19 @@ func startChromiumPipe(ctx context.Context, exe, userDataDir string, log io.Writ
 		return nil, nil, nil, fmt.Errorf("create response pipe: %w", err)
 	}
 
-	args := []string{
+	args := make([]string, 0, 9+len(extraArgs))
+	args = append(args,
 		"--headless=new",
 		"--no-sandbox",
 		"--disable-gpu",
 		"--no-first-run",
 		"--no-default-browser-check",
-		"--user-data-dir=" + userDataDir,
+		"--user-data-dir="+userDataDir,
 		"--window-size=1400,900",
 		"--remote-debugging-pipe",
-		"about:blank",
-	}
+	)
+	args = append(args, extraArgs...)
+	args = append(args, "about:blank")
 	cmd := exec.CommandContext(ctx, exe, args...) //nolint:gosec // G702: browser executable path is provided by CLI caller
 	if runtime.GOOS == "linux" {
 		cmd.Env = append(os.Environ(), "DBUS_SESSION_BUS_ADDRESS=disabled:")
