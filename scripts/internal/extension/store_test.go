@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,12 +40,46 @@ func TestStoreTextsFitTheirFields(t *testing.T) {
 			t.Errorf("%d characters, the field takes %d: %.60s…", n, limit, m[2])
 		}
 	}
-	_, m, _ := build(t)
-	if n := utf8.RuneCountInString(m.Name); n == 0 || n > 75 {
-		t.Errorf("the name in the manifest has %d characters, Chrome takes 1 to 75", n)
+	folder, m, _ := build(t)
+	for _, lang := range languages {
+		said := messages(t, folder, lang)
+		length := func(value string) int {
+			return utf8.RuneCountInString(mark.ReplaceAllStringFunc(value, func(m string) string { return said[mark.FindStringSubmatch(m)[1]] }))
+		}
+		if n := length(m.Name); n == 0 || n > 75 {
+			t.Errorf("%s: the name in the manifest has %d characters, Chrome takes 1 to 75", lang, n)
+		}
+		if n := length(m.Description); n == 0 || n > 132 {
+			t.Errorf("%s: the description in the manifest has %d characters, the store takes 1 to 132", lang, n)
+		}
 	}
-	if n := utf8.RuneCountInString(m.Description); n == 0 || n > 132 {
-		t.Errorf("the description in the manifest has %d characters, the store takes 1 to 132", n)
+}
+
+// A visitor sees the description in one language only, and the store compares the languages. So they have the same headings and
+// items, line by line, and each has the disclosure that the store asks for, with the policy in the same language at its end.
+func TestStoreDescriptionsSayTheSame(t *testing.T) {
+	listing := readText(t, "extension/store/listing.md")
+	words := regexp.MustCompile(`(?m)^(- |).+$`)
+	outline := ""
+	for _, c := range []struct{ language, disclosure, policy string }{
+		{"English", "WHAT IT READS, SENDS AND KEEPS", "PRIVACY.md"},
+		{"Japanese", "読むもの・送るもの・保存するもの", "PRIVACY.ja.md"},
+	} {
+		_, rest, _ := strings.Cut(listing, "\n### Description in "+c.language+" (")
+		_, rest, _ = strings.Cut(rest, "\n```text\n")
+		text, _, _ := strings.Cut(rest, "\n```\n")
+		_, disclosure, _ := strings.Cut(text, "\n\n"+c.disclosure+"\n")
+		disclosure, _, _ = strings.Cut(disclosure, "\n\n")
+		if strings.Count("\n"+disclosure, "\n- ") < 6 || !strings.HasSuffix(disclosure, "/extension/"+c.policy) { // the policy alone does not count
+			t.Errorf("the description in %s has no part %q with what it reads, sends and keeps, and %s: %q", c.language, c.disclosure, c.policy, disclosure)
+		}
+		own := words.ReplaceAllString(text, "${1}…")
+		if outline == "" {
+			outline = own
+		}
+		if own != outline {
+			t.Errorf("the description in %s has other headings or items than the first:\n%s\n\nthe first:\n%s", c.language, own, outline)
+		}
 	}
 }
 
@@ -61,6 +96,20 @@ func TestStoreLinksLeadToFiles(t *testing.T) {
 				t.Errorf("%s: %s: %v", page, m[0], err)
 			}
 		}
+	}
+}
+
+// A picture that listing.md does not name does not get into the store, and one that it names has to be there.
+func TestStoreListingNamesEveryPicture(t *testing.T) {
+	links := regexp.MustCompile(`\]\(([\w./-]+\.png)\)`).FindAllStringSubmatch(readText(t, "extension/store/listing.md"), -1)
+	named := make([]string, 0, len(links))
+	for _, m := range links {
+		named = append(named, m[1])
+	}
+	slices.Sort(named)
+	have := slices.DeleteFunc(files(t, filepath.Join(repoRoot(t), "extension", "store")), func(name string) bool { return filepath.Ext(name) != ".png" })
+	if !slices.Equal(slices.Compact(named), have) {
+		t.Errorf("listing.md names the pictures %v\nin extension/store are %v", named, have)
 	}
 }
 
@@ -89,12 +138,18 @@ func TestStoreImages(t *testing.T) {
 			t.Errorf("%s has an alpha channel or a palette", name)
 		}
 	}
-	screenshots, err := filepath.Glob(filepath.Join(repoRoot(t), "extension", "store", "screenshot-*.png"))
-	if err != nil || len(screenshots) < 1 || len(screenshots) > 5 {
-		t.Errorf("%d screenshots, want 1 to 5 (%v)", len(screenshots), err)
-	}
-	for _, file := range screenshots {
-		opaque(filepath.Base(file), 1280, 800)
+	screenshots := func(lang string) []string { return files(t, filepath.Join(repoRoot(t), "extension", "store", lang)) }
+	for _, lang := range languages {
+		names := screenshots(lang)
+		if want := screenshots(languages[0]); len(names) < 1 || len(names) > 5 || !slices.Equal(names, want) {
+			t.Errorf("the screenshots in %s are %v, want 1 to 5, the same as in %s: %v", lang, names, languages[0], want)
+		}
+		for _, name := range names {
+			opaque(lang+"/"+name, 1280, 800)
+			if lang != languages[0] && readText(t, "extension/store/"+lang+"/"+name) == readText(t, "extension/store/"+languages[0]+"/"+name) {
+				t.Errorf("%s is the same picture in %s and in %s", name, lang, languages[0])
+			}
+		}
 	}
 	opaque("promo-small.png", 440, 280)
 

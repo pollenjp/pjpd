@@ -1,0 +1,10 @@
+{
+  "description": {
+    "message": "Shows pJPD diagrams (.pjpd.json, .pjpdjson) on their file pages on GitHub, also in private repositories.",
+    "description": "What the extension does, for its page in the store and for the browser's list of extensions, which shows three lines of it. At most 132 characters."
+  },
+  "actionTitle": {
+    "message": "pJPD for GitHub: settings",
+    "description": "The tooltip of the button in the toolbar, which opens the settings."
+  }
+}

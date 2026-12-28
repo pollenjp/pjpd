@@ -8,38 +8,66 @@ What to enter in the [Developer Dashboard](https://chrome.google.com/webstore/de
 
 ## Package
 
-Build the package from the tag of a release and upload it:
+Build the package from the tag of a release after `v0.2.2`, the last one without `_locales`:
 
 ```sh
 go tool build-extension --zip   # writes extension/pjpd-for-github-<version>.zip
 ```
 
-The store takes an update only with a [larger version](https://developer.chrome.com/docs/webstore/update#uploading-an-updated-zip-file) than the one before. The version is that of pJPD, so an update of the extension comes with a release of pJPD.
+Upload it with [**Add new item**](https://developer.chrome.com/docs/webstore/publish#upload-your-item) the first time, and from then on with [**Upload New Package**](https://developer.chrome.com/docs/webstore/update#uploading-an-updated-zip-file) in this tab.
+
+The store takes an update only with a [larger version](https://developer.chrome.com/docs/webstore/update#uploading-an-updated-zip-file) than the one before. The version is that of pJPD, so an update of the extension comes with a release of pJPD. This goes for a draft that has never been published, too: the store's guide asks for a larger version [with every upload](https://developer.chrome.com/docs/webstore/prepare#manifest) and names no exception.
 
 ## Store listing
 
+The page in the store comes in the languages that the package has in [`_locales`](../_locales): English, the default, and Japanese. Visitors who use the store in another language get the English page. (The store does not document this, but the pages of other extensions show it.) Some fields are filled in once for each language, all the others once.
+
+### Once for each language
+
+Choose the language at the top of the tab, under [**Current editing language**](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#localize_your_listing). Fill in its fields and press **Save draft**. Then do the same for the other language.
+
+| Field | English – en (default) | Japanese – ja |
+| --- | --- | --- |
+| Title, Summary | Nothing. They come from the package. | Nothing. They come from the package. |
+| Description | [The English text](#description-in-english-up-to-16000-characters) | [The Japanese text](#description-in-japanese-up-to-16000-characters) |
+| Localized screenshots | The five files in [`en`](en), in the order below | The five files in [`ja`](ja), in the order below |
+| Localized promo video | Nothing. It is [optional](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#graphic-assets). | Nothing |
+
+The screenshots show the same in both languages:
+
+| | English | Japanese | What it shows |
+| --- | --- | --- | --- |
+| 1 | [`screenshot-1-window.png`](en/screenshot-1-window.png) | [`screenshot-1-window.png`](ja/screenshot-1-window.png) | The small window on the page of a file |
+| 2 | [`screenshot-2-editor.png`](en/screenshot-2-editor.png) | [`screenshot-2-editor.png`](ja/screenshot-2-editor.png) | The full view, with the description of a node |
+| 3 | [`screenshot-3-dark.png`](en/screenshot-3-dark.png) | [`screenshot-3-dark.png`](ja/screenshot-3-dark.png) | A larger window in the dark theme |
+| 4 | [`screenshot-4-steps.png`](en/screenshot-4-steps.png) | [`screenshot-4-steps.png`](ja/screenshot-4-steps.png) | A walk through a diagram, step by step |
+| 5 | [`screenshot-5-settings.png`](en/screenshot-5-settings.png) | [`screenshot-5-settings.png`](ja/screenshot-5-settings.png) | The settings |
+
+`go tool make-store-images` takes all the pictures again. It needs the network: it opens the examples of this repository on GitHub, without signing in. Do this when the look of the extension changes, since screenshots have to show the [latest version](https://developer.chrome.com/docs/webstore/best-listing).
+
+### Once for all languages
+
 | Field | What to enter |
 | --- | --- |
-| Title, Summary | Nothing. They come from `name` and `description` in the package. |
-| Description | [The text below](#description-up-to-16000-characters) |
 | Category | **Developer Tools**. It is for people who keep diagrams next to their code. ([Categories](https://developer.chrome.com/docs/webstore/best-practices#choose-category-well)) |
-| Language | **English** |
+| Language | **English**, if the tab still asks for one |
 | Store icon | [`icon-128.png`](icon-128.png) |
-| Screenshots | [`screenshot-1-window.png`](screenshot-1-window.png), [`screenshot-2-editor.png`](screenshot-2-editor.png), [`screenshot-3-dark.png`](screenshot-3-dark.png), [`screenshot-4-japanese.png`](screenshot-4-japanese.png), [`screenshot-5-settings.png`](screenshot-5-settings.png), in this order |
-| Small promo tile | [`promo-small.png`](promo-small.png) |
-| Marquee promo tile, promo video | Nothing. Both are [optional](https://developer.chrome.com/docs/webstore/cws-dashboard-listing). |
+| Global screenshots, global promo video | Nothing. The store shows them [after those of the language](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#order_of_graphic_assets), so English ones would end up on the Japanese page. |
+| Small promo tile | [`promo-small.png`](promo-small.png). It [cannot be localized](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#localize_your_listing) and has no words on it. |
+| Marquee promo tile | Nothing. It is optional. |
 | Official URL | None. It needs a site that is verified in Google Search Console. |
 | Homepage URL | `https://github.com/pollenjp/pjpd#browser-extension-for-github-chrome--edge` |
 | Support URL | `https://github.com/pollenjp/pjpd/issues` |
 | Mature content | Off |
 
-`go tool make-store-images` takes the pictures again. It needs the network: it opens the examples of this repository on GitHub, without signing in. Do this when the look of the extension changes, since screenshots have to show the [latest version](https://developer.chrome.com/docs/webstore/best-listing).
+Press **Save draft** again. The tabs after this one are the same for all languages, too: they are filled in once, in English.
 
-### Description (up to 16,000 characters)
+### The two descriptions
 
-Both languages go into the one field. The dashboard offers a field for each language only to extensions with [`_locales` folders](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#localize_your_listing), which this one does not have.
+- **Both have to say the same.** The dashboard [compares the languages](https://developer.chrome.com/docs/webstore/cws-dashboard-listing#ensure_consistency_between_localizations) and warns of a longer review where they differ. The warning does not stop you: look at both again, and submit them if they agree.
+- **The part on what the extension reads, sends and keeps has to stay in both.** It is the [prominent disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) that the store asks for. The store's [troubleshooting page](https://developer.chrome.com/docs/webstore/troubleshooting) accepts it here, while its [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) wants it in the extension's own interface. There, the note on the settings page says it in short.
 
-The part on what it reads, sends and keeps is the [prominent disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) that the store asks for. It has to stay in. The store's [troubleshooting page](https://developer.chrome.com/docs/webstore/troubleshooting) accepts it here, while its [FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) wants it in the extension's own interface. There, the note on the settings page says it in short.
+### Description in English (up to 16,000 characters)
 
 ```text
 See diagram files on GitHub as diagrams, right on their pages.
@@ -58,7 +86,7 @@ WHICH FILES IT SHOWS
 
 WHAT IT READS, SENDS AND KEEPS
 - It looks at the address of each page that you open on github.com. If it is the page of a .json or .pjpdjson file, it reads that file, to see whether it is a diagram. From the page it takes only the commit that is shown, the color theme and the place of the Raw button.
-- It asks for the file the way the Raw button does, with the login that your browser has there. So it works in private repositories too, for files that you can open yourself. It never asks for a password or an access token.
+- It asks for the file the way the Raw button does, with the login that your browser has on GitHub. So it works in private repositories too, for files that you can open yourself. It never asks for a password or an access token.
 - In the editor you can also open a file from your computer, another file from a public repository, or pJPD's samples. The first stays on your computer, the others come from raw.githubusercontent.com.
 - Nothing is sent to the developer. There is no tracking and no advertising.
 - It keeps only your settings. If you use sync in Chrome, they follow you to your other computers.
@@ -71,27 +99,28 @@ LIMITS
 Source code (MIT license), help and bug reports: https://github.com/pollenjp/pjpd
 
 pJPD for GitHub is an independent project. It is not made, endorsed or sponsored by GitHub, Inc. GitHub is a trademark of GitHub, Inc.
+```
 
---------------------
-日本語
+### Description in Japanese (up to 16,000 characters)
 
+```text
 GitHub にある図のファイルを、そのページで図として見られます。
 
-pJPD は、構成図を 1 つの JSON ファイルで保存する、無料・オープンソースのエディタです。リポジトリでそのファイルを開くと、ふつうは JSON の文字だけが並びます。この拡張機能を入れると、同じページに図も出ます。開いているファイルを読んでブラウザの中で描くだけで、図はどこにも送りません。
+pJPD は、構成図 1 つを 1 つの JSON ファイルに保存する、無料・オープンソースのエディタです。リポジトリでそのファイルを開くと、ふつうは JSON の文字だけが並びます。この拡張機能を入れると、同じページに図も出ます。開いているファイルを読んでブラウザの中で描くだけで、図はどこにも送りません。
 
 できること
 - ファイルのページの隅に、小窓で図を出します。
-- 1 回押すと画面いっぱいに広がり、pJPD のエディタ全体が使えます。拡大する、レイヤーを 1 つずつ見る、手順をたどる、説明を読む、ができます。Esc でページに戻ります。
-- 編集も試せます。編集はどこにも保存されません。残すときは「JSON を出す」でコピーかダウンロードをします。
+- 図をクリックすると、ブラウザの画面いっぱいに広がり、pJPD のエディタ全体が使えます。拡大したり、レイヤーを 1 つずつ見たり、手順をたどったり、説明を読んだりできます。Esc でページに戻ります。
+- 広げた画面では、編集も試せます。編集はどこにも保存されません。残すときは「JSON を出す」でコピーかダウンロードをします。
 - 設定で、自動で出すもの (小窓・ボタンだけ・何も出さない)、小窓の場所と大きさ、言語 (英語・日本語)、配色 (ライト・ダーク) を選べます。
 
 図が出るファイル
-- 名前が .pjpd.json か .pjpdjson で終わるファイル (5 MiB まで。画像を多く含むと、もっと小さいところまで)
+- 名前が .pjpd.json か .pjpdjson で終わるファイル (5 MiB まで。画像を多く含むファイルでは、上限がもっと小さくなります)
 - ほかの .json で、中身が pJPD の図のもの (1 MiB まで)。形だけが図と同じファイルには、小窓の代わりにボタンを出します。
 
 読むもの・送るもの・保存するもの
-- github.com で開いた各ページのアドレスを見ます。.json か .pjpdjson のファイルのページなら、図かどうかを見るためにそのファイルを読みます。ページから取り出すのは、表示中の commit・配色・Raw ボタンの位置だけです。
-- Raw ボタンと同じやり方で、ブラウザのログインを使って読みます。そのため、非公開のリポジトリでも、自分で開けるファイルなら使えます。パスワードやアクセストークンを尋ねることはありません。
+- github.com で開いた各ページのアドレスを見ます。.json か .pjpdjson のファイルのページなら、図かどうかを見るためにそのファイルを読みます。ページから取り出すのは、表示中のコミット・配色・Raw ボタンの位置だけです。
+- Raw ボタンと同じやり方で、ブラウザの GitHub のログインを使って読みます。そのため、非公開のリポジトリでも、自分で開けるファイルなら使えます。パスワードやアクセストークンを尋ねることはありません。
 - エディタでは、自分の PC のファイル、公開リポジトリのほかのファイル、pJPD の見本も開けます。PC のファイルはどこにも送りません。ほかの 2 つは raw.githubusercontent.com から読みます。
 - 開発者には何も送りません。追跡も広告もありません。
 - 保存するのは設定だけです。Chrome の同期を使っていると、ほかの PC にも引き継がれます。

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -25,11 +26,15 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
+// languages are those of the extension, the default first.
+var languages = []string{"en", "ja"}
+
 type manifest struct {
 	ManifestVersion int               `json:"manifest_version"`
 	Name            string            `json:"name"`
 	Version         string            `json:"version"`
 	Description     string            `json:"description"`
+	DefaultLocale   string            `json:"default_locale"`
 	Icons           map[string]string `json:"icons"`
 	Permissions     []string          `json:"permissions"`
 	ContentScripts  []struct {
@@ -112,6 +117,9 @@ func TestBuildHoldsEveryFileItNames(t *testing.T) {
 		named = append(named, war.Resources...)
 	}
 	named = append(named, m.Sandbox.Pages...)
+	for _, lang := range languages {
+		named = append(named, "_locales/"+lang+"/messages.json")
+	}
 	options, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(m.OptionsUI.Page)))
 	if err != nil {
 		t.Fatal(err)
@@ -196,8 +204,9 @@ func TestManifestAllowsNoMoreThanItNeeds(t *testing.T) {
 	}
 
 	wantKeys := []string{
-		"action", "content_scripts", "content_security_policy", "description", "homepage_url", "icons", "manifest_version",
-		"minimum_chrome_version", "name", "options_ui", "permissions", "sandbox", "version", "web_accessible_resources",
+		"action", "content_scripts", "content_security_policy", "default_locale", "description", "homepage_url", "icons",
+		"manifest_version", "minimum_chrome_version", "name", "options_ui", "permissions", "sandbox", "version",
+		"web_accessible_resources",
 	}
 	got := make([]string, 0, len(keys))
 	for k := range keys {
@@ -217,6 +226,68 @@ func TestManifestAllowsNoMoreThanItNeeds(t *testing.T) {
 	wantPages := "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
 	if m.ContentSecurityPolicy.ExtensionPages != wantPages {
 		t.Errorf("policy of the settings page = %q, want %q", m.ContentSecurityPolicy.ExtensionPages, wantPages)
+	}
+}
+
+// messages are the texts of a language in the folder of the extension, by their names.
+func messages(t *testing.T, dir, lang string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "_locales", lang, "messages.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(raw, &all); err != nil {
+		t.Fatalf("_locales/%s/messages.json: %v", lang, err)
+	}
+	out := map[string]string{}
+	for name, m := range all {
+		out[name] = m.Message
+	}
+	return out
+}
+
+// mark stands for a text in the manifest: Chrome puts the one of its own language there.
+var mark = regexp.MustCompile(`__MSG_(\w+)__`)
+
+// Where a language lacks a text, Chrome shows that of the default language without a word, and where that one lacks it too,
+// Chrome does not load the extension.
+func TestEveryLanguageHasTheTextsOfTheManifest(t *testing.T) {
+	out, m, keys := build(t)
+	if m.DefaultLocale != languages[0] {
+		t.Errorf("default_locale = %q, want %q", m.DefaultLocale, languages[0])
+	}
+	var used []string
+	for _, value := range keys {
+		for _, m := range mark.FindAllSubmatch(value, -1) {
+			used = append(used, string(m[1]))
+		}
+	}
+	slices.Sort(used)
+	if !slices.Contains(used, "description") {
+		t.Errorf("the manifest takes the texts %v from _locales, and its description is not among them", used)
+	}
+
+	seen := map[string]string{}
+	for _, lang := range languages {
+		all := messages(t, out, lang)
+		if names := slices.Sorted(maps.Keys(all)); !slices.Equal(names, used) {
+			t.Errorf("%s has the texts %v, the manifest uses %v", lang, names, used)
+		}
+		for name, text := range all {
+			if text != strings.TrimSpace(text) || text == "" || strings.Contains(text, "$") { // $ starts a placeholder
+				t.Errorf("%s: %s = %q", lang, name, text)
+			}
+			if other, twice := seen[text]; twice {
+				t.Errorf("%s: %s is the text of %s", lang, name, other)
+			}
+			seen[text] = lang + ": " + name
+		}
+	}
+	if m.Name != "pJPD for GitHub" {
+		t.Errorf("name = %q, want the same in every language", m.Name)
 	}
 }
 

@@ -48,6 +48,7 @@ type Browser struct {
 }
 
 // Start runs exe headless with a profile in userDataDir and a DevTools pipe. log gets what the browser prints.
+// --lang=<language> among extraArgs makes that the language of the browser, on Linux only.
 func Start(ctx context.Context, exe, userDataDir string, log io.Writer, extraArgs ...string) (*Browser, error) {
 	cmd, cmdW, resR, err := startChromiumPipe(ctx, exe, userDataDir, log, extraArgs)
 	if err != nil {
