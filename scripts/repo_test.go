@@ -885,14 +885,16 @@ func TestDocumentLinksMatchHeadings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list *.md: %v", err)
 	}
-	err = fs.WalkDir(root, "docs", func(name string, d fs.DirEntry, walkErr error) error {
-		if walkErr == nil && !d.IsDir() && path.Ext(name) == ".md" {
-			docs = append(docs, name)
+	for _, dir := range []string{"docs", "extension"} {
+		err = fs.WalkDir(root, dir, func(name string, d fs.DirEntry, walkErr error) error {
+			if walkErr == nil && !d.IsDir() && path.Ext(name) == ".md" {
+				docs = append(docs, name)
+			}
+			return walkErr
+		})
+		if err != nil {
+			t.Fatalf("walk %s/: %v", dir, err)
 		}
-		return walkErr
-	})
-	if err != nil {
-		t.Fatalf("walk docs/: %v", err)
 	}
 
 	type link struct{ at, file, anchor string }
