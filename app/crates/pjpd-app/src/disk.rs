@@ -6,16 +6,13 @@
 //! save that finds other content than the page knows writes nothing ([`SaveOutcome::Conflict`]).
 
 use std::fs;
-use std::hash::{DefaultHasher, Hasher};
+use std::hash::{BuildHasher, DefaultHasher, Hasher, RandomState};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use pjpd_core::examples::is_path_inside_dir;
 use serde::{Deserialize, Serialize};
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Larger files are not read: the page could not show them, and one that appears in the place of the open file must not
 /// take the window with its unsaved edits down.
@@ -213,35 +210,35 @@ pub fn save(path: &Path, content: &str, known: Option<&Stamp>) -> Result<SaveOut
     })
 }
 
+/// Writes a file that is not there yet. If something has the name already, that is an error, and above all a link is not
+/// followed: the folder may have come from somebody else, and the link may lead to a file of the user.
+pub fn write_new(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    let written = file.write_all(content);
+    let _ = file.sync_all(); // not every share can do that
+    drop(file);
+    if written.is_err() {
+        let _ = fs::remove_file(path); // half a file is worth nothing
+    }
+    written
+}
+
 /// Writes `content` into a temporary file next to `path` and puts it in the place of `path`. Returns its metadata.
 fn atomic_write(path: &Path, content: &str) -> Result<fs::Metadata, String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("diagram.pjpdjson");
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(
-        ".{file_name}.pjpd.tmp.{}.{seq}",
-        std::process::id()
-    ));
-
-    let write_res = (|| -> std::io::Result<fs::Metadata> {
-        let mut f = fs::File::create(&tmp_path)?;
-        f.write_all(content.as_bytes())?;
-        let _ = f.sync_all();
-        drop(f);
-        // Taken before the file is in its place, so that it cannot be the metadata of somebody else's later write.
-        fs::metadata(&tmp_path)
-    })();
-
-    let meta = match write_res {
-        Ok(meta) => meta,
-        Err(e) => {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(format!("failed to write temporary file: {e}"));
-        }
-    };
+    // Nobody can guess the name, so nobody can put something there before that stops all saves.
+    let random = RandomState::new().build_hasher().finish();
+    let tmp_path = path.with_file_name(format!(".{file_name}.pjpd.tmp.{random:016x}"));
+    // Taken before the file is in its place, so that it cannot be the metadata of somebody else's later write.
+    let meta = write_new(&tmp_path, content.as_bytes())
+        .and_then(|()| fs::metadata(&tmp_path))
+        .map_err(|e| format!("failed to write temporary file: {e}"))?;
 
     if let Err(e) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
@@ -415,6 +412,20 @@ mod tests {
         fs::remove_file(&file).unwrap();
         saved(save(&file, "{\"id\":\"again\"}", Some(&theirs)).unwrap());
         assert_eq!(fs::read_to_string(&file).unwrap(), "{\"id\":\"again\"}");
+    }
+
+    /// `File::create` would write through the link, and replace a file anywhere else with the diagram.
+    #[test]
+    fn a_new_file_never_goes_through_a_link() {
+        let dir = TempDir::new("write_new");
+        let (other, link) = (dir.path().join("other"), dir.path().join("link"));
+        write_new(&other, b"something else").unwrap();
+        assert!(write_new(&other, b"mine").is_err());
+        if make_link(&other, &link) {
+            assert!(write_new(&link, b"mine").is_err());
+            assert!(is_link(&link));
+        }
+        assert_eq!(fs::read_to_string(&other).unwrap(), "something else");
     }
 
     #[test]
