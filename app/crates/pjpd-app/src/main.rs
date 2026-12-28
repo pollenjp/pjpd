@@ -2,6 +2,8 @@
 
 mod disk;
 mod external_link;
+mod launch;
+mod send;
 #[cfg(test)]
 mod testing;
 #[cfg(all(test, windows))]
@@ -10,17 +12,19 @@ mod webview_tests;
 use std::path::{Path, PathBuf};
 
 use disk::{ensure_writable_target, FileState, LoadedDiagram, SaveOutcome, Stamp};
+use launch::{Launch, SendTarget, SendTargetInfo};
 use pjpd_core::examples::{
     canonical_example_id, discover_examples_dir, list_examples_in_dir,
     load_example_localized_from_dir, ExampleMeta,
 };
+use send::SendOutcome;
 use serde::Serialize;
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
 use tauri::{AppHandle, Manager, State, Window, Wry};
 use tauri_plugin_dialog::DialogExt;
 
 struct AppState {
-    initial_file: Option<PathBuf>,
+    launch: Launch,
     examples_dir: Option<PathBuf>,
 }
 
@@ -44,7 +48,7 @@ impl InitialFile {
 
 #[tauri::command]
 async fn get_initial_file(state: State<'_, AppState>) -> Result<Option<InitialFile>, String> {
-    let Some(path) = state.initial_file.clone() else {
+    let Some(path) = state.launch.file.clone() else {
         return Ok(None);
     };
     let examples_dir = state.examples_dir.clone();
@@ -204,17 +208,21 @@ fn set_window_title(window: Window, title: String) -> Result<(), String> {
         .map_err(|e| format!("failed to set window title: {e}"))
 }
 
-fn parse_initial_file_arg() -> Option<PathBuf> {
-    for arg in std::env::args_os().skip(1) {
-        let s = arg.to_string_lossy();
-        if s.starts_with('-') {
-            continue;
-        }
-        let p = PathBuf::from(arg);
-        // The window goes on reading this file, also after a file dialog changed the working directory of the process.
-        return Some(std::path::absolute(&p).unwrap_or(p));
-    }
-    None
+/// Where the send box sends to, or `None` when the app was started without a send command.
+#[tauri::command]
+fn get_send_target(state: State<'_, AppState>) -> Option<SendTargetInfo> {
+    state.launch.send.as_ref().map(SendTarget::info)
+}
+
+/// Hands `text` to the send command. The page calls this only when the user presses Send.
+#[tauri::command]
+async fn send_to_agent(text: String, state: State<'_, AppState>) -> Result<SendOutcome, String> {
+    let target = state
+        .launch
+        .send
+        .clone()
+        .ok_or_else(|| "the app was started without a send command".to_string())?;
+    off_main_thread(move || send::send(&target, &text, send::TIMEOUT)).await
 }
 
 fn resolve_examples_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -263,13 +271,13 @@ fn create_main_window(app: &AppHandle, adjust: AdjustWindow) -> tauri::Result<()
 type MainWindow<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
 type AdjustWindow = Box<dyn for<'a> FnOnce(MainWindow<'a>) -> MainWindow<'a> + Send>;
 
-fn app(initial_file: Option<PathBuf>, adjust: AdjustWindow) -> tauri::Builder<Wry> {
+fn app(launch: Launch, adjust: AdjustWindow) -> tauri::Builder<Wry> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let examples_dir = resolve_examples_dir(app.handle());
             app.manage(AppState {
-                initial_file,
+                launch,
                 examples_dir,
             });
             create_main_window(app.handle(), adjust)?;
@@ -285,11 +293,14 @@ fn app(initial_file: Option<PathBuf>, adjust: AdjustWindow) -> tauri::Builder<Wr
             list_examples,
             load_example,
             set_window_title,
+            get_send_target,
+            send_to_agent,
         ])
 }
 
 fn main() {
-    app(parse_initial_file_arg(), Box::new(|window| window))
+    let launch = Launch::from_args(std::env::args_os().skip(1));
+    app(launch, Box::new(|window| window))
         .run(tauri::generate_context!())
         .expect("error while running pJPD desktop application");
 }
