@@ -23,6 +23,7 @@ import (
 	"github.com/pollenjp/pjpd/scripts/internal/cdp"
 	"github.com/pollenjp/pjpd/scripts/internal/detailclicks"
 	"github.com/pollenjp/pjpd/scripts/internal/export"
+	"github.com/pollenjp/pjpd/scripts/internal/exttest"
 	"github.com/pollenjp/pjpd/scripts/internal/pngcmp"
 	"github.com/pollenjp/pjpd/scripts/internal/repo"
 	"github.com/pollenjp/pjpd/scripts/internal/testutil"
@@ -363,6 +364,40 @@ func (r *runner) runPage(suiteName, pagePath, query, size string, extraArgs ...s
 	}
 }
 
+// runDriven runs a suite that drives the browser itself over the DevTools pipe. It prints a line for each check to out, then
+// "# done".
+func (r *runner) runDriven(name string, run func(out, log io.Writer)) {
+	_, _ = fmt.Fprintf(r.stdout, "## %s\n", name)
+	if !cdp.PipeSupported {
+		_, _ = fmt.Fprintf(r.stdout, "# %s skipped (--remote-debugging-pipe requires unix fd 3/4)\n", name)
+		return
+	}
+	var out, log bytes.Buffer
+	run(&out, &log)
+	logPath := filepath.Join(r.work, name+".stderr")
+	_ = os.WriteFile(logPath, log.Bytes(), 0o600)
+	text := strings.TrimRight(out.String(), "\r\n")
+	if text == "" {
+		_, _ = fmt.Fprintf(r.stdout, "not ok - %s: no output (%s)\n", name, logPath)
+		r.failed++
+		return
+	}
+	_, _ = fmt.Fprintln(r.stdout, text)
+	sawDone := false
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "not ok") {
+			r.failed++
+		}
+		if line == "# done" {
+			sawDone = true
+		}
+	}
+	if !sawDone {
+		_, _ = fmt.Fprintf(r.stdout, "not ok - %s: missing # done marker\n", name)
+		r.failed++
+	}
+}
+
 // examplePath is the file of a sample: id is "<id>" for the English one and "<id>.ja" for the Japanese one.
 func examplePath(examplesDir, id string) string {
 	return filepath.Join(examplesDir, id+build.SampleExt)
@@ -651,34 +686,9 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	_, _ = fmt.Fprintf(stdout, "# note - With its scripts allowed, a description can still reach: %s\n", resStr)
 
 	// 9c. Real clicks (CDP over pipe)
-	_, _ = fmt.Fprintln(stdout, "## detail-clicks")
-	if !cdp.PipeSupported {
-		_, _ = fmt.Fprintln(stdout, "# detail-clicks skipped (--remote-debugging-pipe requires unix fd 3/4)")
-	} else {
-		var clicksOut, clicksErr bytes.Buffer
-		_ = detailclicks.Run([]string{browserBin, filepath.Join(work, "clicks")}, repoRoot, &clicksOut, &clicksErr)
-		_ = os.WriteFile(filepath.Join(work, "detail-clicks.stderr"), clicksErr.Bytes(), 0o600)
-		clicksText := strings.TrimRight(clicksOut.String(), "\r\n")
-		if clicksText == "" {
-			_, _ = fmt.Fprintf(stdout, "not ok - detail-clicks: no output (%s)\n", filepath.Join(work, "detail-clicks.stderr"))
-			r.failed++
-		} else {
-			_, _ = fmt.Fprintln(stdout, clicksText)
-			sawClicksDone := false
-			for _, line := range strings.Split(clicksText, "\n") {
-				if strings.HasPrefix(line, "not ok") {
-					r.failed++
-				}
-				if line == "# done" {
-					sawClicksDone = true
-				}
-			}
-			if !sawClicksDone {
-				_, _ = fmt.Fprintln(stdout, "not ok - detail-clicks: missing # done marker")
-				r.failed++
-			}
-		}
-	}
+	r.runDriven("detail-clicks", func(out, log io.Writer) {
+		_ = detailclicks.Run([]string{browserBin, filepath.Join(work, "clicks")}, repoRoot, out, log)
+	})
 
 	detailPhoneHTML := filepath.Join(work, "detail-phone.html")
 	r.mustBuild(filepath.Join(fixturesDir, "detail.json"), detailPhoneHTML)
@@ -879,6 +889,11 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 
 	// 12. Build CLI tests
 	r.runBuildSuite(examplesDir)
+
+	// 13. The browser extension for GitHub (CDP over pipe)
+	r.runDriven("extension", func(out, _ io.Writer) {
+		exttest.Suite(ctx, browserBin, filepath.Join(work, "extension"), repoRoot, out, io.Discard)
+	})
 
 	if opts.keep {
 		_, _ = fmt.Fprintf(stdout, "# artifacts kept at: %s\n", work)

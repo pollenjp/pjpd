@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="options.css">
 </head>
 <body>
-<h1><img src="icons/32.png" alt="">pJPD for GitHub</h1>
+<h1><img src="icons/32.png" alt="">pJPD for GitHub<output role="status"></output></h1>
 <form>
   <fieldset>
     <legend data-text="show"></legend>
@@ -17,7 +17,7 @@
   </fieldset>
   <fieldset>
     <legend data-text="place"></legend>
-    <!-- A page of GitHub in small. The window sits where the chosen corner is, in its size on a screen of 1440 x 900. -->
+    <!-- A page of GitHub in small. The window sits where the chosen corner is, in its size on a screen that shows 1440 x 760 of the page. -->
     <div class="screen">
       <label class="top left"><input type="radio" name="corner" value="top-left"><span data-text="top-left"></span></label>
       <label class="top right"><input type="radio" name="corner" value="top-right"><span data-text="top-right"></span></label>
@@ -39,7 +39,6 @@
     <option value="light" data-text="theme-light"></option><option value="dark" data-text="theme-dark"></option>
   </select></label>
 </form>
-<p id="status" role="status"></p>
 <p class="note" data-text="note"></p>
 <script src="lib.js"></script>
 <script src="options.js"></script>

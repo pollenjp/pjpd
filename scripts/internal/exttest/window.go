@@ -113,6 +113,20 @@ func (s *suite) testWindow(repoRoot string) error {
 		return err
 	}
 	s.eq("The window does not take the focus from the page", focus, "BODY")
+	if err := p.script("preview.part('close').focus()", nil); err != nil {
+		return err
+	}
+	if err := p.key("Tab"); err != nil {
+		return err
+	}
+	var on string
+	if err := p.script("preview.root.activeElement ? preview.root.activeElement.tagName : ''", &on); err != nil {
+		return err
+	}
+	if d, err = p.pjpd(); err != nil {
+		return err
+	}
+	s.eq("Tab goes past the small diagram, not into it", []any{on, d.Focused}, []any{"", false})
 
 	var raws []hit
 	for _, h := range s.site.take() {
@@ -141,9 +155,12 @@ func (s *suite) testWindow(repoRoot string) error {
 		[]any{v.Box, v.Name, v.Buttons, v.Saving, v.Frame},
 		[]any{[4]int{0, 0, inner[0], inner[1]}, "map.pjpd.json", []string{"back"}, "Edits here are not saved, neither in this browser nor on GitHub. To keep them, use Export JSON.", true})
 	isEditor := func() bool { d, err = p.pjpd(); return err == nil && d.View == "editor" && d.Focused && d.Whole }
-	within(waitTimeout, isEditor)
+	within(isEditor)
 	s.eq("That is the whole editor, with the keyboard, and the diagram fitted into it",
 		[]any{d.ID, d.View, d.Header, d.Focused, d.Whole}, []any{"map", "editor", true, true, true})
+	if err := s.evaluate(p.session, 0, "window.keysOnPage = ''", nil); err != nil {
+		return err
+	}
 	if err := p.key("t"); err != nil {
 		return err
 	}
@@ -158,7 +175,7 @@ func (s *suite) testWindow(repoRoot string) error {
 	if v, err = p.until(func(v *shown) bool { return v != nil && v.State == "window" }); err != nil {
 		return err
 	}
-	within(waitTimeout, func() bool { d, err = p.pjpd(); return err == nil && d.View == "diagram" && d.Whole })
+	within(func() bool { d, err = p.pjpd(); return err == nil && d.View == "diagram" && d.Whole })
 	s.eq("Esc brings the small window back, with only the diagram", []any{v.Box[2:], v.Buttons, d.View, d.Header, d.Whole},
 		[]any{[]int{480, 320}, []string{"expand", "close", "cover"}, "diagram", false, true})
 	var inShadow string
@@ -171,7 +188,7 @@ func (s *suite) testWindow(repoRoot string) error {
 	if err := p.press(".expand"); err != nil {
 		return err
 	}
-	if !within(waitTimeout, isEditor) {
+	if !within(isEditor) {
 		s.ok("The button spreads it too", false, compact(d))
 	}
 	if err := p.frame("document.getElementById('bLangMenu').click()", nil); err != nil {
@@ -218,7 +235,7 @@ func (s *suite) testWindow(repoRoot string) error {
 	if err := p.press(".close"); err != nil {
 		return err
 	}
-	gone := within(waitTimeout, func() bool { v, err = p.look(); return err == nil && v == nil && len(p.frames()) == 0 })
+	gone := within(func() bool { v, err = p.look(); return err == nil && v == nil && len(p.frames()) == 0 })
 	if err := s.evaluate(p.session, 0, pageState, &after); err != nil {
 		return err
 	}

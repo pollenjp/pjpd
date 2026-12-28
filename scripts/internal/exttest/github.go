@@ -70,6 +70,7 @@ type standIn struct {
 	commit string
 	mode   string
 	hits   []hit
+	taken  []hit
 }
 
 func newStandIn() *standIn {
@@ -100,13 +101,22 @@ func (s *standIn) set(commit, mode string) {
 	s.commit, s.mode = commit, mode
 }
 
-// take returns the requests since the last take, without those of the pages themselves.
+// take returns the requests since the last take.
 func (s *standIn) take() []hit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.hits
+	s.taken = append(s.taken, out...)
 	s.hits = nil
 	return out
+}
+
+// all returns every request so far.
+func (s *standIn) all() []hit {
+	s.take()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.taken
 }
 
 func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +131,7 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	case siteHost:
 		if owner, repo, rest, ok := split(r.URL.EscapedPath(), "raw"); ok {
 			w.Header().Set("Cache-Control", "no-cache")
-			http.Redirect(w, r, "https://"+rawHost+"/"+owner+"/"+repo+"/"+rest, http.StatusFound)
+			http.Redirect(w, r, "https://"+rawHost+"/"+owner+"/"+repo+"/"+rest, http.StatusFound) //nolint:gosec // G710: as GitHub does, to a fixed host
 			return
 		}
 		s.servePage(w, r)
@@ -131,7 +141,15 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		_, _ = fmt.Fprint(w, pageScript)
 	default:
-		_, _ = fmt.Fprint(w, "<!doctype html><title>elsewhere</title><script>window.ran = 1</script>")
+		// Any other host lets everyone read it, so that only the extension itself keeps its frame from doing so.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		if r.Header.Get("Sec-Fetch-Dest") == "image" {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			_, _ = fmt.Fprint(w, `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = fmt.Fprint(w, "<!doctype html><title>elsewhere</title>")
 	}
 }
 

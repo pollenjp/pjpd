@@ -64,7 +64,7 @@ github.com page
 ## The Window
 
 - **One frame**: the small window and the full view are the same `<dialog>` and the same frame, shown with `show`-like and `showModal()`. Expanding is instant, and edits, the step and the place that the full view was zoomed to survive `Esc`.
-- **Small**: title bar with the file name, **Expand** and **Close**. The frame is `inert` under a transparent button, so that the wheel scrolls GitHub's page and a click anywhere expands.
+- **Small**: title bar with the file name, **Expand** and **Close**. The frame lies under a transparent button, so that the wheel scrolls GitHub's page and a click anywhere expands.
 - **Full**: a bar with the file name, the sentence that edits are not saved, and **Close**. The frame has the focus.
 - **`Esc`** first closes what pJPD has open (a menu, a dialog, a description, selected nodes, the cursor in a text field) and then the full view.
 - **Edited**: once the diagram differs from the one on GitHub, the title bar of the small window says that it was edited here and not saved.

@@ -97,7 +97,7 @@ func (s *suite) testContent() error {
 	if err := p.press(".open"); err != nil {
 		return err
 	}
-	if v, err = p.until(func(v *shown) bool { return v != nil && v.State == "full" && v.Ready }); err != nil {
+	if _, err := p.until(func(v *shown) bool { return v != nil && v.State == "full" && v.Ready }); err != nil {
 		return err
 	}
 	if err := p.inEditor(); err != nil {
@@ -121,7 +121,7 @@ func (s *suite) testContent() error {
 	if _, err = p.until(func(v *shown) bool { return v != nil && v.State == "full" }); err != nil {
 		return err
 	}
-	fits := within(waitTimeout, func() bool { d, err = p.pjpd(); return err == nil && d.View == "editor" && d.Whole })
+	fits := within(func() bool { d, err = p.pjpd(); return err == nil && d.View == "editor" && d.Whole })
 	s.eq("Opening it again shows the same frame, with the whole diagram", []any{fits, len(p.frames()), s.rawHits()}, []any{true, 1, []string{}})
 
 	for _, c := range []struct{ name, why string }{
@@ -166,6 +166,33 @@ func (s *suite) testContent() error {
 		return err
 	}
 	s.eq("Spreading it tries again", []any{v.State, v.Message, v.Frame}, []any{"full", "", true})
+
+	slow := make(chan struct{})
+	s.site.put(repoPath+"slow.pjpd.json", file{body: "oops", status: 502})
+	if err := p.load(blobPage + "slow.pjpd.json"); err != nil {
+		return err
+	}
+	if _, err := p.until(func(v *shown) bool { return v != nil && v.Message != "" }); err != nil {
+		return err
+	}
+	s.site.put(repoPath+"slow.pjpd.json", file{body: map3, hold: slow})
+	s.site.take()
+	if err := p.script("preview.open(); preview.back(); preview.open()", nil); err != nil {
+		return err
+	}
+	if v, err = p.look(); err != nil {
+		return err
+	}
+	s.eq("While the file is on its way, the full view says so", v.Message, "Loading the diagram…")
+	close(slow)
+	if _, err := p.untilReady(); err != nil {
+		return err
+	}
+	time.Sleep(300 * time.Millisecond)
+	if v, err = p.look(); err != nil {
+		return err
+	}
+	s.eq("Spreading it twice meanwhile reads the file once and shows it once", []any{v.Message, len(p.frames()), len(s.rawHits())}, []any{"", 1, 1})
 
 	for _, c := range []struct{ name, says string }{{"broken.pjpd.json", "nowhere"}, {"cut.json", "JSON"}} {
 		if err := p.load(blobPage + c.name); err != nil {

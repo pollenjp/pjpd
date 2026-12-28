@@ -99,13 +99,14 @@ async function readUpTo(stream, limit) {
 
 class Preview {
   // home: what it is while it does not cover the window, 'window' or 'button'. got: what readFile returned, if it was asked.
-  constructor(file, home, signal, got = null) {
-    Object.assign(this, { file, home, signal, got, lang: langOf(settings), state: null, frame: null, ready: false, edited: false });
+  constructor(file, home, signal, got = {}) {
+    Object.assign(this, { file, home, signal, bytes: got.bytes, lang: langOf(settings), state: null, frame: null, loading: false, ready: false, edited: false });
     this.build();
     this.place();
     document.documentElement.append(this.host); // not in <body>, which GitHub puts a new one in place of
     this.show(home);
-    if (home === 'window') this.load();
+    if (got.problem) this.say(got.problem, got.status);
+    else if (home === 'window') this.load();
   }
 
   text(key, ...args) { return textOf(this.lang, key, ...args); }
@@ -173,13 +174,10 @@ class Preview {
     this.reach();
   }
 
-  // The frame takes the pointer and the keyboard only in the full view, and shows the editor only there. Before pJPD is
-  // ready it would lose the keyboard again, and could not hear the message.
+  // Tells pJPD which view to show, and gives it the keyboard in the full one. Before it is ready it could take neither.
   reach() {
-    if (!this.frame) return;
-    const full = this.state === 'full';
-    this.frame.inert = !full;
     if (!this.ready) return;
+    const full = this.state === 'full';
     if (full) this.frame.focus();
     this.frame.contentWindow.postMessage({ pjpd: 'view', view: full ? 'editor' : 'diagram' }, '*');
   }
@@ -189,26 +187,22 @@ class Preview {
     this.part(this.home === 'window' ? 'expand' : 'open').focus({ preventScroll: true });
   }
 
-  async open() {
+  open() {
     this.show('full');
-    if (this.frame) return;
-    if (!this.got?.bytes) {
-      this.say('loading');
-      const got = await readFile(this.file, MAX_DIAGRAM_BYTES, this.signal);
-      if (this.signal.aborted) return;
-      this.got = got;
-    }
     this.load();
   }
 
-  // Hands the file to pJPD, in the frame.
+  // Reads the file, if that is still to be done, and hands it to pJPD in the frame.
   async load() {
-    this.say('loading');
-    const { bytes, problem, status } = this.got, payload = bytes ? await payloadOf(bytes) : '';
-    if (this.signal.aborted || this.frame) return;
-    if (problem) { this.say(problem, status); return; }
-    if (payload.length > MAX_PAYLOAD_CHARS) { this.say('tooLarge'); return; }
+    if (this.frame || this.loading) return;
     if (!chrome.runtime?.id) { this.say('reloaded'); return; }
+    this.loading = true;
+    this.say('loading');
+    const got = this.bytes ? { bytes: this.bytes } : await readFile(this.file, MAX_DIAGRAM_BYTES, this.signal);
+    const payload = got.bytes ? await payloadOf(got.bytes) : '';
+    this.loading = false;
+    if (this.signal.aborted) return;
+    if (got.problem || payload.length > MAX_PAYLOAD_CHARS) { this.say(got.problem || 'tooLarge', got.status); return; }
     const query = new URLSearchParams({ embed: this.state === 'full' ? 'editor' : 'diagram', lang: this.lang, theme: themeOf(settings, document) });
     this.frame = element('iframe', {
       title: this.text('label', this.file.name),
@@ -217,7 +211,6 @@ class Preview {
       src: `${chrome.runtime.getURL('pjpd.html')}?${query}#load=${payload}`,
     });
     this.part('body').prepend(this.frame);
-    this.reach();
   }
 
   // What pJPD tells from the frame (see "Embedded in another page" in index.html).

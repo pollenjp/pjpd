@@ -13,9 +13,9 @@ const PAGE_TEXTS = {
     'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left', 'bottom-right': 'Bottom right',
     'width': 'Width', 'height': 'Height',
     'lang': 'Language', 'lang-auto': "The browser's",
-    'theme': 'Theme of the diagram', 'theme-github': 'The same as GitHub', 'theme-system': 'The same as the system', 'theme-light': 'Light', 'theme-dark': 'Dark',
-    'saved': 'Saved', 'failed': 'Could not be saved. Try again.',
-    'note': 'The extension reads the file whose page is open, with the login that this browser has on GitHub. The diagram stays in this browser.',
+    'theme': 'Diagram theme', 'theme-github': 'The same as GitHub', 'theme-system': 'The same as the system', 'theme-light': 'Light', 'theme-dark': 'Dark',
+    'saved': 'Saved', 'failed': 'Not saved. Try again.',
+    'note': "Only the file whose page is open is read, with this browser's login on GitHub. The diagram stays in this browser.",
   },
   ja: {
     'show': 'GitHub で図を開いたとき',
@@ -28,12 +28,12 @@ const PAGE_TEXTS = {
     'width': '幅', 'height': '高さ',
     'lang': '言語', 'lang-auto': 'ブラウザと同じ',
     'theme': '図の配色', 'theme-github': 'GitHub と同じ', 'theme-system': 'システムと同じ', 'theme-light': 'ライト', 'theme-dark': 'ダーク',
-    'saved': '保存しました', 'failed': '保存できませんでした。もう一度試してください。',
-    'note': '拡張機能は、開いているページのファイルを、このブラウザの GitHub のログインで読みます。図はこのブラウザの外へ出ません。',
+    'saved': '保存しました', 'failed': '保存できません。もう一度試してください。',
+    'note': '開いているページのファイルだけを、このブラウザの GitHub のログインで読みます。図はこのブラウザの外へ出ません。',
   },
 };
 
-const form = document.forms[0], status = document.getElementById('status');
+const form = document.forms[0], status = document.querySelector('output');
 let settings;
 
 (async () => {

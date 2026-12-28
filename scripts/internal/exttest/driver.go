@@ -201,7 +201,7 @@ func (p *page) world() int {
 // script evaluates expr where the content script runs, with its variables and functions in reach.
 func (p *page) script(expr string, out any) error {
 	world := 0
-	if !within(waitTimeout, func() bool { world = p.world(); return world != 0 }) {
+	if !within(func() bool { world = p.world(); return world != 0 }) {
 		return errors.New("the content script did not run")
 	}
 	return p.s.evaluate(p.session, world, expr, out)
@@ -242,8 +242,8 @@ func (p *page) frame(expr string, out any) error {
 }
 
 // within tries cond until it holds or the time is up.
-func within(limit time.Duration, cond func() bool) bool {
-	for deadline := time.Now().Add(limit); ; time.Sleep(25 * time.Millisecond) {
+func within(cond func() bool) bool {
+	for deadline := time.Now().Add(waitTimeout); ; time.Sleep(25 * time.Millisecond) {
 		if cond() {
 			return true
 		}
@@ -289,7 +289,7 @@ func (p *page) look() (*shown, error) {
 func (p *page) until(cond func(*shown) bool) (*shown, error) {
 	var last *shown
 	var err error
-	if !within(waitTimeout, func() bool {
+	if !within(func() bool {
 		last, err = p.look()
 		return err == nil && cond(last)
 	}) && err == nil {
@@ -341,7 +341,7 @@ func (p *page) reach(run func(string, any) error, target string, at [2]float64) 
 		return err
 	}
 	nudge := 0.0
-	if !within(waitTimeout, func() bool {
+	if !within(func() bool {
 		nudge = 1 - nudge
 		var reached bool
 		return p.mouse("mouseMoved", at[0]+nudge, at[1], nil) == nil && run("globalThis.reached", &reached) == nil && reached
@@ -354,7 +354,7 @@ func (p *page) reach(run func(string, any) error, target string, at [2]float64) 
 // inEditor waits until the full view has settled: the editor has the keyboard and the diagram is fitted into it.
 func (p *page) inEditor() error {
 	settled := `(() => { const before = JSON.stringify(view); fit(); return document.documentElement.dataset.embed === 'editor' && document.hasFocus() && JSON.stringify(view) === before; })()`
-	if !within(waitTimeout, func() bool {
+	if !within(func() bool {
 		var ok bool
 		return p.frame(settled, &ok) == nil && ok
 	}) {

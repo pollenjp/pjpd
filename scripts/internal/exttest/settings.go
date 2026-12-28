@@ -84,7 +84,7 @@ func (s *suite) testSettings() error {
 		return err
 	}
 	s.eq("A page that is open takes a new corner and size at once, with the same window", []any{v.Box, room.Mine}, []any{[4]int{16, room.Height - 16 - 240, 600, 240}, true})
-	fitted := within(waitTimeout, func() bool { d, err := github.pjpd(); return err == nil && d.Whole })
+	fitted := within(func() bool { d, err := github.pjpd(); return err == nil && d.Whole })
 	s.ok("The diagram is fitted into the new size", fitted, "")
 	if err := choose("width", "20"); err != nil {
 		return err
@@ -109,7 +109,7 @@ func (s *suite) testSettings() error {
 	}
 	s.eq("The settings page changes its language with the setting", []any{form["legend"], form["lang2"], form["unnamed"]}, []any{"GitHub で図を開いたとき", "ja", []string{}})
 	var d inPJPD
-	within(waitTimeout, func() bool { d, err = github.pjpd(); return err == nil && d.Lang == "ja" && d.Theme == "dark" })
+	within(func() bool { d, err = github.pjpd(); return err == nil && d.Lang == "ja" && d.Theme == "dark" })
 	s.eq("Language and theme reach the diagram that is open", []any{d.Lang, d.Theme}, []any{"ja", "dark"})
 	var tip string
 	if err := github.script("preview.part('expand').title", &tip); err != nil {
@@ -127,7 +127,7 @@ func (s *suite) testSettings() error {
 	if err := choose("show", "button"); err != nil {
 		return err
 	}
-	if v, err = github.until(func(v *shown) bool { return v != nil && v.State == "button" }); err != nil {
+	if _, err := github.until(func(v *shown) bool { return v != nil && v.State == "button" }); err != nil {
 		return err
 	}
 	if err := github.load(blobPage + "docs/map.pjpd.json"); err != nil {
@@ -171,7 +171,7 @@ func (s *suite) testSettings() error {
 	if err := choose("show", "nothing"); err != nil {
 		return err
 	}
-	if !within(waitTimeout, func() bool { v, err = github.look(); return err == nil && v == nil }) {
+	if !within(func() bool { v, err = github.look(); return err == nil && v == nil }) {
 		s.ok("The button goes away with the setting", false, compact(v))
 	}
 	s.site.take()
@@ -210,14 +210,17 @@ func (s *suite) testSettings() error {
 		return err
 	}
 	defer popup.close()
-	var wide struct {
-		Body   int  `json:"body"`
-		Scroll bool `json:"scroll"`
+	var size struct {
+		Width  int `json:"width"`
+		Height int `json:"height"`
 	}
-	if err := s.evaluate(popup.session, 0, "({ body: document.body.offsetWidth, scroll: document.documentElement.scrollWidth > innerWidth })", &wide); err != nil {
-		return err
+	for _, lang := range []string{"en", "ja"} {
+		if err := s.evaluate(popup.session, 0, "settings.lang = "+js(lang)+"; render(); ({ width: document.body.offsetWidth, height: document.body.offsetHeight })", &size); err != nil {
+			return err
+		}
+		s.ok("The settings page fits into a popup, which is 600px high at most, with room for other fonts ("+lang+")",
+			size.Width >= 300 && size.Width <= 480 && size.Height <= 580, compact(size))
 	}
-	s.ok("The settings page is as narrow as a popup has to be", wide.Body >= 300 && wide.Body <= 480 && !wide.Scroll, compact(wide))
 	for _, m := range s.b.Events(options.session) {
 		if m.Method == "Runtime.exceptionThrown" || (m.Method == "Log.entryAdded" && strings.Contains(string(m.Params), "Content Security Policy")) {
 			s.ok("The settings page has no errors", false, string(m.Params))
