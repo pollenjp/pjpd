@@ -865,6 +865,32 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.inject(umlHTML, "umlShapes", examplesJS)
 	r.runPage("umlShapes", umlHTML, "?lang=ja", "1400,900")
 
+	// 9m. The desktop bridge, with a stand-in for the app
+	fakeTauri, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "fake-tauri.js"))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "read scripts/fake-tauri.js: %v\n", err)
+		return 1
+	}
+	desktopRaw, _ := os.ReadFile(filepath.Join(fixturesDir, "desktop.json"))
+	desktopJSON := escapeAngles(strings.TrimRight(string(desktopRaw), "\r\n"))
+	const desktopFile = "'/work/orders.pjpdjson'"
+	for _, suite := range []struct{ name, pre string }{
+		{"desktopReload", "__desk.start(" + desktopFile + "," + desktopJSON + ");"},
+		{"desktopConflict", "__desk.start(" + desktopFile + "," + desktopJSON + ");"},
+		// An edge to a node that is not there.
+		{"desktopWaits", "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
+		// No file yet.
+		{"desktopLater", "__desk.initial=" + desktopFile + ";window.__later=" + desktopJSON + ";__desk.slow.get_initial_file=1000;"},
+		// The file takes a while to come.
+		{"desktopSlow", "__desk.start(" + desktopFile + "," + desktopJSON + ");__desk.slow.get_initial_file=2000;"},
+		{"desktopSlowSave", "__desk.start(" + desktopFile + "," + desktopJSON + ");__desk.slow.get_initial_file=2000;"},
+	} {
+		pagePath := filepath.Join(work, suite.name+".html")
+		_ = copyFile(indexHTML, pagePath)
+		r.inject(pagePath, suite.name, string(fakeTauri)+suite.pre)
+		r.runPage(suite.name, pagePath, "?lang=en", "")
+	}
+
 	// 10. Headless export CLI tests
 	r.runExportSuite(examplesDir, fixturesDir)
 

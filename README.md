@@ -34,7 +34,7 @@
 - **Open from a URL** — Scripts and tools (such as a coding agent that wrote a diagram JSON) can open the editor with a diagram already loaded by putting it in the URL fragment (`#load=…`), or point at a local file (`#file=…`) or at a file in a public GitHub repository (`#gh=…`). The fragment never leaves your browser. See [Open a diagram from a URL](#open-a-diagram-from-a-url) and [Open a diagram from a public GitHub repository](#open-a-diagram-from-a-public-github-repository).
 - **Diagrams on GitHub itself** — With the optional extension for Chrome and Edge, a diagram file shows its diagram on its own page on GitHub, in private repositories too: in a small window that spreads to the full editor. See [Browser Extension for GitHub](#browser-extension-for-github-chrome--edge).
 - **Sample gallery** — Explore the 15 bilingual examples of [`examples/`](examples/) (`examples/<id>.pjpd.json` in English and `examples/<id>.ja.pjpd.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests, and three UML samples (**E-Commerce Order Fulfillment**, **Release Approval Pipeline** and **Service Deployment Lifecycle**) showcase swimlane activities, vertical-spine Fork/Join pipelines and composite state machines. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
-- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
+- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
 
 ## Quick Start
 
@@ -295,6 +295,16 @@ The button of the extension in the toolbar opens its settings. They are kept in 
 | `pjpd-app.exe` | Native desktop editor (1 file = 1 window, `Ctrl+O` open, `Ctrl+S` direct save, `Ctrl+Shift+S` Save As, drag-and-drop, read-only bundled samples). |
 | `pjpd-open.exe` | Windowless `.json` dispatcher: opens `*.pjpdjson`, `*.pjpd.json`, and plain `.json` files whose top-level `"editor": {"name": "pJPD"}` in `pjpd-app.exe`, and forwards all other `.json` files to your saved fallback app (with loop guard and Windows **Open With** dialog fallback). |
 | `pjpd.exe` | Console CLI for per-user (`HKCU`, no Administrator required) file association setup: `register`, `unregister`, `status`, and `open <file>`. |
+
+### Files that change outside the app
+
+The app looks at the open file about twice a second, so a window follows a diagram that something else writes: a coding agent, a text editor or another window.
+
+- **Without unsaved edits**, the change is loaded at once. The zoom and position, the layer, the step, the selection and the open description stay as they are, and `Ctrl+Z` goes back to the diagram before the change.
+- **With unsaved edits**, a bar asks whether to load the change (your edits are discarded; `Ctrl+Z` brings them back) or to keep your edits. Saving never overwrites a change that you have not been shown: it asks first.
+- **While the file cannot be read as a diagram** (half written, or with an error in it), the diagram on screen stays. After a few seconds the bar says what is wrong, and the file is loaded once it can be read. A file given at the start opens the same way, as soon as it is there and can be read.
+
+The bundled samples are not watched.
 
 ### Download from GitHub Releases (recommended)
 

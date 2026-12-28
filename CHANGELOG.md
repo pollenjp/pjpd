@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **The desktop app follows the open file.** When something else changes the file, such as a coding agent, a text editor or another window, the app loads the change within about half a second and keeps what is on screen: the zoom and position, the layer, the step, the selection and the open description. `Ctrl+Z` goes back to the diagram before the change. With unsaved edits, a bar asks whether to load the change or to keep the edits. A file that cannot be read as a diagram (half written, or with an error in it) leaves the diagram as it is, and after a few seconds the bar says what is wrong with it; the file is loaded once it can be read. A file given at the start opens the same way. The bundled samples are not watched. See [Files that change outside the app](README.md#files-that-change-outside-the-app).
+- **Saving in the desktop app no longer overwrites changes made elsewhere.** `Ctrl+S` replaced the file whatever it held. When the file holds a change that the window has not shown, saving now asks first.
+- **The desktop app saves diagrams without `source`, `title` or `id` as valid JSON.** It wrote `undefined` for the missing value, and the file did not open again. To repair such a file, delete the line (`"source": undefined,`).
+- **The Read-Only badge of the desktop app shows only for read-only files.** It was always there.
+- **Reset in the desktop app waits for your answer.** It put the first diagram back before you had answered the question.
+- **The desktop app saves through symbolic links.** It replaced the link with a file of its own and left the file behind it as it was.
+
 ## 0.2.2 — 2026-12-28
 
 - **A browser extension shows diagrams on GitHub.** With the new optional extension for Chrome and Edge, a file page of GitHub shows the diagram of a `.pjpd.json` or `.pjpdjson` file, or of a `.json` file that names pJPD as its `editor`, in a small window that spreads to the full editor. A `.json` file that only has the shape of a diagram gets a button. It works in private repositories, with the login of the browser and without a token, sends the diagram nowhere, and writes nothing to GitHub: edits in it are not saved. Its settings page decides what is shown, where and how large, and in which language and theme. It is not in a store: `go tool build-extension` writes a folder for **Load unpacked** (see the README).
