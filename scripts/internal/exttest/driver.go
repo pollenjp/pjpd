@@ -313,7 +313,9 @@ func (p *page) mouse(kind string, x, y float64, more map[string]any) error {
 	return err
 }
 
-// press clicks in the middle of the part of the extension that sel names, wherever it has moved to by then.
+// press clicks in the middle of the part of the extension that sel names, wherever it has moved to by then. If that part moves
+// away while the mouse button is down, the browser makes no click of it, and press says so. While the small window still moves by
+// itself (Preview.place), a test has to wait until it stands still.
 func (p *page) press(sel string) error {
 	part := "preview.root.querySelector(" + js(sel) + ")"
 	middle := func() ([2]float64, error) {
@@ -321,10 +323,23 @@ func (p *page) press(sel string) error {
 		err := p.script("(r => [r.left + r.width / 2, r.top + r.height / 2])("+part+".getBoundingClientRect())", &at)
 		return at, err
 	}
+	if err := p.script("globalThis.clicked = false; "+part+".addEventListener('click', () => { globalThis.clicked = true; }, { once: true })", nil); err != nil {
+		return fmt.Errorf("%s: %w", sel, err)
+	}
 	if err := p.hold(p.script, part, middle); err != nil {
 		return fmt.Errorf("%s: %w", sel, err)
 	}
-	return p.release()
+	if err := p.release(); err != nil {
+		return err
+	}
+	var clicked bool
+	var err error
+	within(func() bool { err = p.script("globalThis.clicked", &clicked); return err != nil || clicked })
+	if clicked {
+		return nil
+	}
+	now, gone := middle()
+	return errors.Join(fmt.Errorf("%s was pressed at %v and released there, but not clicked: it is at %v now", sel, p.at, now), err, gone)
 }
 
 // hold presses the mouse button on the element that target names, where run evaluates it, at the place that where tells.
@@ -380,14 +395,19 @@ func (p *page) drag(dx, dy float64) error {
 
 // inEditor waits until the full view has settled: the editor has the keyboard and the diagram is fitted into it.
 func (p *page) inEditor() error {
-	settled := `(() => { const before = JSON.stringify(view); fit(); return document.documentElement.dataset.embed === 'editor' && document.hasFocus() && JSON.stringify(view) === before; })()`
-	if !within(func() bool {
-		var ok bool
-		return p.frame(settled, &ok) == nil && ok
-	}) {
-		return errors.New("the editor never settled")
+	var now struct {
+		View   string `json:"view"`
+		Focus  bool   `json:"focus"`
+		Fitted bool   `json:"fitted"`
 	}
-	return nil
+	var err error
+	if within(func() bool {
+		err = p.frame(`(() => { const before = JSON.stringify(view); fit(); return { view: document.documentElement.dataset.embed, focus: document.hasFocus(), fitted: JSON.stringify(view) === before }; })()`, &now)
+		return err == nil && now.View == "editor" && now.Focus && now.Fitted
+	}) {
+		return nil
+	}
+	return errors.Join(fmt.Errorf("the editor never settled: %s", compact(now)), err)
 }
 
 // spot is where the middle of a node is on the page, in the full view.
