@@ -5,3 +5,4 @@ app/dist/
 app/resources/
 app/target/
 app/crates/pjpd-app/gen/
+extension/dist/

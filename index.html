@@ -32,6 +32,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;font-size:13px}
 #app{display:grid;grid-template-rows:auto auto auto 1fr;grid-template-columns:1fr 300px;height:100vh;--detail-w:clamp(280px,30vw,480px)}
+#app[hidden]{display:none}
 /* Rows: header, layer bar, step bar, then the 1fr row. The canvas, the description panel (while open) and the side panel
    always sit in the 1fr row, also when the layer bar or the step bar is hidden. */
 #canvasWrap{grid-row:4;grid-column:1}
@@ -304,6 +305,13 @@ svg#cv.panning{cursor:grabbing}
 #dropOverlay .drop-box{background:var(--panel);border:2px dashed var(--accent);border-radius:14px;padding:28px 40px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:6px}
 #dropOverlay strong{font-size:16px;color:var(--accent)}
 #dropOverlay span{font-size:12px;color:var(--muted)}
+/* ---- In a frame of another page (?embed=diagram, ?embed=editor; see "Embedded in another page" below) ---- */
+:root.embed-wait #app{visibility:hidden}
+:root[data-embed="diagram"] :is(header,#layerBar,#stepBar,#topBars,#hint,#legendBox,#detailPanel,#panel,.fold-grip){display:none}
+:root[data-embed="diagram"] #app{display:block}
+:root[data-embed="diagram"] #canvasWrap{height:100%}
+:root[data-embed="diagram"] #cv *{cursor:inherit}
+:root[data-embed] #app[hidden]{display:none}
 @media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:auto auto auto 1fr 40vh} aside{border-left:0;border-top:1px solid var(--line)} header{padding:8px 10px}
   #toolbar{margin:0 4px} #bExpand{margin-right:6px} .hdr-end{gap:5px;padding-left:6px}
   #bSafe{padding:3px 7px 3px 6px;gap:4px} #bLangMenu{padding:0 6px 0 8px;gap:3px}
@@ -410,6 +418,7 @@ svg#cv.panning{cursor:grabbing}
 @media (max-width:760px){#side{grid-row:5;grid-column:1;overflow:auto} #side>#panel{flex:none} #sendBox{order:-1;max-height:none;border-left:0;border-top:1px solid var(--line)}}
 </style>
 <script>(()=>{let t='';try{const q=(new URLSearchParams(location.search).get('theme')||'').toLowerCase();if(q==='light'||q==='dark'||q==='system')t=q}catch(e){}if(!t)try{const s=(localStorage.getItem('pjpd:theme')||localStorage.getItem('arch-diagram-editor:theme')||'').toLowerCase();if(s==='light'||s==='dark'||s==='system')t=s}catch(e){}if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}else document.documentElement.style.colorScheme='light dark'})()</script>
+<script>(()=>{const m=/[?&]embed=(diagram|editor)(?=&|$)/.exec(location.search),h=document.documentElement;if(m){h.dataset.embed=m[1];h.classList.add('embed-wait')}})()</script>
 </head>
 <body>
 <div id="app">
@@ -606,6 +615,24 @@ function applyTheme(){
 }
 applyTheme();
 
+// ---- Embedded in another page (?embed=diagram, ?embed=editor) ----
+// For a page that shows pJPD in a frame, such as the browser extension for GitHub (extension/). "diagram" shows only the
+// canvas, which can be moved and zoomed but not edited; "editor" shows everything. In both, nothing of a diagram is kept in
+// this browser or taken from it (edits, the view of layers and legend, which scripts may run), so that it never takes the
+// place of the diagram in the address. Scripts in descriptions never run: the page around the frame shows diagrams of others
+// next to something else, and scripts could still reach the network and take the keyboard. Until the diagram is open the page
+// shows nothing, not even the sample, and if it cannot be opened, only why.
+// The page around the frame switches between the two and hears what it cannot see for itself. No message carries anything
+// of the diagram, so it does not matter who else hears it:
+//   {pjpd:'ready'}                         the diagram in the address is open, or its errors are shown
+//   {pjpd:'edited',edited:true|false}      the diagram starts or stops to differ from the one that was opened
+//   {pjpd:'escape'}                        Esc had nothing left to close here
+//   {pjpd:'view',view:'diagram'|'editor'}  the only one that comes in: switch to that view
+// The head of this page reads the parameter, so that the editor does not flash up first. Without it nothing here runs.
+const EMBED=!!document.documentElement.dataset.embed;
+const diagramOnly=()=>document.documentElement.dataset.embed==='diagram';
+function tellAround(m){if(EMBED)window.parent.postMessage(m,'*')}
+
 // ---- i18n ----
 const LANG_KEY='pjpd:lang', LEGACY_LANG_KEY='arch-diagram-editor:lang';
 // The description mark (a page, 📄) as inline SVG, so it looks the same on every OS (also drawn on nodes and in the panel).
@@ -692,6 +719,9 @@ const I18N={
     themeTip:t=>`カラーテーマを切り替える (現在: ${t})`, themeMenu:'カラーテーマ', themeSystem:'システム', themeLight:'ライト', themeDark:'ダーク',
     safeTitle:'図のデータはブラウザの外へ出ません',
     safeBody:'このページはお使いのブラウザの中で動き、図のデータを外部のサーバーへ送信しません。編集内容はこのブラウザ (localStorage) にだけ保存されます。ページが外へつなぎに行くのは、GitHub から図を開くとき (「JSON を読む」の「GitHub から開く」か、URL の #gh=) と、このページに入っていない見本を選んだとき・未編集の見本の表示中に UI の言語を切り替えたとき (この repo の examples/ の日英ファイルを読む) だけです。どちらも、1 つのファイルを GitHub (raw.githubusercontent.com) から取ってくるだけで、図のデータは送りません。',
+    safeBodySaved:'編集内容はこのブラウザ (localStorage) にだけ保存されます。', helpHtmlSaved:'状態はこのブラウザに自動で残ります',
+    notSaved:'ここでの編集は保存されません。残すには「JSON を出す」を使ってください。',
+    embedErrTitle:'この図は表示できません',
     samplePlaceholder:'見本を選ぶ…', sampleBusy:'見本を読み込み中…',
     sampleTip:'見本の図に切り替える (既定の見本は日英ともこのページに入っていて、ほかは UI の言語に合わせて GitHub のこの repo の examples/ から読む)',
     sampleTipBundled:'見本の図に切り替える (どれも日英ともこの HTML に入っている)',
@@ -792,6 +822,7 @@ const I18N={
     detailFrameNote:'閉じた枠の中だけで表示しています。スクリプトと外への通信は止めています。リンクは新しいタブで開きます (referrer は送りません)。',
     detailFrameNoteRun:'スクリプトはこの枠の中だけで動いています。説明そのものは fetch や画像などで外から読めませんが、上の注意も読んでください。リンクは新しいタブで開きます。',
     detailScriptsOff:'この説明にはスクリプトがあります (止めています)。',
+    detailScriptsNever:'この説明にはスクリプトがあります。ここでは動きません。',
     detailScriptsOn:'この説明のスクリプトを動かしています。',
     detailRun:'スクリプトを実行する', detailStop:'スクリプトを止める',
     detailRunTitle:'この図のこの説明にだけ、このブラウザで許可します (本文が変わると許可は消えます)',
@@ -1006,6 +1037,9 @@ const I18N={
     themeTip:t=>`Change color theme (current: ${t})`, themeMenu:'Color theme', themeSystem:'System', themeLight:'Light', themeDark:'Dark',
     safeTitle:'Your diagrams never leave your browser',
     safeBody:'This page works inside your browser and never sends your diagram data to any server. Edits are saved only in this browser (localStorage). The page goes out to the network only when you open a diagram from GitHub ("Open from GitHub" in Load JSON, or #gh= in the URL) or choose a sample that the page does not carry — or switch the UI language while viewing an unedited sample — (a file of examples/ in this repository): it then downloads that one file from GitHub (raw.githubusercontent.com) and sends none of your diagram data.',
+    safeBodySaved:'Edits are saved only in this browser (localStorage).', helpHtmlSaved:'Edits are auto-saved in browser localStorage.',
+    notSaved:'Edits here are not saved. To keep them, use Export JSON.',
+    embedErrTitle:'This diagram cannot be shown',
     samplePlaceholder:'Samples…', sampleBusy:'Loading sample…',
     sampleTip:'Switch to a sample diagram (the default sample is in this page in English and Japanese; the others are read in the current language from examples/ of this repository on GitHub)',
     sampleTipBundled:'Switch to a sample diagram (all of them are in this HTML in both languages)',
@@ -1108,6 +1142,7 @@ const I18N={
     detailFrameNote:'Shown only inside a closed frame: scripts and network access are blocked. Links open in a new tab (no referrer is sent).',
     detailFrameNoteRun:'Scripts run only inside this frame. The description itself cannot load anything from the network (fetch, images, …), but read the warning above. Links open in a new tab.',
     detailScriptsOff:'This description has scripts (stopped).',
+    detailScriptsNever:'This description has scripts. They do not run here.',
     detailScriptsOn:'The scripts of this description are running.',
     detailRun:'Run scripts', detailStop:'Stop scripts',
     detailRunTitle:'Allow scripts for this description of this diagram, in this browser only (any change to the text takes the permission away)',
@@ -1253,6 +1288,8 @@ function detectLang(){
 }
 let LANG=detectLang();
 const T=(k,...args)=>{const v=I18N[LANG][k];return typeof v==='function'?v(...args):v};
+// A text that says where edits are kept (k: safeBody, helpHtml). In a frame of another page they are not.
+const savingText=k=>EMBED?T(k).replace(T(k+'Saved'),T('notSaved')):T(k);
 // ---- Folding the panels right of the canvas (the description panel and the side panel) ----
 // Each panel has its own grip (fold / show) and lock, remembered in this browser only (never in the diagram JSON). A
 // folded panel without its lock comes back when a node with a description is clicked (description panel) or anything is
@@ -2044,13 +2081,13 @@ function layoutTree(st,opt={}){
   return st;
 }
 function fingerprint(s){let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(16).padStart(8,'0')}
-function showLoadError(errs){
+function showLoadError(errs,title=T('errTitle'),guide=T('errGuide')){
   document.getElementById('app').hidden=true;
   const box=document.createElement('div');box.id='load-error';
-  const h=document.createElement('h1');h.textContent=T('errTitle');
+  const h=document.createElement('h1');h.textContent=title;
   const ul=document.createElement('ul');
   (Array.isArray(errs)?errs:[String(errs)]).forEach(m=>{const li=document.createElement('li');li.textContent=m;ul.appendChild(li)});
-  const p=document.createElement('p');p.textContent=T('errGuide');
+  const p=document.createElement('p');p.textContent=guide;
   box.append(h,ul,p);
   document.body.appendChild(box);
 }
@@ -2136,7 +2173,7 @@ function sampleInitialState(raw,autoRouteOn){
 }
 function loadSavedState(){
   S=null;savedBase=BASE;
-  for(const k of [KEY,...legacyStorageKeysFor(META)]){
+  for(const k of EMBED?[]:[KEY,...legacyStorageKeysFor(META)]){
     try{const raw=JSON.parse(localStorage.getItem(k));
       if(raw&&raw.v===2&&raw.state&&Array.isArray(raw.state.nodes)){S=raw.state;savedBase=raw.base;break}}catch(e){}
   }
@@ -2162,13 +2199,13 @@ if(STANDALONE&&savedBase===BASE&&JSON.stringify(S)===JSON.stringify(withLayers(c
   activeSample=SAMPLES[0].id;activeSampleLang=sampleLangOf(LANG);
 }
 
-let view={x:0,y:0,k:1}, sel=null, connectMode=false, connectSrc=null, autoRoute=false, hist=[], seq=Date.now()%100000;
+let view={x:0,y:0,k:1}, viewMoved=false, sel=null, connectMode=false, connectSrc=null, autoRoute=false, hist=[], seq=Date.now()%100000;
 const cv=document.getElementById('cv'), panel=document.getElementById('panel'), hint=document.getElementById('hint');
 const NS='http://www.w3.org/2000/svg';
 const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
 let desktopHooks=null;
 let docRev=0,docRevs=0; // which diagram S belongs to: every one opened or reloaded gets the next number
-function save(){try{localStorage.setItem(KEY,JSON.stringify({v:2,base:savedBase,saved:new Date().toISOString(),state:canonical()}))}catch(e){}pruneScriptPermissions();if(desktopHooks)desktopHooks.onSave()}
+function save(){if(EMBED)syncEdited();else try{localStorage.setItem(KEY,JSON.stringify({v:2,base:savedBase,saved:new Date().toISOString(),state:canonical()}))}catch(e){}pruneScriptPermissions();if(desktopHooks)desktopHooks.onSave()}
 function newId(p){const used=new Set([...S.nodes,...S.edges,...S.groups].map(o=>o.id));let id;do{id=p+(seq++)}while(used.has(id));return id}
 function push(){hist.push(JSON.stringify(canonical())); if(hist.length>200)hist.shift()}
 // A step of the history is the state as JSON, or, for a reload of the file (desktop app), the state together with the diagram
@@ -2218,6 +2255,7 @@ function nodeBounds(n){
   return b;
 }
 function fit(){
+  viewMoved=false; // until the viewer pans or zooms
   syncPos();
   const lv=curLv(),d=drawnOf(S,lv),xs=[],ys=[];
   d.nodes.forEach(n=>{const b=nodeBounds(n);xs.push(b.x0,b.x1);ys.push(b.y0,b.y1)});
@@ -3854,7 +3892,7 @@ function renderPanel(){
     <div style="color:var(--muted);margin-top:8px;font-size:12px">${esc(T('multiHint'))}</div>${legend()}`;
     applyBulkLayerIndeterminate();return}
   const o=find(sel);
-  if(!o){panel.innerHTML=`<h2>${esc(T('helpTitle'))}</h2><div style="color:var(--muted);line-height:1.7">${T('helpHtml')}</div>${legend()}`;return}
+  if(!o){panel.innerHTML=`<h2>${esc(T('helpTitle'))}</h2><div style="color:var(--muted);line-height:1.7">${savingText('helpHtml')}</div>${legend()}`;return}
   if(sel.t==='n'){
     const kObj=KINDS[o.kind], kSh=kindShape(kObj), kLabel=kindName(o.kind,kObj);
     panel.innerHTML=`<h2>${esc(T('nodeTitle'))}</h2>
@@ -3944,7 +3982,7 @@ function applyChromeLang(){
   bGitHub.title=T('ghTip');
   bGitHub.setAttribute('aria-label',T('ghTip'));
   document.getElementById('safeTipTitle').textContent=T('safeTitle');
-  document.getElementById('safeTipBody').textContent=T('safeBody');
+  document.getElementById('safeTipBody').textContent=savingText('safeBody');
   bExpand.setAttribute('aria-label',T('bExpand'));
   document.getElementById('bLayer').title=T('bLayerTip');
   document.getElementById('bIcons').title=T('bIconsTip');
@@ -4140,7 +4178,7 @@ let drag=null;
 cv.addEventListener('pointerdown',ev=>{
   const p=toWorld(ev),t=ev.target, ng=t.closest('[data-n]'), eg=t.closest('[data-e]'), rz=t.dataset.rz, gg=t.closest('[data-g]');
   try{cv.setPointerCapture(ev.pointerId)}catch(e){}
-  if(ev.button===1||ev.button===2||spaceDown){ev.preventDefault();drag={kind:'pan',sx:ev.clientX,sy:ev.clientY,vx:view.x,vy:view.y};cv.classList.add('panning');return}
+  if(ev.button===1||ev.button===2||spaceDown||diagramOnly()){ev.preventDefault();drag={kind:'pan',sx:ev.clientX,sy:ev.clientY,vx:view.x,vy:view.y};cv.classList.add('panning');return}
   if(ev.button!==0)return;
   const now=performance.now(), isDbl=now-lastDown.t<400&&Math.hypot(ev.clientX-lastDown.x,ev.clientY-lastDown.y)<6;
   lastDown=isDbl?{t:0,x:0,y:0}:{t:now,x:ev.clientX,y:ev.clientY};
@@ -4189,7 +4227,7 @@ cv.addEventListener('pointermove',ev=>{if(!drag)return;const p=toWorld(ev),snap=
     drag.inner.forEach(i=>{i.c.x=g.x+i.ox;i.c.y=g.y+i.oy});shiftBends(drag.bends,g.x-drag.gx,g.y-drag.gy);drag.moved=true;render()}
   else if(drag.kind==='rz'){drag.o.w=Math.max(120,snap(drag.w+p.x-drag.sx));drag.o.h=Math.max(60,snap(drag.h+p.y-drag.sy));drag.moved=true;render()}
   else if(drag.kind==='end'){drag.px=p.x;drag.py=p.y;const n=nodeAt(p);drag.hover=n?n.id:null;render()}
-  else if(drag.kind==='pan'){view.x=drag.vx-(ev.clientX-drag.sx)/view.k;view.y=drag.vy-(ev.clientY-drag.sy)/view.k;applyView()}
+  else if(drag.kind==='pan'){view.x=drag.vx-(ev.clientX-drag.sx)/view.k;view.y=drag.vy-(ev.clientY-drag.sy)/view.k;viewMoved=true;applyView()}
 });
 function nodeAt(p){const vis=computeVisibility(S,S.layers.length?layerView:null);for(let i=S.nodes.length-1;i>=0;i--){const n=S.nodes[i],nv=vis.nodes.get(n.id);if(nv==='dim'||nv==='hide')continue;if(p.x>=n.x&&p.x<=n.x+n.w&&p.y>=n.y&&p.y<=n.y+n.h)return n}return null}
 cv.addEventListener('pointerup',()=>{
@@ -4223,11 +4261,14 @@ function onDbl(t,p){
   addNode(p.x,p.y)}
 let lastDown={t:0,x:0,y:0};
 cv.addEventListener('wheel',ev=>{ev.preventDefault();const p=toWorld(ev),f=Math.exp(-ev.deltaY*0.0015),k=Math.min(3,Math.max(0.25,view.k*f));
-  const r=cv.getBoundingClientRect();view.k=k;view.x=p.x-(ev.clientX-r.left)/k;view.y=p.y-(ev.clientY-r.top)/k;applyView()},{passive:false});
-window.addEventListener('resize',applyView);
+  const r=cv.getBoundingClientRect();view.k=k;view.x=p.x-(ev.clientX-r.left)/k;view.y=p.y-(ev.clientY-r.top)/k;viewMoved=true;applyView()},{passive:false});
+window.addEventListener('resize',()=>{if(EMBED&&!viewMoved)refit();else applyView()});
 document.addEventListener('keyup',ev=>{if(ev.key===' ')spaceDown=false});
 window.addEventListener('blur',()=>{spaceDown=false});
-document.addEventListener('keydown',ev=>{if(errDialog.open)return;const inField=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+document.addEventListener('keydown',ev=>{if(errDialog.open)return;
+  if(EMBED&&ev.key==='Escape'&&!ev.isComposing){escapeEmbedded();return}
+  if(diagramOnly())return;
+  const inField=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='z'&&!inField){ev.preventDefault();undo();return}
   if(inField)return;
   // ← → go through the steps: only in a diagram with steps, without modifier keys and while no dialog is open.
@@ -5547,8 +5588,9 @@ document.getElementById('nKeep').onclick=()=>{closeNotice();takeUrlStep(false)};
 //   …/index.html#step=<N>   (also after the others: #load=…&step=N, #file=…&step=N, #gh=…&step=N)
 // Either way the diagram opens like "Open as new diagram". The fragment is removed with history.replaceState
 // once read (even on failure) so that a reload does not load it again; ?lang= stays. step=N opens step N of that
-// diagram (0 is the whole diagram), after a #file= one once the file is chosen.
-function clearHash(){try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}}
+// diagram (0 is the whole diagram), after a #file= one once the file is chosen. In a frame of another page (EMBED) the
+// fragment stays, so that loading the frame again shows its diagram again and not the sample.
+function clearHash(){if(!EMBED)try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}}
 // The fragment's parts load=…, file=…, gh=… and step=…, joined with &. A part that does not start with one of these keys belongs
 // to the value before it, so an unencoded path with & in it still reads as one path (base64url never has &).
 function hashParts(h){
@@ -5604,6 +5646,7 @@ function loadIncoming(parsed){
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw [T('errObj')];
   loadDocument(parsed,{mode:'new',restoreSaved:true,incoming:true});
   closeModal();
+  if(EMBED){clearEmbedError();refit()}
 }
 // ---- Open a diagram from a public GitHub repository (#gh= and "Open from GitHub" in Load JSON) ----
 // The page's only network access, and only when the viewer opens such a URL or presses the button: it downloads that one
@@ -5718,7 +5761,7 @@ async function openFromHash(){
   const step=p.step==null?null:decodePart(p.step);
   if(p.load!=null){
     try{loadIncoming(await decodeLoadPayload(decodePart(p.load)))}
-    catch(e){showError(T('loadFailUrl')+errList(e));return}
+    catch(e){if(EMBED)showEmbedError(e);else showError(T('loadFailUrl')+errList(e));return}
     if(step!=null)applyUrlStep(step);
     return;
   }
@@ -5726,7 +5769,7 @@ async function openFromHash(){
     // A whole URL may come encoded with encodeURIComponent (https%3A%2F%2F…); the short form keeps its %XX for each part.
     const v=/^https?%3A/i.test(p.gh)?decodePart(p.gh):p.gh;
     try{await openFromGitHub(v)}
-    catch(e){showError(T('loadFailGh')+errList(e));return}
+    catch(e){if(EMBED)showEmbedError(e);else showError(T('loadFailGh')+errList(e));return}
     if(step!=null)applyUrlStep(step);
     return;
   }
@@ -5737,14 +5780,75 @@ async function openFromHash(){
   }
   applyUrlStep(step);
 }
-window.addEventListener('hashchange',()=>{hashLoad=openFromHash()});
+window.addEventListener('hashchange',()=>{hashLoad=openFromHash().then(embedReady)});
+
+// ---- In a frame of another page (EMBED, see "Embedded in another page" near the top) ----
+const openDialogs=()=>[modal,imgModal,layerModal,iconModal].filter(m=>m.style.display==='flex');
+function closeDialogs(){closeModal();closeImage();closeLayerModal();closeIconModal()}
+// Fits the diagram again, once the canvas has a size (in a hidden frame it has none).
+function refit(){const r=cv.getBoundingClientRect();if(r.width&&r.height)fit()}
+// Whether the diagram differs from the one that was opened (openedAs: that one, once it is there). The keys are put in order
+// for this: looking at one layer and going back leaves the same diagram with its keys in another order.
+let openedAs=null, edited=false;
+const keysInOrder=(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v;
+const asJson=()=>JSON.stringify(canonical(),keysInOrder);
+function syncEdited(){
+  if(openedAs===null)return;
+  const now=asJson()!==openedAs;
+  if(now!==edited){edited=now;tellAround({pjpd:'edited',edited})}
+}
+// The diagram in the address is open, or its errors are shown: from here on, a change is an edit.
+function embedReady(){
+  if(!EMBED)return;
+  document.documentElement.classList.remove('embed-wait');
+  openedAs=asJson();
+  syncEdited();
+  tellAround({pjpd:'ready'});
+}
+// The errors of a diagram that cannot be opened take the place of the page, so that nobody takes what was there before (at
+// the start, the sample) for that diagram.
+function showEmbedError(e){clearEmbedError();showLoadError(Array.isArray(e)?e:[errList(e)],T('embedErrTitle'),'')}
+function clearEmbedError(){const b=document.getElementById('load-error');if(b){b.remove();document.getElementById('app').hidden=false}}
+// The diagram alone always starts fitted. The editor comes back where the viewer had panned or zoomed it to.
+let editorView=null;
+function setEmbedView(v){
+  if(v===document.documentElement.dataset.embed)return;
+  if(v==='diagram'){
+    closeDialogs();closeError();closeThemeMenu(false);closeLangMenu(false);connectMode=false;connectSrc=null;setNodes(new Set());
+    editorView=viewMoved?{...view}:null;
+  }
+  document.documentElement.dataset.embed=v;
+  renderAll();layoutToolbar();refit();
+  if(v==='editor'&&editorView){view=editorView;viewMoved=true;applyView()}
+}
+// Esc closes one thing after the other here (a dialog, a line being drawn, the selection of nodes, the cursor in a text), and
+// with nothing left it goes to the page around the frame. Menus and descriptions have closed before this (see the header).
+function escapeEmbedded(){
+  const at=document.activeElement,typing=at.matches('textarea,select,input:not([type=range],[type=checkbox],[type=radio],[type=color])');
+  const used=typing||openDialogs().length>0||connectMode||!!sel&&(sel.t==='m'||sel.t==='n');
+  if(at!==document.body)at.blur();
+  closeDialogs();connectMode=false;connectSrc=null;if(sel&&(sel.t==='m'||sel.t==='n'))setNodes(new Set());renderAll();
+  if(!used)tellAround({pjpd:'escape'});
+}
+if(EMBED){
+  window.addEventListener('message',ev=>{
+    const m=ev.data;
+    if(ev.source===window.parent&&m&&m.pjpd==='view'&&(m.view==='diagram'||m.view==='editor'))setEmbedView(m.view);
+  });
+  // A file dropped on the diagram alone does nothing. (Left to the browser, it would take the place of this page.)
+  for(const t of ['dragenter','dragover','dragleave','drop'])window.addEventListener(t,ev=>{
+    if(!diagramOnly()||!hasFiles(ev))return;
+    ev.preventDefault();ev.stopImmediatePropagation();
+    if(t==='dragover')ev.dataTransfer.dropEffect='none';
+  },true);
+}
 
 // ---- Layer management ----
 const LAYER_PALETTE=['#2563eb','#16a34a','#ea580c','#9333ea','#dc2626','#0891b2','#db2777','#ca8a04'];
 const layerBar=document.getElementById('layerBar'), layerModal=document.getElementById('layerModal'), layerList=document.getElementById('layerList');
 let layerView={all:true,active:new Set(),showBase:true,hiddenMode:'dim',barOpen:null};
 function loadLayerView(){
-  for(const k of [VIEW_KEY,...legacyStorageKeysFor(META).map(x=>x+':view')]){
+  for(const k of EMBED?[]:[VIEW_KEY,...legacyStorageKeysFor(META).map(x=>x+':view')]){
     try{const raw=JSON.parse(localStorage.getItem(k));
       if(raw&&typeof raw==='object'){
         layerView.all=raw.all!==false;
@@ -5761,7 +5865,7 @@ function loadLayerView(){
 }
 // The view of this diagram in this browser: the layer filter, how steps are highlighted (not the current step) and whether
 // the legend is shown (only once the viewer chose).
-function saveLayerView(){try{localStorage.setItem(VIEW_KEY,JSON.stringify({all:layerView.all,active:[...layerView.active],showBase:layerView.showBase,hiddenMode:layerView.hiddenMode,barOpen:layerView.barOpen,stepMode:stepView.mode,
+function saveLayerView(){if(!EMBED)try{localStorage.setItem(VIEW_KEY,JSON.stringify({all:layerView.all,active:[...layerView.active],showBase:layerView.showBase,hiddenMode:layerView.hiddenMode,barOpen:layerView.barOpen,stepMode:stepView.mode,
   ...(legendView===null?{}:{legend:legendView})}))}catch(e){}}
 // The legend box over the canvas (and the state of its toolbar button), redrawn only when what it lists changes.
 const legendBox=document.getElementById('legendBox'), legendClose=document.getElementById('legendClose'), bLegend=document.getElementById('bLegend');
@@ -6295,17 +6399,19 @@ function detailHasScripts(html){
 // diagram, not in Export JSON — and written only by the Run / Stop button. Another text has another hash, so a changed
 // description is stopped again, and pruneScriptPermissions() (on every save) drops this diagram's pairs whose text is
 // gone, so an undo does not bring a permission back either. The key never equals a diagram's own key
-// ('pjpd:' + name), whatever the diagram's id is.
+// ('pjpd:' + name), whatever the diagram's id is. In a frame of another page (EMBED) nothing is ever allowed.
 const SCRIPT_OK_KEY='pjpd/allowed-scripts', LEGACY_SCRIPT_OK_KEY='arch-diagram-editor/allowed-scripts', SCRIPT_OK_MAX=200;
 let scriptOk=[], scriptOkStore=true;
 const okPair=p=>Array.isArray(p)&&p.length===2&&typeof p[0]==='string'&&typeof p[1]==='string'&&/^[0-9a-f]{64}$/.test(p[1]);
 function scriptPermissions(){
+  if(EMBED)return [];
   if(!scriptOkStore)return scriptOk; // no localStorage: this page keeps them until it is closed
   let raw;try{raw=localStorage.getItem(SCRIPT_OK_KEY);if(raw===null)raw=localStorage.getItem(LEGACY_SCRIPT_OK_KEY)}catch(e){scriptOkStore=false;return scriptOk}
   let v=null;try{v=JSON.parse(raw)}catch(e){}
   return scriptOk=Array.isArray(v)?v.filter(okPair):[];
 }
 function saveScriptPermissions(list){
+  if(EMBED)return;
   scriptOk=list.slice(-SCRIPT_OK_MAX);
   if(scriptOkStore)try{if(scriptOk.length)localStorage.setItem(SCRIPT_OK_KEY,JSON.stringify(scriptOk));else{localStorage.removeItem(SCRIPT_OK_KEY);localStorage.removeItem(LEGACY_SCRIPT_OK_KEY)}}catch(e){scriptOkStore=false}
 }
@@ -6462,9 +6568,10 @@ function renderItemDetail(n){
   detailScriptsBar.hidden=!(f&&has);detailRunOn=!!(f&&on);
   if(f&&has){
     detailScriptsBar.classList.toggle('on',on);
-    document.getElementById('detailScriptsMsg').textContent=T(on?'detailScriptsOn':'detailScriptsOff');
+    document.getElementById('detailScriptsMsg').textContent=T(EMBED?'detailScriptsNever':on?'detailScriptsOn':'detailScriptsOff');
     detailRun.textContent=T(on?'detailStop':'detailRun');detailRun.title=T(on?'detailStopTitle':'detailRunTitle');
-    document.getElementById('detailScriptsRisk').textContent=T('detailScriptsRisk');
+    const risk=document.getElementById('detailScriptsRisk');risk.textContent=T('detailScriptsRisk');
+    risk.hidden=detailRun.hidden=EMBED;
   }
   detailNote.hidden=!f;detailNote.textContent=f?T(on?'detailFrameNoteRun':'detailFrameNote'):'';
 }
@@ -6832,7 +6939,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{render
 renderAll();requestAnimationFrame(fit);
 if(!/^#(?:pjpd|pjp|arch)-export(;|$)/.test(decodeURIComponent(location.hash)))restoreIconPackDb();
 // Resolves once a #load= / #file= / #gh= fragment present at startup has been handled (tests await it).
-let hashLoad=openFromHash();
+let hashLoad=openFromHash().then(embedReady);
 
 // ---- Desktop App Bridge (Tauri v2) ----
 // Active only inside the native Tauri desktop app (window.__TAURI__.core).

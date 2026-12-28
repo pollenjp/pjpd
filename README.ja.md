@@ -24,7 +24,7 @@ English: [README.md](README.md)
 - **畳める右の欄** — 説明の欄と編集の欄は、それぞれ左の端に三角の入った半丸のつまみを持ちます。▶ で欄を畳んで図を広げ、◀ で出します。畳んだ欄は、説明のある箱か線を押す（説明の欄）・何かを選ぶ（編集の欄）と自分で出てきます。つまみの下の鍵（lock。説明の欄は欄の頭にもあります）を掛けると畳んだままになり、説明や選んだ物が待っている間はつまみに点が付き、つまみを押すと出ます。手順の本文は説明の欄と一緒に畳みます。欄ごとの畳んだ状態と lock はこのブラウザに覚え、図の JSON には入れません。狭い画面では、つまみは編集の欄の上に横に並び、下向き・上向きになります。
 - **線の種類・札・アイコン** — `edgeKinds` で線に色・線種・太さ・両端の印（✕・開いた矢じり・丸・両側の矢印など）を持たせ、アクセスの許可と拒否・信頼（AssumeRole）・ポリシーの付与を 1 枚の図で描き分けられます。線の種類は横の欄でも選べます。`badges` で箱に色つきの小さな札（暗号化・公開・MFA など）を付け、`icon` で SVG のマークアップか `data:` の URI の絵を箱の左に出せます（絵は画像としてだけ描き、外から何も読みません）。詳しくは「[線の種類](docs/json-format.ja.md#線の種類-edgekinds)」「[札](docs/json-format.ja.md#札-badges)」「[アイコン](docs/json-format.ja.md#アイコンと公式アイコンパック-icon-iconkey)」。
 - **公式アイコンパックのローカル読込（`iconKey`・`.zip` / `.svg`）** — 箱・`kinds`・`groupKinds` に任意の識別キー `iconKey`（`"gcp/cloud-run"`・`"aws/ec2"`・`"azure/aks"`・`"k8s/ing"` など）を付けられます。手元にダウンロードした各ベンダーの公式アイコンパック（`.zip` または `.svg`。複数追加マージ・画面へのドラッグ＆ドロップ対応）をツールバーの **「アイコンパック」** から読み込むと、**ブラウザ内だけで展開**して `iconKey` に自動適用します（外部通信ゼロ。IndexedDB が使える環境ではこのブラウザ内に保持）。Google Cloud（Core > Category > Legacy の優先順で統合）・AWS・Azure・Kubernetes（unlabeled 優先）に対応し、未読込時は図に内蔵された自作の MIT SVG（`icon`）へそのままフォールバックします。**「画像を出す」** は適用中の公式アイコン付きで描き、**「JSON を出す」** は意図しない他社アイコンの再配布を防ぐため既定では `iconKey` と元の自作 `icon` のみを書き出します（手元共有・オフライン保存用に `data:image/svg+xml;base64,…` で埋め込む任意チェックボックス付き）。詳しくは「[アイコンと公式アイコンパック](docs/json-format.ja.md#アイコンと公式アイコンパック-icon-iconkey)」。
-- **入れ子のグループ・境界スタイル・UML ノード形状** — グループの中にグループを置けます（`parent` は自動配置に置き場所を伝え、画面ではほかの枠に丸ごと入ったグループがその中にあります）。アカウントの中にリージョン、リージョンの中に VPC、VPC の中に AZ とサブネットを描けます。グループを動かすと中のグループも動き、**G** は一番内のグループの中に囲み、「変更点を出す」は置き場所を `アカウント › リージョン › VPC` で書きます。`groupKinds` でグループの枠に色・塗り・線種・左上のアイコンに加えて見た目 `style`（標準の `"box"`、UML スイムレーンの `"swimlane"`、UML 複合状態の `"composite"`）を指定できます。また `kinds.<k>.shape` と `nodes[].shape` で 12 種のノード形状（`rect`・`round`・`action`・`diamond` ◇・`initial` ●・`final` ◉・`flow-final` ⊗・`bar` 同期バー・`send` ▶・`receive` ▷・`note` 折れ紙注釈・`state` `entry/do/exit` 区切り線付き状態ボックス）に対応し、ひし形斜辺・円周への正確なポート吸着と凡例スウォッチを備えています。詳しくは「[入れ子のグループ](docs/json-format.ja.md#入れ子のグループ)」「[境界の種類](docs/json-format.ja.md#境界の種類-groupkinds)」「[ノードの形状](docs/json-format.ja.md#ノードの形状-kindskshape-nodesshape)」。
+- **入れ子のグループ・境界スタイル・UML ノード形状** — グループの中にグループを置けます（`parent` は自動配置に置き場所を伝え、画面ではほかの枠に丸ごと入ったグループがその中にあります）。アカウントの中にリージョン、リージョンの中に VPC、VPC の中に AZ とサブネットを描けます。グループを動かすと中のグループも動き、**G** は一番内のグループの中に囲み、「変更点を出す」は置き場所を `アカウント › リージョン › VPC` で書きます。`groupKinds` でグループの枠に色・塗り・線種・左上のアイコンに加えて見た目 `style`（標準の `"box"`、UML スイムレーンの `"swimlane"`、UML 複合状態の `"composite"`）を指定できます。また `kinds.<k>.shape` と `nodes[].shape` で 12 種のノード形状（`rect`・`round`・`action`・`diamond` ◇・`initial` ●・`final` ◉・`flow-final` ⊗・`bar` 同期バー・`send` ▶・`receive` ▷・`note` 折れ紙注釈・`state` `entry/do/exit` 区切り線付き状態ボックス）に対応し、ひし形斜辺・円周への正確なポート吸着と凡例スウォッチを備えています。詳しくは「[入れ子のグループ](docs/json-format.ja.md#入れ子のグループ)」「[境界の種類](docs/json-format.ja.md#境界の種類-groupkinds)」「[ノードの形状](docs/json-format.ja.md#ノードの形状-kindskshapenodesshape)」。
 - **凡例** — 図が使う境界・箱・線の種類、色のあるレイヤー、変更の印を並べた凡例を、キャンバスの右下に出し（ツールバーの **「凡例」** で出し入れ）、書き出す画像の下にも足せます（`--legend`）。線の種類か境界の種類を使う図では既定で出し、`"legend"` があればそれに従います。ほかの図の見た目と書き出しは前と同じです。詳しくは「[凡例](docs/json-format.ja.md#凡例-legend)」。
 - **直感的な編集操作** — ノード移動（5px スナップ）・グループ移動（帯のドラッグで中の箱ごと移動）・範囲選択・`Shift`+クリック複数選択・線の接続（`E`）・グループ作成/囲み（`G`）・線端の付け替え・ダブルクリックでの関節追加/削除・複製（`Ctrl+D`）・元に戻す（`Ctrl+Z`）に対応。
 - **変更点 Markdown & SVG / PNG 書き出し** — 元の図との差分を会話に貼れる Markdown で出力する **「変更点を出す」**、白背景のクリーンな SVG/PNG を保存する **「画像を出す」**（同一 `frame` での before/after 画素一致対応）を備えています。
@@ -32,6 +32,7 @@ English: [README.md](README.md)
 - **ライト / ダークテーマ切替** — 既定は OS の設定に追従（**システム**）し、**LANG** の隣のテーマメニュー（または `?theme=system|light|dark`）からいつでも **ライト** / **ダーク** へ切り替えられます。選択は `localStorage` で `compare.html` と共有され、SVG/PNG 書き出し画像は常に白背景のライト配色を保ちます。
 - **1 行に収まるツールバー** — ツールバーは折り返しません。入りきらないボタンは右端の **▾** の先にあり、押すと下の行に全部並びます（広げたかどうかはこのブラウザに残ります）。
 - **URL で図を渡して開く** — 図の JSON を持つ script や道具（図の JSON を書いたコーディングエージェントなど）は、URL の fragment（`#load=…`）に図を入れて、読み込んだ状態のエディタを開けます。手元のファイルを指す口（`#file=…`）と、public な GitHub の repo のファイルを指す口（`#gh=…`）もあります。fragment はブラウザの外へ出ません。詳しくは「[URL で図を渡して開く](#url-で図を渡して開く)」と「[public な GitHub の repo の図を開く](#public-な-github-の-repo-の図を開く)」。
+- **GitHub の画面で図を見る** — Chrome・Edge 向けの拡張機能（任意）を入れると、GitHub の図のファイルのページに、その図が出ます。private な repo でも使えます。小窓に出し、そこからエディタを画面いっぱいに広げられます。詳しくは「[GitHub 用のブラウザ拡張](#github-用のブラウザ拡張-chrome--edge)」。
 - **見本ギャラリー** — ヘッダーの **「見本を選ぶ…」** から、[`examples/`](examples/) の全 15 種類の見本図（英語版 `examples/<id>.pjpd.json` と日本語版 `examples/<id>.ja.pjpd.json` の計 30 ファイル。既定は 9 ノード・3 グループ・11 エッジの基本の Web アプリ）を切り替えられます。**「Web アプリ (手順つき)」** は写真を 1 枚上げる流れを 6 つの手順で辿る見本、**「Web アプリ (レイヤーごとの配置)」** はレイヤー「非同期の処理」だけを選ぶとそのレイヤーの配置に並び替わる見本、**「拠点のネットワーク (木の形)」** はネットワークを木の形に並べた見本で、2D 密集配置のクラウド・コンテナ構成図（**Google Cloud の Vaultwarden 構成**・**Google Cloud の Matrix チャット基盤**・**Kubernetes アプリ基盤**）では入れ子の境界・月額試算・マニフェスト例とともに `iconKey` による公式アイコンパック差し替えを試せます。さらに 3 種の UML 見本（**EC 注文処理スイムレーン**・**リリース承認縦スパイン**・**デプロイメント複合状態マシン**）で 12 ノード形状と 3 グループスタイルを確認できます。ページには既定の見本が日英とも入っていて、ほかは選んだときに UI の言語に合わせて GitHub から読みます（「[見本](#見本)」）。
 - **ローカルデスクトップアプリ (任意・Windows / Tauri v2)** — [`app/`](app/) をビルドすると、Windows エクスプローラーから `.pjpdjson`（および pJPD の `.json`）をダブルクリックで直接開き、そのまま上書き保存（`Ctrl+S` / `Ctrl+Shift+S`、1 ファイル = 1 ウィンドウ）できます。コーディングエージェントなどが外で書き換えたファイルにも付いていき、図の横の欄からそのエージェントに文を返せます。見本はインストール先の日英 `examples/*.pjpdjson` からオフラインで読取専用ロードされます。詳しくは「[デスクトップアプリ (Windows / Tauri v2)](#デスクトップアプリ-windows--tauri-v2)」。
 
@@ -54,6 +55,7 @@ English: [README.md](README.md)
 
 - `?lang=ja` / `?lang=en` — 初期表示の UI 言語を指定します。
 - `?theme=system` / `?theme=light` / `?theme=dark` — 初期表示のカラーテーマを指定します（既定: `system`）。
+- `?embed=diagram` / `?embed=editor` — ほかのページの枠（iframe）に入れるときに使います。`diagram` は URL の `#load=`・`#gh=` の図だけを出し、動かす・拡大縮小だけができます。`editor` はエディタ全体を出します。どちらも編集をブラウザに保存せず、保存してある編集が図の代わりに出ることも、説明のスクリプトが動くこともありません。ブラウザ拡張が使います。
 
 ### URL で図を渡して開く
 
@@ -144,7 +146,7 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 ```
 
 - `<ref>` は branch・tag・commit の SHA で、GitHub の URL と同じ位置に置きます。`HEAD` は既定の branch です。`/` を含む branch 名（`feature/new-flow`）もそのまま使えます。写した URL の末尾の `?plain=1`・`#L10` は無視します。`#gh=` には URL 全体を `encodeURIComponent` したものも置けます。短い形では、空白などの文字は `%20` のように書きます。
-- 読めるのは **public** な repo だけです。エディタは token を送らず、GitHub へのログインも持ちません（OAuth も personal access token も扱いません）。GitHub は private な repo のファイルにも、無いファイルと同じく 404 を返すので、誤りの文は「読めるのは public な repo のファイルだけ」と書き、repo・branch・パスの綴りも確かめるよう促します。
+- 読めるのは **public** な repo だけです。エディタは token を送らず、GitHub へのログインも持ちません（OAuth も personal access token も扱いません）。GitHub は private な repo のファイルにも、無いファイルと同じく 404 を返すので、誤りの文は「読めるのは public な repo のファイルだけ」と書き、repo・branch・パスの綴りも確かめるよう促します。private な repo の図は「[ブラウザ拡張](#github-用のブラウザ拡張-chrome--edge)」で見られます。
 - 開いた図は `#load=` と同じに扱います。新しい図として開き、同じ `id` の編集が残っていれば帯で選ばせ、`&step=N` も効き、誤りも同じ知らせに出ます。
 - **ページが外へつなぎに行くとき。** `#gh=` か **「GitHub から開く」** のとき（と、ページに入っていない見本を選んだとき。「[見本](#見本)」）だけ、ページが `raw.githubusercontent.com` からその 1 つのファイルを取ってきます（cookie も referrer も送りません）。図のデータは送りません。取りに行く先は owner・repo・ref・パスから組み立てるので、ほかの URL は取りに行く前に断ります。その URL を開くかボタンを押すまでは何も取りに行きません。push して数分のうちは、GitHub が前の版を返すことがあります（GitHub 側のキャッシュ）。
 
@@ -155,7 +157,7 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 | ページ | ほかの見本を読む所 |
 | --- | --- |
 | [GitHub Pages](https://pollenjp.github.io/pjpd/) | `https://raw.githubusercontent.com/pollenjp/pjpd/<commit>/examples/<id>[.ja].pjpd.json`。commit はそのページを出した commit なので、一覧とファイルが食い違わない |
-| clone した `index.html` をファイルとして開いたとき（`file://`） | 同じアドレスの `main` |
+| clone した `index.html` をファイルとして開いたとき（`file://`）と、ブラウザ拡張 | 同じアドレスの `main` |
 | `go tool build` で組んだ HTML | どこにも取りに行かない。`examples/*.pjpd.json`（日英 30 ファイルすべて）を持っているので、ネットにつながらなくても選択と言語追従が動く |
 
 - **未編集の見本** を表示している間に **LANG**（`JA ⇄ EN`）を切り替えると、選択中のレイヤーや手順の位置を保ったまま同じ見本の切替先言語版へ自動で差し替わります。図を 1 つでも編集した後や手元の JSON を開いているときは、編集内容を壊さないよう UI の文言だけを切り替えます。
@@ -220,6 +222,66 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 先頭の `editor` は、JSON だけを渡された人に向けて、この JSON を開くエディタの名前・repo・license（図の中身ではなく、エディタの license）を示します。エディタは書き出す JSON のすべてで先頭に書き（**「JSON を出す」** と、下の `go tool export` の `--align`・`--write-json`）、読むときは見ないので、手やエージェントで書く JSON にも先頭に書いてください（「[エディタ](docs/json-format.ja.md#エディタ-editor)」）。
 
 `detail` は箱（や線）を押したときに開く説明（任意）です。既定はテキストで、`"detailFormat": "html"` にすると HTML として閉じた枠（sandbox の iframe）の中だけに出し（スクリプトは見る人が許したときだけ動きます）、`"detailFormat": "code"` にするとコードとして出します（JSON は字下げして色分け）。`edgeKinds` と線の `kind` で線を種類（許可・拒否・信頼など）ごとに描き、`badges` と `icon` で箱に印を付け、`legend` で凡例を出せます（「[線の種類](docs/json-format.ja.md#線の種類-edgekinds)」）。`steps` は図を 1 つずつ辿る手順（任意）です。座標が無ければ箱は左→右に並び、`"layout": "tb"` か `"layout": "tree"` にすると上→下か木の形に並びます（「[自動配置](docs/json-format.ja.md#自動配置-layout)」）。
+
+## GitHub 用のブラウザ拡張 (Chrome / Edge)
+
+[`extension/`](extension/) は、Chrome・Edge など Chromium 系のブラウザ向けの拡張機能です（任意）。GitHub で図のファイルを開くと、そのページに図が出ます。private な repo でも使えます。
+
+- **小窓**: 画面の右上、GitHub のファイル用のボタンのすぐ下に図を出します。**✕** で閉じます。
+- **拡大**: 図か、**✕** の隣のボタンを押すと、画面いっぱいに広がり、エディタ全体が使えます。**「閉じる」** か `Esc` でページに戻ります（`Esc` は、エディタで開いているものを先に閉じます。HTML の説明の中にカーソルがある間は効きません）。
+- **編集は保存されません**: ブラウザにも GitHub にも残りません（エディタの上の帯にもそう出ます）。小窓を閉じるか、そのページを離れるまでは残ります。残したい編集は **「JSON を出す」** で取り出してください。
+
+ファイルごとに出るものは次のとおりです。
+
+| ファイル | 出るもの |
+| --- | --- |
+| `*.pjpd.json` と `*.pjpdjson`（5 MiB まで） | 小窓 |
+| ほかの `.json` で、`"editor": {"name": "pJPD"}` のあるもの（1 MiB まで） | 小窓 |
+| ほかの `.json` で、形だけが図と同じもの（`id` のある `nodes` と、それをつなぐ `edges`。1 MiB まで） | **「pJPD で開く」** のボタンだけ（ほかのグラフの道具も同じ形のファイルを書くため） |
+| そのほかのファイルと、これより大きい `.json`（中身を見ません） | 何も出さない |
+
+### 拡張機能を入れる
+
+Chrome Web Store には出していません。この repo の clone で、[Go](https://go.dev/) か [mise](https://mise.jdx.dev/) を使ってフォルダを組みます。
+
+```sh
+go tool build-extension   # extension/dist に書き出す
+```
+
+1. `chrome://extensions`（Edge では `edge://extensions`）を開き、**デベロッパー モード** をオンにします。
+2. **「パッケージ化されていない拡張機能を読み込む」** を押し、フォルダ `extension/dist` を選びます。
+3. GitHub で図を開きます（例: [`examples/webapp.ja.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.ja.pjpd.json)）。
+
+新しくするときは、pull して同じコマンドを打ち、`chrome://extensions` でこの拡張機能の再読み込みのボタンを押してから、開いている GitHub のページを読み直します。
+
+### 拡張機能の設定
+
+ツールバーの拡張機能のボタンを押すと、設定が開きます。設定は `chrome.storage.sync` に置くので、ブラウザの同期で、ほかの PC にも引き継げます。
+
+| 設定 | 選べるもの |
+| --- | --- |
+| GitHub で図を開いたとき | 小窓に図を出す（既定）・ボタンだけを出す（押すと図が開く）・何も出さない |
+| 小窓の場所と大きさ | 四隅のどれか（既定: 右上）・240〜1200 × 160〜900 px（既定: 480 × 320） |
+| 言語 | ブラウザと同じ（既定）・英語・日本語 |
+| 図の配色 | GitHub と同じ（既定）・システムと同じ・ライト・ダーク |
+
+### 拡張機能の権限と、読むもの
+
+| 権限 | 使い道 |
+| --- | --- |
+| `https://github.com/` のページ | どのページが開いているかを見る・ファイルのページのファイルを読む・そのページに図を出す |
+| `storage` | 設定を置く |
+
+- **読むもの**: 開いているページのファイルだけです（名前が `.json` か `.pjpdjson` で終わるもの）。GitHub の **Raw** ボタンと同じやり方で、ブラウザの GitHub のログインを使って読みます。token は要らず、尋ねることもありません。「ボタンだけを出す」のときは、`.pjpd.json` と `.pjpdjson` は押したときに読み、ほかの `.json` は図かどうかを見るためにすぐ読みます。「何も出さない」のときは何も読みません。
+- **図の行き先**: ページの中の枠だけです。枠は拡張機能の中の隔離したページ（sandbox）で、GitHub のページ・保存領域・拡張機能の権限には触れません。枠が読み込めるのは `raw.githubusercontent.com` のファイルだけで（「GitHub から開く」と見本のため。セキュリティポリシーで縛っています）、[HTML の説明](docs/json-format.ja.md#説明-detail)のスクリプトは動きません。
+- **GitHub に書くもの**: ありません。
+
+### 拡張機能でできないこと
+
+- 使えるのは github.com のファイルのページ（`/blob/`）だけです。pull request の画面と GitHub Enterprise Server では動きません。
+- push した直後は、ページを読み直すと新しい版が出ます。GitHub がページを読み直さずに移ったときは、最大 5 分前の版が出ることがあります。
+- HTML の説明のスクリプトは動きません。動かすときは、pJPD の本体で図を開いてください。
+- [アイコンパック](docs/json-format.ja.md#アイコンと公式アイコンパック-icon-iconkey)の公式アイコンは残りません。拡大した画面で読み込んだパックは、そのページを離れるまで使えます。
 
 ## デスクトップアプリ (Windows / Tauri v2)
 
@@ -397,8 +459,11 @@ golangci-lint run
 govulncheck ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...
 
-# ヘッドレス Chromium/Edge・セキュリティ NetLog/CDP・CLI 書き出しの全自動テスト
+# ヘッドレス Chromium/Edge・セキュリティ NetLog/CDP・ブラウザ拡張・CLI 書き出しの全自動テスト
 go tool test
+
+# ブラウザ拡張だけ (Linux と macOS。go tool test でも流れる)
+go tool test-extension
 
 # Rust デスクトップアプリのワークスペース検証 (フォーマット・静的解析・テスト・Windows リリースビルド)
 cargo fmt --manifest-path app/Cargo.toml --all --check

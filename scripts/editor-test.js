@@ -760,6 +760,12 @@
     ok('誤りの欄に無い箱を指す線', t.includes('zz'), t);
     ok('誤りの欄に誤った frame', t.includes('frame'), t);
     eq('エディタは隠れる', document.getElementById('app').hidden, true);
+    // The attribute alone is not enough: a display in the CSS of #app wins over it, and the empty editor then fills the
+    // window and pushes the errors below it. So check what is on screen, too.
+    eq('空のエディタは画面に場所を取らない', document.getElementById('app').getClientRects().length, 0);
+    const r = rectOf(box), c = centerOf(box);
+    ok('誤りの欄は、スクロールせずに全体が見える', r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= viewW()
+      && box.contains(document.elementFromPoint(c.x, c.y)), JSON.stringify(r));
   }
 
   function layers() {
@@ -2132,6 +2138,262 @@
     closeModal();
     ok('Every request went to raw.githubusercontent.com', calls.every(c => c.url.startsWith(RAW)), JSON.stringify(urls()));
     eq('Still no native alert', alerts(), []);
+  }
+
+  // ---- ?embed=diagram and ?embed=editor: pJPD in a frame of another page (the browser extension for GitHub) ----
+  // Here the page is not in a frame, so it is its own parent: what it tells the page around it comes back to it
+  // (window.__told collects it from the start), and a message from this window counts as one from the page around it.
+  const told = () => window.__told.splice(0).filter(m => m && m.pjpd);
+  const say = async data => { window.postMessage(data, '*'); await sleep(40); };
+  const CHROME = ['header', '#layerBar', '#stepBar', '#panel', '#gripDetail', '#gripEdit', '#hint', '#legendBox'];
+  const onScreen = sels => sels.filter(q => shown(document.querySelector(q)));
+  // How large the diagram is drawn, as a share of the largest scale at which it would fit the canvas.
+  const fitShare = () => { const b = contentBox(S, curLv()), r = rectOf(cv); return view.k / Math.min(r.width / b.w, r.height / b.h, 1.4); };
+  const fitted = () => wholeInView() && fitShare() > 0.85;
+  const spots = () => JSON.stringify([...S.nodes, ...S.groups].map(o => [o.id, o.x, o.y, o.w, o.h]));
+  async function embedDiagram() {
+    // The fixture has layers, steps, kinds with a legend and descriptions, so that every part of the editor would show.
+    // localStorage holds an edited copy of it and a view of its layers.
+    await hashLoad;
+    await say({});
+    eq('The diagram of the fragment opens, not the edits saved in this browser, and no notice asks which',
+      [META.id, S.nodes.length > 5, JSON.stringify(canonical()) === JSON.stringify(withLayers(clone(INITIAL))), layerView.all, notice.hidden],
+      ['example-aws-iam', true, true, true, true]);
+    ok('The fixture has all that the editor would show around it', S.layers.length > 0 && S.steps.length > 0 && legendOn() && S.nodes.some(hasDetail));
+    eq('Only the diagram is on screen', onScreen([...CHROME, '#detailPanel', '#cv']), ['#cv']);
+    ok('The fragment stays, for when the frame is loaded again', location.hash.startsWith('#load='), location.href.slice(-60));
+    const r = rectOf(cv);
+    eq('It fills the frame', [r.left, r.top, r.width, r.height].map(Math.round), [0, 0, innerWidth, innerHeight]);
+    ok('All of it is in view, as large as it fits', fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    eq('The page around it hears once that the diagram is there, and nothing else', told(), [{ pjpd: 'ready' }]);
+
+    const at = spots(), n0 = S.nodes.find(hasDetail), v0 = { ...view };
+    const from = nodeAtC(n0.id);
+    dragTo(from, { x: from.x + 60, y: from.y + 40 });
+    eq('Dragging moves the view, not the box under the pointer',
+      [spots() === at, Math.round((v0.x - view.x) * view.k), Math.round((v0.y - view.y) * view.k), sel], [true, 60, 40, null]);
+    fresh();
+    press(nodeAtC(n0.id));
+    eq('A click selects nothing and opens no description', [sel, detailPanel.hidden], [null, true]);
+    fresh();
+    const p = emptyPoint(), count = S.nodes.length;
+    press(p); press(p);
+    eq('A double-click adds no node', S.nodes.length, count);
+    setNodes(new Set([n0.id]));
+    for (const k of ['Delete', 'Backspace', 'e', 'c', 'g', 'ArrowRight', ' ']) key(k);
+    key('d', { ctrl: true });
+    key('z', { ctrl: true });
+    eq('No key edits it, starts a line or goes to a step', [spots() === at, S.edges.length, connectMode, stepView.cur, hist.length, spaceDown],
+      [true, INITIAL.edges.length, false, 0, 0, false]);
+    sel = null; multi = new Set();
+    const drop = new DataTransfer();
+    drop.items.add(new File(['{"id":"dropped","nodes":[{"id":"a"}]}'], 'dropped.json', { type: 'application/json' }));
+    const dropped = ['dragenter', 'dragover', 'drop'].map(t => !cv.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: drop })));
+    await sleep(60);
+    eq('A file dropped on it takes neither its place nor that of the page', [META.id, dropOverlay.hidden, dropped], ['example-aws-iam', true, [true, true, true]]);
+    const k0 = view.k;
+    cv.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, clientX: r.width / 2, clientY: r.height / 2, bubbles: true, cancelable: true }));
+    ok('The wheel zooms', view.k > k0, `${k0} -> ${view.k}`);
+
+    // Fitting again when the frame changes size
+    const app = document.getElementById('app');
+    const resize = async (w, h) => { app.style.width = w; app.style.height = h; window.dispatchEvent(new Event('resize')); await sleep(40); };
+    const moved = { ...view };
+    await resize('420px', '260px');
+    eq('A view that was moved or zoomed stays when the frame changes size', [view.x, view.y, view.k], [moved.x, moved.y, moved.k]);
+    fit();
+    await resize('300px', '220px');
+    ok('A fitted diagram is fitted again when the frame gets smaller', rectOf(cv).width === 300 && fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    await resize('', '');
+    ok('…and when it gets larger', rectOf(cv).width === innerWidth && fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    await resize('0px', '0px');
+    await resize('', '');
+    ok('A frame that was hidden (no size at all) shows the diagram again', [view.x, view.y, view.k].every(isNum) && fitted(), JSON.stringify(view));
+
+    // The page around it switches between the diagram and the editor
+    told();
+    view.k = 3; view.x = 0; view.y = 0; applyView();
+    await say({ pjpd: 'view', view: 'editor' });
+    eq('The page around it turns it into the editor', onScreen([...CHROME, '#cv']), [...CHROME, '#cv']);
+    ok('…and the diagram is fitted into the new canvas', fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    sel = { t: 'n', id: n0.id }; renderAll(); openDetail(n0.id);
+    document.getElementById('bLoad').click();
+    document.getElementById('bThemeMenu').click();
+    await say({ pjpd: 'view', view: 'diagram' });
+    eq('…and back into the diagram alone, whatever the editor had open',
+      [onScreen([...CHROME, '#detailPanel', '#cv', '#modal']), sel, document.getElementById('themeMenu').hidden], [['#cv'], null, true]);
+    ok('…fitted again', fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    await say({ pjpd: 'view', view: 'editor' });
+    view = { x: 100, y: 50, k: 1.5 }; viewMoved = true; applyView();
+    await say({ pjpd: 'view', view: 'diagram' });
+    ok('A zoomed editor gives way to the whole diagram', fitted(), `whole=${wholeInView()} share=${fitShare()}`);
+    await say({ pjpd: 'view', view: 'editor' });
+    eq('…and comes back where it was', [view.x, view.y, view.k], [100, 50, 1.5]);
+    await say({ pjpd: 'view', view: 'diagram' });
+    const other = document.createElement('iframe');
+    other.srcdoc = '<script>parent.postMessage({ pjpd: "view", view: "editor" }, "*")</scr' + 'ipt>';
+    const heard = new Promise(res => window.addEventListener('message', ev => { if (ev.source === other.contentWindow) res(); }));
+    document.body.append(other);
+    await heard;
+    await say({ pjpd: 'view', view: 'everything' });
+    await say('view');
+    await say(null);
+    eq('A message from any other window, or that asks for anything else, changes nothing', onScreen([...CHROME, '#cv']), ['#cv']);
+    other.remove();
+    told();
+    esc();
+    await say({});
+    eq('Esc goes to the page around it', told(), [{ pjpd: 'escape' }]);
+    eq('Nothing was written to this browser', Object.fromEntries(Object.entries(localStorage)), window.__stored);
+  }
+
+  async function embedEditor() {
+    await hashLoad;
+    await say({});
+    eq('?embed=editor shows the whole editor', onScreen([...CHROME, '#cv']), [...CHROME, '#cv']);
+    eq('The page around it hears that the diagram is there', told(), [{ pjpd: 'ready' }]);
+
+    // Edits: allowed, never stored, and the page around it knows
+    const n0 = S.nodes.find(n => !hasDetail(n)), from = nodeAtC(n0.id), x0 = n0.x;
+    dragTo(from, { x: from.x + 40, y: from.y + 40 });
+    await say({});
+    ok('A box can be moved', nodeById(n0.id).x !== x0);
+    eq('The page around it hears once that the diagram was edited', told(), [{ pjpd: 'edited', edited: true }]);
+    toggleLayer(S.layers[0].id); setAllLayers(); setLegend(false); setLegend(true);
+    eq('Neither the edit nor the view of layers and legend is stored in this browser', Object.keys(localStorage), []);
+    undo();
+    await say({});
+    eq('Undoing it all says that the diagram is as it was', told(), [{ pjpd: 'edited', edited: false }]);
+
+    // What the editor says about saving
+    for (const l of ['en', 'ja']) {
+      setLang(l);
+      sel = null; renderAll();
+      const tip = document.getElementById('safeTipBody').textContent, guide = panel.textContent;
+      ok(`The LOCAL ONLY tooltip and the guide do not promise to keep edits (${l})`,
+        !/localStorage|自動で残ります/.test(tip + guide) && [tip, guide].every(t => t.includes(T('notSaved'))), tip + ' / ' + guide.slice(-160));
+      ok(`The tooltip still says when the page goes to GitHub (${l})`, tip.includes('raw.githubusercontent.com'), tip);
+    }
+    setLang('en');
+    told();
+
+    // Esc closes what is open here, one thing at a time, before it goes to the page around the editor
+    const bLang = document.getElementById('bLangMenu'), langMenu = document.getElementById('langMenu');
+    const escape = async () => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await say({}); return told(); };
+    bLang.click();
+    eq('Esc closes a menu first', [await escape(), langMenu.hidden], [[], true]);
+    blur();
+    document.getElementById('bJson').click();
+    blur();
+    eq('…a dialog', [await escape(), modal.style.display], [[], 'none']);
+    document.getElementById('bJson').click();
+    eq('…a dialog with the cursor in its text', [document.activeElement.id, await escape(), modal.style.display], ['mText', [], 'none']);
+    document.getElementById('bConnect').click();
+    blur();
+    eq('…a line being drawn', [await escape(), connectMode], [[], false]);
+    const n1 = S.nodes.find(hasDetail);
+    sel = { t: 'n', id: n1.id }; renderAll(); openDetail(n1.id);
+    eq('…a description', [await escape(), detailFor, sel && sel.id], [[], null, n1.id]);
+    panel.querySelector('[data-f="label"]').focus();
+    eq('…the selection, also with the cursor in one of its fields', [await escape(), document.activeElement === document.body, sel], [[], true, null]);
+    sel = { t: 'g', id: S.groups[0].id }; renderAll();
+    panel.querySelector('[data-f="label"]').focus();
+    eq('…the cursor in the field of a group', [await escape(), document.activeElement === document.body], [[], true]);
+    showError('x');
+    eq('…an error message', [await escape(), errDialog.open], [[], false]);
+    sel = { t: 'g', id: S.groups[0].id }; renderAll();
+    eq('With nothing left to close, Esc goes to the page around it, each time (a selected group or line does not hold it)',
+      [await escape(), await escape()], [[{ pjpd: 'escape' }], [{ pjpd: 'escape' }]]);
+
+    // Esc that ends a conversion of a Japanese input method belongs to the text, not to the editor
+    sel = { t: 'n', id: n0.id }; renderAll();
+    const field = panel.querySelector('[data-f="label"]');
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }));
+    eq('Esc in the middle of a Japanese input leaves the cursor and the selection where they are', [document.activeElement === field, sel && sel.id], [true, n0.id]);
+    sel = null; renderAll();
+
+    // Scripts in a description: in a frame of another page they never run, whatever this browser has allowed before
+    const html = '<p id="d">text</p><script>parent.postMessage("ran", "*")</scr' + 'ipt>';
+    n1.detail = html; n1.detailFormat = 'html';
+    const ok1 = JSON.stringify([[diagramName(META), detailHash(html)], ['another diagram', detailHash(html)]]);
+    localStorage.setItem('pjpd/allowed-scripts', ok1);
+    sel = { t: 'n', id: n1.id }; renderAll(); openDetail(n1.id);
+    const bar = document.getElementById('detailScripts');
+    eq('A description with scripts opens without them, says so, and offers no button',
+      [document.getElementById('detailFrame').getAttribute('sandbox'), shown(bar), bar.innerText.trim(), shown(detailRun)],
+      ['allow-popups allow-popups-to-escape-sandbox', true, 'This description has scripts. They do not run here.', false]);
+    detailRunReady = 0;
+    detailRun.click();
+    await sleep(300);
+    eq('…also when something presses the hidden button', [document.getElementById('detailFrame').getAttribute('sandbox'), window.__told.includes('ran')],
+      ['allow-popups allow-popups-to-escape-sandbox', false]);
+    eq('What was allowed in this browser stays as it was', localStorage.getItem('pjpd/allowed-scripts'), ok1);
+    localStorage.removeItem('pjpd/allowed-scripts');
+    sel = null; renderAll();
+    await say({});
+    told();
+
+    // Another diagram in its place counts as edited: it is not the one that the page around it opened
+    await loadSample('webapp');
+    await say({});
+    eq('Opening a sample in its place counts as an edit', [META.id, edited], ['example-webapp', true]);
+    eq('Still nothing of a diagram in this browser', Object.keys(localStorage).filter(k => k !== LANG_KEY), []);
+  }
+
+  async function embedLayers() {
+    // A diagram in which a layer has positions of its own: looking at it writes the diagram anew
+    await hashLoad;
+    await say({});
+    told();
+    for (const l of S.layers) { soloLayer(l.id); setAllLayers(); }
+    setHiddenMode('hide'); setHiddenMode('dim');
+    await say({});
+    eq('Looking at the layers one by one is no edit', told(), []);
+    soloLayer('jobs');
+    const n = S.nodes.find(x => x.layerPos && x.layerPos.jobs), from = nodeAtC(n.id);
+    dragTo(from, { x: from.x + 50, y: from.y + 50 });
+    setAllLayers();
+    await say({});
+    eq('Moving a box in the positions of a layer is one', told(), [{ pjpd: 'edited', edited: true }]);
+    undo();
+    await say({});
+    eq('…until it is undone', told(), [{ pjpd: 'edited', edited: false }]);
+  }
+
+  async function embedError() {
+    await hashLoad;
+    await say({});
+    const box = document.getElementById('load-error');
+    ok('A diagram that cannot be opened leaves its errors, and not the sample', box && shown(box) && !shown(cv) && !errDialog.open, document.body.innerText.slice(0, 200));
+    ok('The errors say what is wrong', box && box.textContent.includes('nope') && box.textContent.includes(T('embedErrTitle')), box && box.textContent);
+    eq('The page around it hears that there is no more to wait for', told(), [{ pjpd: 'ready' }]);
+    esc();
+    await say({});
+    eq('Esc goes to the page around it', told(), [{ pjpd: 'escape' }]);
+    await say({ pjpd: 'view', view: 'editor' });
+    ok('The errors stay when the page around it asks for the editor', shown(box) && !shown(cv));
+    location.hash = '#load=' + window.__good;
+    await sleep(20);
+    await hashLoad;
+    ok('A diagram that can be opened takes the place of the errors', !document.getElementById('load-error') && shown(cv) && META.id === 'url-incoming' && fitted(), META.id);
+  }
+
+  async function embedOther() {
+    await say({});
+    await hashLoad;
+    eq('Any other value of ?embed= is a page like any other: the editor, which keeps edits in this browser and tells nobody',
+      [document.documentElement.hasAttribute('data-embed'), onScreen(['header', '#panel', '#cv']), Object.keys(localStorage), told()],
+      [false, ['header', '#panel', '#cv'], ['pjpd:example-webapp'], []]);
+    blur();
+    key('Escape');
+    const k = view.k;
+    document.getElementById('app').style.width = '900px';
+    window.dispatchEvent(new Event('resize'));
+    await say({ pjpd: 'view', view: 'diagram' });
+    eq('It keeps its zoom when the window changes size, and does not listen to messages',
+      [view.k, onScreen(['header', '#panel', '#cv']), told().filter(m => m.pjpd !== 'view')], [k, ['header', '#panel', '#cv'], []]);
+    ok('The guide says that edits stay in this browser', panel.textContent.includes('localStorage'), panel.textContent.slice(-120));
   }
 
   // Standalone index.html opened with ?lang=ja#file=<encoded Windows path>
@@ -5939,7 +6201,7 @@
     eq('Nothing it says makes the page call the app', [JSON.stringify(asked()), __desk.text(__desk.initial) === text], [before, true]);
   }
 
-  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame };
+  const suites = { interact, tricky, stale, broken, layers, labels, standalone, header, compare, compareLegacy, comparePhone, hashGzip, hashSaved, hashFile, hashBuilt, hashGh, detail, detailPhone, steps, stepsHash, stepsStale, stepsPhone, layerPos, samples, samplesStamped, samplesBuilt, layouts, fold, foldSaved, foldSteps, foldPhone, expressive, nested, legacyStorage, iconPack, umlShapes, embedDiagram, embedEditor, embedLayers, embedError, embedOther, desktopReload, desktopConflict, desktopWaits, desktopLater, desktopSlow, desktopSlowSave, desktopSend, desktopCopy, desktopFrame };
   // Keep a 1ms timer active while the suite runs so Chromium's --virtual-time-budget does not jump to expiry in a single
   // idle step while awaiting non-network thread-pool tasks (File/Blob readers, CompressionStream/DecompressionStream, IDB).
   const keepVirtualTime = setInterval(() => {}, 1);
