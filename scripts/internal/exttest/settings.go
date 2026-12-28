@@ -2,6 +2,7 @@ package exttest
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -257,6 +258,24 @@ func (s *suite) testSettings() error {
 		}
 		s.ok("The settings page fits into a popup, which is 600px high at most, with room for other fonts ("+lang+")",
 			size.Width >= 300 && size.Width <= 480 && size.Height <= 580, compact(size))
+	}
+
+	// The Chrome Web Store wants the extension itself to say what it looks at.
+	for _, c := range []struct{ lang, address, policy string }{
+		{"en", "address of each page you open on github.com", "https://github.com/pollenjp/pjpd/blob/main/extension/PRIVACY.md"},
+		{"ja", "github.com で開いた各ページのアドレス", "https://github.com/pollenjp/pjpd/blob/main/extension/PRIVACY.ja.md"},
+	} {
+		var note string
+		if err := s.evaluate(popup.session, 0, "settings.lang = "+js(c.lang)+"; render(); document.querySelector('.note a')?.click(); document.querySelector('.note').textContent", &note); err != nil {
+			return err
+		}
+		s.ok("The settings page says that it looks at the addresses of pages ("+c.lang+")", strings.Contains(note, c.address), note)
+		var tabs string
+		s.ok("…and its link opens the privacy policy in a new tab ("+c.lang+")", within(func() bool {
+			raw, err := s.b.Send("Target.getTargets", nil, "", replyTimeout)
+			tabs = string(raw)
+			return err == nil && strings.Contains(tabs, js(c.policy))
+		}), tabs)
 	}
 	s.eq("The settings page has no errors, and its policy has nothing to block", append(options.complaints(), popup.complaints()...), []string{})
 	return nil

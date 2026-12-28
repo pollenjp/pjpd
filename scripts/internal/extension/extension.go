@@ -3,6 +3,7 @@
 package extension
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
@@ -10,9 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pollenjp/pjpd/scripts/internal/repo"
 )
@@ -20,9 +22,6 @@ import (
 // versionMark stands for the version in extension/manifest.json. Chrome does not load a manifest with it, so nobody runs
 // the sources, which lack the page, by mistake.
 const versionMark = "__PJPD_VERSION__"
-
-// versionRe matches the versions that Chrome takes in a manifest.
-var versionRe = regexp.MustCompile(`^\d+(\.\d+){0,3}$`)
 
 // parts are the files of the extension and where each comes from in the repository.
 var parts = []struct{ name, source string }{
@@ -57,28 +56,9 @@ func Build(repoRoot, outDir string) (string, error) {
 		return "", fmt.Errorf("%s holds files that are not part of the extension (%s): empty it, or choose another folder", outDir, strings.Join(others, ", "))
 	}
 
-	cargo, err := os.ReadFile(filepath.Join(repoRoot, "app", "Cargo.toml"))
-	if err != nil {
-		return "", fmt.Errorf("read the version: %w", err)
-	}
-	version, err := cargoVersion(cargo)
+	contents, _, err := assemble(repoRoot)
 	if err != nil {
 		return "", err
-	}
-
-	contents := make([][]byte, len(parts))
-	for i, p := range parts {
-		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(p.source)))
-		if err != nil {
-			return "", fmt.Errorf("read a part of the extension: %w", err)
-		}
-		if p.name == "manifest.json" {
-			if bytes.Count(raw, []byte(versionMark)) != 1 {
-				return "", fmt.Errorf("%s must have exactly one %s", p.source, versionMark)
-			}
-			raw = bytes.Replace(raw, []byte(versionMark), []byte(version), 1)
-		}
-		contents[i] = raw
 	}
 	for i, p := range parts {
 		path := filepath.Join(outDir, filepath.FromSlash(p.name))
@@ -90,6 +70,69 @@ func Build(repoRoot, outDir string) (string, error) {
 		}
 	}
 	return outDir, nil
+}
+
+// Zip writes the package that the Chrome Web Store takes into outFile (extension/pjpd-for-github-<version>.zip when empty)
+// and returns that file. It holds the files that Build puts into a folder and nothing else. Their order, times and rights are
+// fixed, so that the same files give the same package, byte for byte, with the same version of Go.
+func Zip(repoRoot, outFile string) (string, error) {
+	contents, version, err := assemble(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	if outFile == "" {
+		outFile = filepath.Join(repoRoot, "extension", "pjpd-for-github-"+version+".zip")
+	}
+	if filepath.Ext(outFile) != ".zip" {
+		return "", fmt.Errorf("%s: the name of a package ends in .zip", outFile)
+	}
+
+	var packed bytes.Buffer
+	w := zip.NewWriter(&packed)
+	for i, p := range parts {
+		f, err := w.CreateHeader(&zip.FileHeader{
+			Name: p.name, Method: zip.Deflate, Modified: time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC), // the first day that a ZIP file knows
+		})
+		if err != nil {
+			return "", err
+		}
+		if _, err := f.Write(contents[i]); err != nil {
+			return "", err
+		}
+	}
+	if err := w.Close(); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(outFile, packed.Bytes(), 0o600); err != nil {
+		return "", err
+	}
+	return outFile, nil
+}
+
+// assemble returns what goes into each of parts, and the version that the manifest among them has.
+func assemble(repoRoot string) (contents [][]byte, version string, err error) {
+	cargo, err := os.ReadFile(filepath.Join(repoRoot, "app", "Cargo.toml"))
+	if err != nil {
+		return nil, "", fmt.Errorf("read the version: %w", err)
+	}
+	if version, err = cargoVersion(cargo); err != nil {
+		return nil, "", err
+	}
+	contents = make([][]byte, len(parts))
+	for i, p := range parts {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(p.source)))
+		if err != nil {
+			return nil, "", fmt.Errorf("read a part of the extension: %w", err)
+		}
+		if p.name == "manifest.json" {
+			if bytes.Count(raw, []byte(versionMark)) != 1 {
+				return nil, "", fmt.Errorf("%s must have exactly one %s", p.source, versionMark)
+			}
+			raw = bytes.Replace(raw, []byte(versionMark), []byte(version), 1)
+		}
+		contents[i] = raw
+	}
+	return contents, version, nil
 }
 
 // otherFiles lists the files in dir that Build does not write.
@@ -129,7 +172,7 @@ func cargoVersion(toml []byte) (string, error) {
 			continue
 		}
 		version := strings.Trim(strings.TrimSpace(value), `"`)
-		if !versionRe.MatchString(version) {
+		if !takenByChrome(version) {
 			return "", fmt.Errorf("the version %q in app/Cargo.toml is not one that Chrome takes", version)
 		}
 		return version, nil
@@ -137,10 +180,30 @@ func cargoVersion(toml []byte) (string, error) {
 	return "", errors.New("app/Cargo.toml has no version in its [workspace.package] table")
 }
 
+// takenByChrome tells whether Chrome and its store take version in a manifest: one to four numbers up to 65535 with dots
+// between them, without leading zeros and not all of them zero
+// (https://developer.chrome.com/docs/extensions/reference/manifest/version).
+func takenByChrome(version string) bool {
+	numbers := strings.Split(version, ".")
+	allZero := true
+	for _, number := range numbers {
+		n, err := strconv.ParseUint(number, 10, 16)
+		if err != nil || strconv.FormatUint(n, 10) != number {
+			return false
+		}
+		allZero = allZero && n == 0
+	}
+	return len(numbers) <= 4 && !allZero
+}
+
 // Run executes the CLI entrypoint for `go tool build-extension`.
 func Run(args []string, repoRoot string, stdout, stderr io.Writer) int {
+	write := Build
+	if len(args) > 0 && args[0] == "--zip" {
+		write, args = Zip, args[1:]
+	}
 	if len(args) > 1 || (len(args) == 1 && strings.HasPrefix(args[0], "-")) {
-		_, _ = fmt.Fprintln(stderr, "Usage: go tool build-extension [<output folder>]")
+		_, _ = fmt.Fprintln(stderr, "Usage: go tool build-extension [<output folder>]\n       go tool build-extension --zip [<output file>]")
 		return 2
 	}
 	if repoRoot == "" {
@@ -150,11 +213,11 @@ func Run(args []string, repoRoot string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	outDir := ""
+	out := ""
 	if len(args) == 1 {
-		outDir = args[0]
+		out = args[0]
 	}
-	written, err := Build(repoRoot, outDir)
+	written, err := write(repoRoot, out)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
