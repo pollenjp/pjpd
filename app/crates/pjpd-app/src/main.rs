@@ -1,126 +1,116 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod disk;
 mod external_link;
+mod launch;
+mod send;
+#[cfg(test)]
+mod testing;
+#[cfg(all(test, windows))]
+mod webview_tests;
 
-use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
+use disk::{ensure_writable_target, FileState, LoadedDiagram, SaveOutcome, Stamp};
+use launch::{Launch, SendTarget, SendTargetInfo};
 use pjpd_core::examples::{
-    canonical_example_id, discover_examples_dir, is_path_inside_dir, list_examples_in_dir,
+    canonical_example_id, discover_examples_dir, list_examples_in_dir,
     load_example_localized_from_dir, ExampleMeta,
 };
+use send::SendOutcome;
 use serde::Serialize;
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
-use tauri::{AppHandle, Manager, State, Window};
+use tauri::{AppHandle, Manager, State, Window, Wry};
 use tauri_plugin_dialog::DialogExt;
 
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(1);
-
 struct AppState {
-    initial_file: Option<PathBuf>,
+    launch: Launch,
     examples_dir: Option<PathBuf>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LoadedDiagram {
-    path: Option<String>,
-    content: String,
-    read_only: bool,
-    example_id: Option<String>,
+/// The file given at the start, and what is there. The page needs the path in any case, because it opens the file as soon as
+/// it can be read.
+#[derive(Debug, Serialize)]
+struct InitialFile {
+    path: String,
+    #[serde(flatten)]
+    found: FileState,
 }
 
-fn read_diagram_from_disk(
-    path: &Path,
-    examples_dir: Option<&Path>,
-) -> Result<LoadedDiagram, String> {
-    let raw =
-        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
-    let content = raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_string();
-
-    let in_examples = examples_dir
-        .map(|dir| is_path_inside_dir(path, dir))
-        .unwrap_or(false);
-    let os_readonly = fs::metadata(path)
-        .map(|m| m.permissions().readonly())
-        .unwrap_or(false);
-
-    Ok(LoadedDiagram {
-        path: Some(path.to_string_lossy().into_owned()),
-        content,
-        read_only: in_examples || os_readonly,
-        example_id: None,
-    })
-}
-
-fn atomic_write_utf8(path: &Path, content: &str) -> Result<(), String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("diagram.pjpdjson");
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(
-        ".{file_name}.pjpd.tmp.{}.{seq}",
-        std::process::id()
-    ));
-
-    let write_res = (|| -> std::io::Result<()> {
-        let mut f = fs::File::create(&tmp_path)?;
-        f.write_all(content.as_bytes())?;
-        let _ = f.sync_all();
-        Ok(())
-    })();
-
-    if let Err(e) = write_res {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("failed to write temporary file: {e}"));
-    }
-
-    if let Err(e) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(format!("failed to replace {}: {e}", path.display()));
-    }
-
-    Ok(())
-}
-
-fn ensure_writable_target(path: &Path, examples_dir: Option<&Path>) -> Result<(), String> {
-    if let Some(dir) = examples_dir {
-        if is_path_inside_dir(path, dir) {
-            return Err(
-                "bundled example files are read-only; please use Save As to save a copy"
-                    .to_string(),
-            );
+impl InitialFile {
+    fn look(path: &Path, examples_dir: Option<&Path>) -> Self {
+        Self {
+            path: path.to_string_lossy().into_owned(),
+            found: disk::check(path, None, false, examples_dir),
         }
     }
-    Ok(())
 }
 
 #[tauri::command]
-fn get_initial_file(state: State<'_, AppState>) -> Result<Option<LoadedDiagram>, String> {
-    let Some(ref path) = state.initial_file else {
+async fn get_initial_file(state: State<'_, AppState>) -> Result<Option<InitialFile>, String> {
+    let Some(path) = state.launch.file.clone() else {
         return Ok(None);
     };
-    read_diagram_from_disk(path, state.examples_dir.as_deref()).map(Some)
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || InitialFile::look(&path, examples_dir.as_deref()))
+        .await
+        .map(Some)
 }
 
 #[tauri::command]
-fn read_diagram_file(path: String, state: State<'_, AppState>) -> Result<LoadedDiagram, String> {
-    read_diagram_from_disk(Path::new(&path), state.examples_dir.as_deref())
+async fn read_diagram_file(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<LoadedDiagram, String> {
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || disk::read(Path::new(&path), examples_dir.as_deref())).await?
 }
 
+/// Runs file work off the main thread: a share that does not answer must not freeze the window.
+async fn off_main_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("file task failed: {e}"))
+}
+
+/// Says whether `path` still holds the content that the page knows (`seen`), and hands over what it holds instead.
 #[tauri::command]
-fn save_diagram_file(
+async fn check_diagram_file(
+    path: String,
+    seen: Option<Stamp>,
+    trust_meta: bool,
+    state: State<'_, AppState>,
+) -> Result<FileState, String> {
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || {
+        disk::check(
+            Path::new(&path),
+            seen.as_ref(),
+            trust_meta,
+            examples_dir.as_deref(),
+        )
+    })
+    .await
+}
+
+/// Saves the diagram, unless `path` holds other content than the page knows (`known`). Without `known`, the user has chosen
+/// the file in the Save As dialog.
+#[tauri::command]
+async fn save_diagram_file(
     path: String,
     content: String,
+    known: Option<Stamp>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
-    let target = PathBuf::from(&path);
-    ensure_writable_target(&target, state.examples_dir.as_deref())?;
-    atomic_write_utf8(&target, &content)
+) -> Result<SaveOutcome, String> {
+    let examples_dir = state.examples_dir.clone();
+    off_main_thread(move || {
+        let target = Path::new(&path);
+        ensure_writable_target(target, examples_dir.as_deref())?;
+        disk::save(target, &content, known.as_ref())
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -145,17 +135,15 @@ async fn open_file_dialog(
     let path = fp
         .into_path()
         .map_err(|e| format!("selected file is not a local path: {e}"))?;
-    read_diagram_from_disk(&path, examples_dir.as_deref()).map(Some)
+    disk::read(&path, examples_dir.as_deref()).map(Some)
 }
 
+/// Asks where to save. The page writes the file afterwards, with what is on screen by then.
 #[tauri::command]
 async fn save_file_dialog(
     app: AppHandle,
     default_name: Option<String>,
-    content: String,
-    state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let examples_dir = state.examples_dir.clone();
     let suggested = default_name
         .as_deref()
         .map(str::trim)
@@ -180,8 +168,6 @@ async fn save_file_dialog(
     let path = fp
         .into_path()
         .map_err(|e| format!("selected destination is not a local path: {e}"))?;
-    ensure_writable_target(&path, examples_dir.as_deref())?;
-    atomic_write_utf8(&path, &content)?;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
@@ -211,6 +197,7 @@ fn load_example(
         content,
         read_only: true,
         example_id: Some(canonical_id),
+        stamp: None,
     })
 }
 
@@ -221,19 +208,21 @@ fn set_window_title(window: Window, title: String) -> Result<(), String> {
         .map_err(|e| format!("failed to set window title: {e}"))
 }
 
-fn parse_initial_file_arg() -> Option<PathBuf> {
-    for arg in std::env::args_os().skip(1) {
-        let s = arg.to_string_lossy();
-        if s.starts_with('-') {
-            continue;
-        }
-        let p = PathBuf::from(arg);
-        if p.exists() {
-            return Some(p);
-        }
-        return Some(p);
-    }
-    None
+/// Where the send box sends to, or `None` when the app was started without a send command.
+#[tauri::command]
+fn get_send_target(state: State<'_, AppState>) -> Option<SendTargetInfo> {
+    state.launch.send.as_ref().map(SendTarget::info)
+}
+
+/// Hands `text` to the send command. The page calls this only when the user presses Send.
+#[tauri::command]
+async fn send_to_agent(text: String, state: State<'_, AppState>) -> Result<SendOutcome, String> {
+    let target = state
+        .launch
+        .send
+        .clone()
+        .ok_or_else(|| "the app was started without a send command".to_string())?;
+    off_main_thread(move || send::send(&target, &text, send::TIMEOUT)).await
 }
 
 fn resolve_examples_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -261,8 +250,9 @@ fn resolve_examples_dir(app: &AppHandle) -> Option<PathBuf> {
 /// Creates the window that `tauri.conf.json` describes (`"create": false` there keeps Tauri from doing it).
 ///
 /// Building it here allows a new-window handler, without which the webview drops every `target="_blank"` link. Call it
-/// only after `AppState` is managed: the page invokes commands as soon as it loads.
-fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
+/// only after `AppState` is managed: the page invokes commands as soon as it loads. `adjust` gets the last word on the
+/// window (the tests keep theirs hidden).
+fn create_main_window(app: &AppHandle, adjust: AdjustWindow) -> tauri::Result<()> {
     let config = app
         .config()
         .app
@@ -270,39 +260,47 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         .iter()
         .find(|w| w.label == "main")
         .ok_or(tauri::Error::WindowNotFound)?;
-    WebviewWindowBuilder::from_config(app, config)?
-        .on_new_window(|url, _features| {
-            external_link::open_external(&url);
-            NewWindowResponse::Deny
-        })
-        .build()?;
+    let window = WebviewWindowBuilder::from_config(app, config)?.on_new_window(|url, _features| {
+        external_link::open_external(&url);
+        NewWindowResponse::Deny
+    });
+    adjust(window).build()?;
     Ok(())
 }
 
-fn main() {
-    let initial_file = parse_initial_file_arg();
+type MainWindow<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
+type AdjustWindow = Box<dyn for<'a> FnOnce(MainWindow<'a>) -> MainWindow<'a> + Send>;
 
+fn app(launch: Launch, adjust: AdjustWindow) -> tauri::Builder<Wry> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let examples_dir = resolve_examples_dir(app.handle());
             app.manage(AppState {
-                initial_file: initial_file.clone(),
+                launch,
                 examples_dir,
             });
-            create_main_window(app.handle())?;
+            create_main_window(app.handle(), adjust)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_initial_file,
             read_diagram_file,
+            check_diagram_file,
             save_diagram_file,
             open_file_dialog,
             save_file_dialog,
             list_examples,
             load_example,
             set_window_title,
+            get_send_target,
+            send_to_agent,
         ])
+}
+
+fn main() {
+    let launch = Launch::from_args(std::env::args_os().skip(1));
+    app(launch, Box::new(|window| window))
         .run(tauri::generate_context!())
         .expect("error while running pJPD desktop application");
 }
@@ -310,7 +308,10 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempDir;
+    use serde_json::json;
     use std::collections::BTreeSet;
+    use std::fs;
 
     /// `build.rs` stages `examples/<id>[.ja].pjpd.json` of the repository as `<id>[.ja].pjpdjson` (never
     /// `<id>.pjpd.pjpdjson`), and leaves nothing else in the folder that the app bundles.
@@ -336,38 +337,23 @@ mod tests {
         assert_eq!(names_in(&app_dir.join("resources/examples")), expected);
     }
 
+    /// The shape that the desktop bridge of `index.html` reads (`scripts/fake-tauri.js` answers in it too).
     #[test]
-    fn atomic_write_and_examples_readonly_guard() {
-        let dir = std::env::temp_dir().join(format!(
-            "pjpd_app_test_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let examples_dir = dir.join("examples");
-        fs::create_dir_all(&examples_dir).unwrap();
+    fn the_page_gets_the_path_of_the_first_file_even_when_it_cannot_be_read() {
+        let dir = TempDir::new("initial");
+        let file = dir.path().join("d.json");
+        let get = || serde_json::to_value(InitialFile::look(&file, None)).unwrap();
+        assert_eq!(get(), json!({"path": file.to_str(), "state": "missing"}));
 
-        let ex_file = examples_dir.join("webapp.pjpdjson");
-        fs::write(&ex_file, r#"{"id":"ex","nodes":[]}"#).unwrap();
+        fs::write(&file, "{}").unwrap();
+        let there = get();
+        assert_eq!(there["path"], json!(file.to_str()));
+        assert_eq!(there["state"], json!("changed"));
+        assert_eq!(there["diagram"]["content"], json!("{}"));
 
-        // Reading a file inside examples_dir always marks it read_only = true.
-        let loaded_ex = read_diagram_from_disk(&ex_file, Some(&examples_dir)).unwrap();
-        assert!(loaded_ex.read_only);
-        assert!(ensure_writable_target(&ex_file, Some(&examples_dir)).is_err());
-
-        // Reading and atomically saving a regular user file works and replaces content.
-        let user_file = dir.join("diagram.pjpdjson");
-        atomic_write_utf8(&user_file, "{\"id\":\"v1\"}\n").unwrap();
-        let loaded_user = read_diagram_from_disk(&user_file, Some(&examples_dir)).unwrap();
-        assert!(!loaded_user.read_only);
-        assert_eq!(loaded_user.content, "{\"id\":\"v1\"}\n");
-
-        atomic_write_utf8(&user_file, "{\"id\":\"v2\"}\n").unwrap();
-        let reloaded = read_diagram_from_disk(&user_file, Some(&examples_dir)).unwrap();
-        assert_eq!(reloaded.content, "{\"id\":\"v2\"}\n");
-
-        let _ = fs::remove_dir_all(&dir);
+        fs::write(&file, b"\xff").unwrap();
+        let unreadable = get();
+        assert_eq!(unreadable["state"], json!("unreadable"));
+        assert!(unreadable["error"].as_str().unwrap().contains("d.json"));
     }
 }

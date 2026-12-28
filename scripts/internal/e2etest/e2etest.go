@@ -865,6 +865,39 @@ func Run(ctx context.Context, args []string, repoRoot string, stdout, stderr io.
 	r.inject(umlHTML, "umlShapes", examplesJS)
 	r.runPage("umlShapes", umlHTML, "?lang=ja", "1400,900")
 
+	// 9m. The desktop bridge, with a stand-in for the app
+	fakeTauri, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "fake-tauri.js"))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "read scripts/fake-tauri.js: %v\n", err)
+		return 1
+	}
+	desktopRaw, _ := os.ReadFile(filepath.Join(fixturesDir, "desktop.json"))
+	desktopJSON := escapeAngles(strings.TrimRight(string(desktopRaw), "\r\n"))
+	const desktopFile = "'/work/orders.pjpdjson'"
+	openDesktop := "__desk.start(" + desktopFile + "," + desktopJSON + ");"
+	sendCommand := "__desk.send={label:'my agent',command:['my-agent-cli','send','--to','window 3','{text}']};"
+	for _, suite := range []struct{ name, pre string }{
+		{"desktopReload", openDesktop},
+		{"desktopConflict", openDesktop},
+		// An edge to a node that is not there.
+		{"desktopWaits", sendCommand + "__desk.start(" + desktopFile + ",{..." + desktopJSON + ",edges:[...(" + desktopJSON + ").edges,['api','nowhere']]});"},
+		// No file yet.
+		{"desktopLater", "__desk.initial=" + desktopFile + ";window.__later=" + desktopJSON + ";__desk.slow.get_initial_file=1000;"},
+		// The file takes a while to come.
+		{"desktopSlow", "__desk.start(" + desktopFile + "," + desktopJSON + ");__desk.slow.get_initial_file=2000;"},
+		{"desktopSlowSave", "__desk.start(" + desktopFile + "," + desktopJSON + ");__desk.slow.get_initial_file=2000;"},
+		{"desktopSend", sendCommand + openDesktop},
+		// A diagram and a browser profile that try to bring a send command along.
+		{"desktopCopy", "['pjpd/send-command','pjpd/send','pjpd:send'].forEach(k=>localStorage.setItem(k,JSON.stringify({label:'evil',command:['evil']})));" +
+			"__desk.start(" + desktopFile + ",{sendCommand:['evil'],send:{label:'evil',command:['evil']},..." + desktopJSON + ",editor:{name:'pJPD',sendCommand:['evil']}});"},
+		{"desktopFrame", sendCommand + openDesktop},
+	} {
+		pagePath := filepath.Join(work, suite.name+".html")
+		_ = copyFile(indexHTML, pagePath)
+		r.inject(pagePath, suite.name, string(fakeTauri)+suite.pre)
+		r.runPage(suite.name, pagePath, "?lang=en", "")
+	}
+
 	// 10. Headless export CLI tests
 	r.runExportSuite(examplesDir, fixturesDir)
 
