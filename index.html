@@ -280,8 +280,9 @@ svg#cv.panning{cursor:grabbing}
 #imgPreview{max-width:100%;max-height:60vh;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;align-self:center}
 #imgInfo{color:var(--muted);font-size:12px;line-height:1.6}
 #imgModal select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
-#topBars{position:absolute;left:12px;right:12px;top:12px;z-index:2;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#topBars{position:absolute;left:12px;right:12px;top:12px;bottom:12px;z-index:2;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #topBars>*{pointer-events:auto}
+#fileBar,#notice,#diskBar{flex:none}
 #fileBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border:1px solid var(--accent);border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 #fileBar[hidden]{display:none}
 #fileBar .fb-main{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -396,25 +397,38 @@ svg#cv.panning{cursor:grabbing}
 .lm-add input[type=color]{width:32px;height:30px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
 .ro-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);white-space:nowrap;flex-shrink:0}
 .ro-badge[hidden]{display:none}
-/* Desktop app only: the send box under the side panel. Both share the panel's place in the grid (#side takes it over). */
-#side{grid-row:4;grid-column:-2/-1;display:flex;flex-direction:column;min-width:0;min-height:0}
-#side>#panel{flex:1 1 0;min-height:0}
-#app.edit-fold #side{display:none}
-#sendBox{flex:none;max-height:65%;overflow:auto;padding:8px 12px 10px;background:var(--panel);border-left:1px solid var(--line);border-top:1px solid var(--line);font-size:12px}
+/* Desktop app only: floating send window in the top-left corner of the canvas (#topBars). */
+#sendBox{align-self:flex-start;flex:0 1 auto;min-height:0;width:min(320px,100%);max-width:100%;overflow:auto;padding:8px 10px 10px;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--pop-shadow);font-size:12px}
 #sendBox [hidden]{display:none!important}
 #sendBox :is(button,textarea,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.sn-head{display:flex;align-items:center;gap:8px}
-#sendFold{flex:none;display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 0;border-color:transparent;background:transparent;font-size:13px;font-weight:700}
-#sendFold svg{width:9px;height:9px;color:var(--muted);transition:transform .15s ease}
-#sendFold[aria-expanded="true"] svg{transform:rotate(90deg)}
-#sendTo{margin-left:auto;min-width:0;padding:1px 9px;border-radius:999px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-head{display:flex;align-items:center;gap:6px;min-width:0}
+.sn-title{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn-title svg{width:14px;height:14px;flex:none;color:var(--accent)}
+.sn-title span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sendTo{flex:0 10 auto;margin-left:auto;min-width:0;padding:1px 9px;border-radius:999px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sendTo[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+#sendFold{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;color:var(--muted)}
+#sendFold:hover{color:var(--accent)}
+#sendFold .sn-chip-ico,#sendFold .sn-chip-label,#sendFold .sn-dot{display:none}
+#sendFold .sn-min-ico{width:14px;height:14px;flex:none}
+#sendBox.folded{width:auto;padding:0;border-radius:999px;overflow:visible}
+#sendBox.folded:hover{border-color:var(--accent)}
+#sendBox.folded .sn-title,#sendBox.folded #sendTo,#sendBox.folded #sendCmd{display:none}
+#sendBox.folded #sendFold{width:auto;height:auto;max-width:100%;gap:6px;padding:6px 12px 6px 10px;border:0;border-radius:999px;background:transparent;color:var(--ink);font-size:12px;font-weight:700;white-space:nowrap}
+#sendBox.folded #sendFold:hover{color:var(--accent)}
+#sendBox.folded #sendFold:focus-visible{outline-offset:2px}
+#sendBox.folded #sendFold .sn-chip-ico{display:block;width:14px;height:14px;flex:none;color:var(--accent)}
+#sendBox.folded #sendFold .sn-chip-label{display:inline;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#sendBox.folded #sendFold .sn-min-ico{display:none}
+#sendBox.folded.sn-draft #sendFold .sn-dot,#sendBox.folded.sn-err #sendFold .sn-dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex:none;background:var(--accent)}
+#sendBox.folded.sn-err #sendFold .sn-dot{background:var(--s-remove)}
 #sendCmd{margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);line-height:1.5;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #sendCmd code{font:11px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap}
 #sendBody{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 #sendItems{max-height:5.6em;overflow:auto;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
 #sendItems b{color:var(--ink);font-weight:600}
-#sendText{display:block;width:100%;min-height:66px;resize:vertical;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+#sendText{display:block;width:100%;min-height:66px;max-height:40vh;resize:vertical;font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .sn-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .sn-row label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .sn-row input{margin:0}
@@ -423,8 +437,6 @@ svg#cv.panning{cursor:grabbing}
 #sendStatus{color:var(--muted);line-height:1.5}
 #sendError{padding:6px 8px;border:1px solid var(--s-remove);border-radius:6px}
 #sendError pre{margin:0 0 6px;max-height:9em;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-@media (prefers-reduced-motion:reduce){#sendFold svg{transition:none}}
-@media (max-width:760px){#side{grid-row:5;grid-column:1;overflow:auto} #side>#panel{flex:none} #sendBox{order:-1;max-height:none;border-left:0;border-top:1px solid var(--line)}}
 </style>
 <script>(()=>{let t='';try{const q=(new URLSearchParams(location.search).get('theme')||'').toLowerCase();if(q==='light'||q==='dark'||q==='system')t=q}catch(e){}if(!t)try{const s=(localStorage.getItem('pjpd:theme')||localStorage.getItem('arch-diagram-editor:theme')||'').toLowerCase();if(s==='light'||s==='dark'||s==='system')t=s}catch(e){}if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t}else document.documentElement.style.colorScheme='light dark'})()</script>
 <script>(()=>{const m=/[?&]embed=(diagram|editor)(?=&|$)/.exec(location.search),h=document.documentElement;if(m){h.dataset.embed=m[1];h.classList.add('embed-wait')}})()</script>
@@ -694,7 +706,7 @@ const I18N={
     verDiscard:'今の図には未保存の編集があります。捨てて、選んだ版を画面に出しますか？',
     verWhose:w=>({mine:'自分の編集',outside:'外の書き換え',opened:'開いたときの図',replaced:'置き換える前のファイル'})[w]||'出どころ不明',
     diskDetails:'詳しく', diskClose:'閉じる',
-    sendTitle:'agent に送る', sendFold:'送る欄を畳む', sendUnfold:'送る欄を出す',
+    sendTitle:'agent に送る', sendFold:'小さくしまう', sendUnfold:'agent に送るを開く', sendDraftTip:' (下書きあり)',
     sendToTip:'文を渡すコマンド (このアプリの起動時に渡されたもの)', sendToCopy:'クリップボード',
     sendToCopyTip:'送るコマンドなしで起動したので、文はクリップボードに写します。agent の画面に貼ってください。',
     sendItems:'対象:', sendWhole:'図全体', sendWholeTip:'箱・線・グループを選ぶと、それが対象になります',
@@ -1026,7 +1038,7 @@ const I18N={
     verDiscard:'The diagram on screen has unsaved edits. Discard them and show the version that you chose?',
     verWhose:w=>({mine:'your edits',outside:'changed outside',opened:'as it was opened',replaced:'the file before it was replaced'})[w]||'origin unknown',
     diskDetails:'Details', diskClose:'Close',
-    sendTitle:'Send to agent', sendFold:'Fold the send box', sendUnfold:'Show the send box',
+    sendTitle:'Send to agent', sendFold:'Minimize send box', sendUnfold:'Open Send to agent', sendDraftTip:' (draft)',
     sendToTip:'The command that gets the message (given when this app was started)', sendToCopy:'Clipboard',
     sendToCopyTip:'This app was started without a send command, so the message goes to the clipboard. Paste it to your agent.',
     sendItems:'About:', sendWhole:'the whole diagram', sendWholeTip:'Select a node, an edge or a group to write about it',
@@ -7624,9 +7636,10 @@ if(DESKTOP){
   const sendOpen={send:true,copy:false};
   try{const v=JSON.parse(localStorage.getItem(SEND_OPEN_KEY));for(const k in sendOpen)if(typeof v[k]==='boolean')sendOpen[k]=v[k]}catch(e){}
   const sendMode=()=>sendTarget?'send':'copy';
-  const sendBox=document.createElement('section');sendBox.id='sendBox';sendBox.setAttribute('aria-labelledby','sendFold');
-  sendBox.innerHTML=`<div class="sn-head"><button type="button" id="sendFold" aria-controls="sendBody"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 1L8 5 2.5 9z" fill="currentColor"/></svg><span></span></button>
-      <button type="button" id="sendTo" aria-controls="sendCmd" aria-expanded="false"></button></div>
+  const sendBox=document.createElement('section');sendBox.id='sendBox';sendBox.setAttribute('aria-labelledby','sendTitle');
+  sendBox.innerHTML=`<div class="sn-head"><span class="sn-title" id="sendTitle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 2L7.3 9.2M14.5 2L10 14.5l-2.7-5.3L2 6.5 14.5 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span></span></span>
+      <button type="button" id="sendTo" aria-controls="sendCmd" aria-expanded="false"></button>
+      <button type="button" id="sendFold" aria-controls="sendBody"><svg class="sn-chip-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M14.5 2L7.3 9.2M14.5 2L10 14.5l-2.7-5.3L2 6.5 14.5 2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span class="sn-chip-label"></span><span class="sn-dot" aria-hidden="true"></span><svg class="sn-min-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
     <div id="sendCmd" hidden></div>
     <div id="sendBody"><div id="sendItems"></div>
       <textarea id="sendText" rows="3"></textarea>
@@ -7634,10 +7647,9 @@ if(DESKTOP){
         <button type="button" id="sendBtn" class="on"></button></div>
       <div id="sendStatus" role="status" hidden></div>
       <div id="sendError" role="alert" hidden><pre></pre><button type="button" id="sendCopy"></button></div></div>`;
-  const side=document.createElement('div');side.id='side';
-  panel.replaceWith(side);side.append(panel,sendBox);
-  const [sendFold,sendTo,sendCmd,sendBody,sendItems,sendText,sendKind,sendBtn,sendStatus,sendError,sendCopy]
-    =['sendFold','sendTo','sendCmd','sendBody','sendItems','sendText','sendKind','sendBtn','sendStatus','sendError','sendCopy'].map(id=>document.getElementById(id));
+  document.getElementById('topBars').append(sendBox);
+  const [sendTitle,sendFold,sendTo,sendCmd,sendBody,sendItems,sendText,sendKind,sendBtn,sendStatus,sendError,sendCopy]
+    =['sendTitle','sendFold','sendTo','sendCmd','sendBody','sendItems','sendText','sendKind','sendBtn','sendStatus','sendError','sendCopy'].map(id=>document.getElementById(id));
   const isQuestion=()=>sendKind.querySelector('input:checked').value==='question';
 
   // Characters that nobody sees but that an agent reads (tags, bidirectional controls, …), except the joiners of scripts and emoji.
@@ -7706,10 +7718,20 @@ if(DESKTOP){
     sendItems.replaceChildren(head,b,...shown?[` (${T('msgShowing')}${shown})`]:[]);
     sendItems.title=items.length?'':T('sendWholeTip');
   }
+  function syncSendFoldLabel(){
+    const open=sendOpen[sendMode()], hasDraft=!!plainText(sendText.value).trim();
+    const label=open?T('sendFold'):T('sendUnfold')+(hasDraft?T('sendDraftTip'):'');
+    sendFold.title=label;sendFold.setAttribute('aria-label',label);
+    sendBox.classList.toggle('sn-draft',hasDraft);
+  }
   function renderSendBox(){
     const open=sendOpen[sendMode()];
-    sendFold.querySelector('span').textContent=T('sendTitle');sendFold.title=T(open?'sendFold':'sendUnfold');sendFold.setAttribute('aria-expanded',String(open));
+    sendTitle.querySelector('span').textContent=T('sendTitle');
+    sendFold.querySelector('.sn-chip-label').textContent=T('sendTitle');
+    sendFold.setAttribute('aria-expanded',String(open));
+    sendBox.classList.toggle('folded',!open);
     sendBody.hidden=!open;
+    if(!open){sendCmd.hidden=true;sendTo.setAttribute('aria-expanded','false')}
     // The label says where the message goes; pressing it shows the whole command (or what happens without one).
     const cmd=sendTarget?sendTarget.command.map(a=>/^[^\s"']+$/.test(a)?a:JSON.stringify(a)).join(' '):'';
     sendTo.textContent=sendTarget?sendTarget.label:T('sendToCopy');
@@ -7725,13 +7747,14 @@ if(DESKTOP){
   function renderSendButton(){
     sendBtn.textContent=T(sending?'sendBtnBusy':sendTarget?'sendBtn':'sendBtnCopy');sendBtn.title=T('sendBtnTip');
     sendBtn.disabled=sending||!plainText(sendText.value).trim();
+    syncSendFoldLabel();
   }
   let sendStatusTimer=0;
   function sayStatus(text,brief=false){
     clearTimeout(sendStatusTimer);sendStatus.textContent=text;sendStatus.hidden=!text;
     if(brief)sendStatusTimer=setTimeout(()=>sayStatus(''),6000);
   }
-  function sayFailed(text,message){sendLast=message;sendError.querySelector('pre').textContent=text;sendError.hidden=!text}
+  function sayFailed(text,message){sendLast=message;sendError.querySelector('pre').textContent=text;sendError.hidden=!text;sendBox.classList.toggle('sn-err',!!text)}
 
   // Puts text on the clipboard; the older way is for when the browser refuses the first.
   async function toClipboard(text){try{await navigator.clipboard.writeText(text);return true}catch(e){return copyText(text)}}

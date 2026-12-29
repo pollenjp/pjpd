@@ -34,7 +34,7 @@
 - **Open from a URL** — Scripts and tools (such as a coding agent that wrote a diagram JSON) can open the editor with a diagram already loaded by putting it in the URL fragment (`#load=…`), or point at a local file (`#file=…`) or at a file in a public GitHub repository (`#gh=…`). The fragment never leaves your browser. See [Open a diagram from a URL](#open-a-diagram-from-a-url) and [Open a diagram from a public GitHub repository](#open-a-diagram-from-a-public-github-repository).
 - **Diagrams on GitHub itself** — With the optional extension for Chrome and Edge, a diagram file shows its diagram on its own page on GitHub, in private repositories too: in a small window that spreads to the full editor. See [Browser Extension for GitHub](#browser-extension-for-github-chrome--edge).
 - **Sample gallery** — Explore the 15 bilingual examples of [`examples/`](examples/) (`examples/<id>.pjpd.json` in English and `examples/<id>.ja.pjpd.json` in Japanese) from the **Samples** dropdown, starting with a basic Web App (9 nodes, 3 groups, 11 edges); **Web App (With Steps)** walks through one photo upload in 6 steps, **Web App (Per-Layer Positions)** rearranges itself when only its layer for background jobs is selected, **Site Network (Tree Layout)** is a network laid out as a tree, the compact 2D cloud & container samples (**Vaultwarden on Google Cloud**, **Matrix on Google Cloud** and **Kubernetes App Platform**) demonstrate `iconKey` swap support alongside nested boundaries, cost breakdowns and manifests, and three UML samples (**E-Commerce Order Fulfillment**, **Release Approval Pipeline** and **Service Deployment Lifecycle**) showcase swimlane activities, vertical-spine Fork/Join pipelines and composite state machines. The page carries the first one in both English and Japanese and reads the others from GitHub in the active language when chosen (see [Samples](#samples)).
-- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), write back to that agent from a box next to the diagram, and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
+- **Optional native desktop app (Windows / Tauri v2)** — Build [`app/`](app/) to open `.pjpdjson` (and pJPD `.json`) files directly from Windows File Explorer, edit and save in place (`Ctrl+S` / `Ctrl+Shift+S`, one file per window), follow a file that something else changes (such as a coding agent), write back to that agent from a collapsible box in the top-left corner of the canvas, and browse installed bilingual `examples/*.pjpdjson` offline as read-only samples. See [Desktop App (Windows / Tauri v2)](#desktop-app-windows--tauri-v2).
 
 ## Quick Start
 
@@ -335,7 +335,7 @@ If `git config --global core.excludesFile` names another file, git reads that on
 
 ### Write to a coding agent about the diagram
 
-The side panel of the desktop app has a **Send to agent** box. Write what should change or ask a question, and press **Send** (or `Ctrl+Enter`): the app hands the message to a command that you choose when you start it. The agent changes the file, the window [follows](#files-that-change-outside-the-app), and you go on from there without opening anything again.
+The desktop app has a floating **Send to agent** box in the top-left corner of the canvas, independent of the side panel so you can keep using it with the edit panel folded and minimize it into a compact chip with its minimize button. Write what should change or ask a question, and press **Send** (or `Ctrl+Enter`): the app hands the message to a command that you choose when you start it. The agent changes the file, the window [follows](#files-that-change-outside-the-app), and you go on from there without opening anything again.
 
 ```powershell
 pjpd-app.exe diagram.pjpdjson --send-label 'my agent' --send-command my-agent-cli send '{text}'
@@ -365,7 +365,7 @@ Put a cache between these two.
 
 Whoever wrote the diagram cannot know the marker beforehand, so it always shows where your words begin. It does not keep the agent from following an instruction that is written in a name.
 
-If the command ends with an exit code other than 0, or runs longer than 90 seconds (then it is stopped, with the programs it started), the box keeps your text and shows what the command said. Without `--send-command`, for example after a double-click in File Explorer, the button copies the same message to the clipboard instead.
+If the command ends with an exit code other than 0, or runs longer than 90 seconds (then it is stopped, with the programs it started), the box keeps your text and shows what the command said. Without `--send-command`, for example after a double-click in File Explorer, the box starts minimized and its button copies the same message to the clipboard instead.
 
 The command comes only from the arguments that the app was started with, never from a diagram.
 

@@ -1441,7 +1441,7 @@
     // 6. One-line toolbar: tools that do not fit wait behind the expand button
     const tb = document.getElementById('toolbar'), tbo = document.getElementById('toolbarOverflow'), bEx = document.getElementById('bExpand');
     eq('Toolbar keeps every tool in the original order across the first row and the overflow', tbIds(), ALL_TOOLS);
-    eq('Nothing of the desktop app is in a browser', [DESKTOP, desktopHooks, ...['bOpen', 'bSave', 'roBadge', 'diskBar', 'side', 'sendBox'].map(id => document.getElementById(id))], Array(8).fill(null));
+    eq('Nothing of the desktop app is in a browser', [DESKTOP, desktopHooks, ...['bOpen', 'bSave', 'roBadge', 'diskBar', 'sendBox'].map(id => document.getElementById(id))], Array(7).fill(null));
     eq('… and the side panel is where it was', [panel.parentElement.id, panel.previousElementSibling.id, panel.nextElementSibling.id, document.getElementById('safeTipBody').textContent], ['app', 'detailPanel', 'gripDetail', T('safeBody')]);
     ok('At 1400px some tools overflow, so the expand button is shown collapsed',
       !bEx.hidden && bEx.getAttribute('aria-expanded') === 'false' && tb.children.length > 0 && tbo.children.length > 0,
@@ -5827,19 +5827,62 @@
     await deskReady();
     await deskUntil(() => sn('sendTo').textContent === 'my agent');
 
-    // 1. The box
-    ok('With a send command the box is open under the side panel', shown(sn('sendText')) && rectOf(sn('sendBox')).top >= rectOf(panel).bottom - 1 && rectOf(sn('sendBox')).bottom <= innerHeight + 1 && rectOf(panel).height > 200,
-      JSON.stringify([rectOf(panel), rectOf(sn('sendBox'))]));
+    // 1. The box: floating in the top-left corner of the canvas, independent of the side panel
+    const cwr = rectOf(document.getElementById('canvasWrap')), br = rectOf(sn('sendBox'));
+    ok('With a send command the box is open in the top-left corner of the canvas',
+      shown(sn('sendText')) && sn('sendBox').parentElement.id === 'topBars' && panel.parentElement.id === 'app'
+      && Math.abs(br.left - (cwr.left + 12)) < 2 && Math.abs(br.top - (cwr.top + 12)) < 2
+      && br.right < cwr.right - 100 && br.bottom <= cwr.bottom + 1,
+      JSON.stringify([cwr, br]));
+    const rightOfBox = document.elementFromPoint(br.right + 40, br.top + 20);
+    ok('Area right of the send box lets pointer events reach the canvas',
+      rightOfBox && !sn('sendBox').contains(rightOfBox) && rightOfBox.id !== 'topBars',
+      rightOfBox && (rightOfBox.id || rightOfBox.tagName));
     eq('It names where the message goes, and shows the whole command when asked', [sn('sendTo').title.split('\n')[1], shown(sn('sendCmd')), (sn('sendTo').click(), shown(sn('sendCmd'))), sn('sendCmd').querySelector('code').textContent],
       ['my-agent-cli send --to "window 3" {text}', false, true, 'my-agent-cli send --to "window 3" {text}']);
-    sn('sendTo').click();
     ok('The LOCAL ONLY tip says what Send does', document.getElementById('safeTipBody').textContent === I18N.ja.safeBody + I18N.ja.safeBodySend);
+    const openW = br.width;
     sn('sendFold').click();
-    eq('It folds, and remembers it', [shown(sn('sendText')), sn('sendFold').getAttribute('aria-expanded'), localStorage.getItem('pjpd/send-box')], [false, 'false', '{"send":false,"copy":false}']);
+    const fr = rectOf(sn('sendBox'));
+    eq('Minimizing hides the body and command, keeps sendTo text, and remembers it',
+      [shown(sn('sendText')), shown(sn('sendTo')), shown(sn('sendCmd')), sn('sendTo').textContent, sn('sendFold').getAttribute('aria-expanded'), sn('sendBox').classList.contains('folded'), localStorage.getItem('pjpd/send-box')],
+      [false, false, false, 'my agent', 'false', true, '{"send":false,"copy":false}']);
+    ok('Minimized box shrinks into a compact top-left chip without a draft dot',
+      fr.width > 40 && fr.width < openW - 80 && Math.abs(fr.left - (cwr.left + 12)) < 2 && Math.abs(fr.top - (cwr.top + 12)) < 2 && !shown(sn('sendBox').querySelector('.sn-dot')),
+      JSON.stringify([openW, fr]));
     sn('sendFold').click();
+    ok('Clicking the chip restores the full send box width', shown(sn('sendText')) && Math.abs(rectOf(sn('sendBox')).width - openW) < 2, JSON.stringify([openW, rectOf(sn('sendBox')).width]));
+    writeMessage('unsent draft');
+    sn('sendFold').click();
+    eq('A minimized box with unsent text shows a draft dot and notes it in the tooltip',
+      [shown(sn('sendBox').querySelector('.sn-dot')), sn('sendFold').title],
+      [true, T('sendUnfold') + T('sendDraftTip')]);
+    sn('sendFold').click();
+    writeMessage('');
     sn('foldEdit').click();
-    eq('The grip of the side panel folds both', [shown(panel), shown(sn('sendBox'))], [false, false]);
+    writeMessage('while panel folded');
+    eq('Folding the side panel leaves the send box visible and usable', [shown(panel), shown(sn('sendBox')), shown(sn('sendText')), sn('sendBtn').disabled], [false, true, true, false]);
+    writeMessage('');
     sn('foldEdit').click();
+    sn('sendFold').click();
+    clickNode('user');
+    eq('When minimized into the chip, a node near the top-left can be clicked directly', aboutLine(), '対象: 箱 `user` 「Browser」');
+    esc();
+    sn('sendFold').click();
+    // Fits within a narrow canvas without overflowing (with the side panel folded so the canvas narrows to 280px)
+    const appEl = document.getElementById('app');
+    sn('foldEdit').click();
+    appEl.style.width = '280px';
+    const narrowCwr = rectOf(document.getElementById('canvasWrap')), narrowOpen = rectOf(sn('sendBox'));
+    sn('sendFold').click();
+    const narrowFolded = rectOf(sn('sendBox'));
+    sn('sendFold').click();
+    appEl.style.width = '';
+    sn('foldEdit').click();
+    ok('In a narrow viewport the box stays within the canvas both open and minimized',
+      narrowOpen.width > 200 && narrowOpen.right <= narrowCwr.right + 1 && narrowFolded.right <= narrowCwr.right + 1 && narrowFolded.width < narrowOpen.width - 40,
+      JSON.stringify([narrowCwr, narrowOpen, narrowFolded]));
+    fit();
 
     // 2. What the message is about: the selection
     eq('Nothing selected: the whole diagram, and nothing to send yet', [aboutLine(), sn('sendBtn').disabled], ['対象: 図全体', true]);
@@ -5897,6 +5940,7 @@
     ].join('\n'));
     sn('sendKind').querySelector('[value=change]').click();
     esc();
+    fit();
 
     // 4. The keys: Ctrl+Enter sends, Enter does not, and neither does the end of a conversion
     const enter = o => { const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...o }); sn('sendText').dispatchEvent(e); return e.defaultPrevented; };
@@ -5932,6 +5976,9 @@
     await pressSend();
     eq('A change made outside is taken in first, and shown before anything goes out', [labelOf('db'), deskBar(), sentTexts().length, sn('sendText').value, sn('sendStatus').textContent],
       ['their db', 'loaded', sent, 'after a change from outside', T('sendReloaded')]);
+    ok('When the disk bar is visible, the send box sits below it without overlapping',
+      shown(sn('diskBar')) && rectOf(sn('sendBox')).top >= rectOf(sn('diskBar')).bottom - 1 && rectOf(sn('sendBox')).bottom <= rectOf(document.getElementById('canvasWrap')).bottom + 1,
+      JSON.stringify([rectOf(sn('diskBar')), rectOf(sn('sendBox'))]));
     await pressSend();
     eq('… with the next press', [sentTexts().length, sentTexts().pop().endsWith('after a change from outside'), sn('sendText').value], [sent + 1, true, '']);
     __desk.delay = 60;
@@ -5944,7 +5991,7 @@
       eq('A Ctrl+S at the same moment does not get in the way of that', [labelOf('db'), sentTexts().length, sn('sendStatus').textContent, fileLabel('db')], [label, sent + 1, T('sendReloaded'), label]);
     }
     fresh();
-    const held = nodeAtC('user');
+    const held = nodeAtC('keys');
     fire('pointerdown', held);
     relabel('db', 'their db 1d');
     await pressSend();
@@ -5955,12 +6002,12 @@
     esc();
     // A save that begins and ends while the answer about the file is on its way, and then a change from outside
     __desk.slow.check_diagram_file = 200;
-    editLabel('user', 'my user');
+    editLabel('keys', 'my keys');
     sn('sendBtn').click();
     await sleep(20);
     key('s', { ctrl: true });
     await sleep(20);
-    eq('(set up: the save is through, the message is not)', [fileLabel('user'), sn('sendBtn').textContent], ['my user', T('sendBtnBusy')]);
+    eq('(set up: the save is through, the message is not)', [fileLabel('keys'), sn('sendBtn').textContent], ['my keys', T('sendBtnBusy')]);
     relabel('db', 'their db 1e');
     await deskUntil(() => sn('sendBtn').textContent !== T('sendBtnBusy'));
     delete __desk.slow.check_diagram_file;
@@ -6048,6 +6095,7 @@
     __desk.delay = 0;
     sn('sendKind').querySelector('[value=change]').click();
     esc();
+    fit();
     const failure = async result => { __desk.sendResult = result; await pressSend(); return [sn('sendError').querySelector('pre').textContent, shown(sn('sendError')), sn('sendStatus').hidden, sn('sendText').value]; };
     const kept = 'first\nand the next one';
     eq('A failed command: what it said, and the text stays', await failure({ state: 'failed', code: 3, output: 'no such agent\nwindow 3' }), [T('sendFailed', 3) + '\nno such agent\nwindow 3', true, true, kept]);
@@ -6209,8 +6257,10 @@
     setLang('en');
     await deskReady();
     await sleep(100);
-    eq('Without a send command the box starts folded', [shown(sn('sendFold')), shown(sn('sendText')), sn('sendTo').textContent], [true, false, T('sendToCopy')]);
+    eq('Without a send command the box starts folded', [shown(sn('sendFold')), shown(sn('sendText')), shown(sn('sendTo')), sn('sendBox').classList.contains('folded'), sn('sendTo').textContent], [true, false, false, true, T('sendToCopy')]);
+    const copyFoldedW = rectOf(sn('sendBox')).width;
     sn('sendFold').click();
+    ok('Expanding from the compact chip widens the box', shown(sn('sendText')) && rectOf(sn('sendBox')).width > copyFoldedW + 80, JSON.stringify([copyFoldedW, rectOf(sn('sendBox')).width]));
     eq('… and its button copies', [sn('sendBtn').textContent, sn('sendTo').title], [T('sendBtnCopy'), T('sendToCopyTip')]);
     let copied = null;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { copied = t; return Promise.resolve(); } } });
@@ -6376,9 +6426,9 @@
     editLabel('web', 'my name 4'); await saveNow();
     writeFrom(text(), d => { deskNode(d, 'db').label = 'a small change'; });
     await isLoaded(() => labelOf('db') === 'a small change');
-    editLabel('user', 'my user 4'); await saveNow();
+    editLabel('keys', 'my keys 4'); await saveNow();
     writeFrom(read, d => { deskNode(d, 'db').label = 'all of it anew'; });
-    eq('An edit from before a small change can be taken back as well', await isAsked(['node "my name 4"', 'node "my user 4"']), true);
+    eq('An edit from before a small change can be taken back as well', await isAsked(['node "my name 4"', 'node "my keys 4"']), true);
     await settle();
     editLabel('web', 'my name 4b'); await saveNow();
     writeMessage('have a look'); await pressSend();
@@ -6562,14 +6612,14 @@
     // 4. Edits from before the last message count as well: the agent may still be at work on the one before it
     writeMessage('first'); await pressSend();
     read = text();
-    editLabel('user', 'my user');
+    editLabel('keys', 'my keys');
     writeMessage('second'); await pressSend();
     writeFrom(read, d => { deskNode(d, 'db').label = 'db 8'; });
-    eq('An answer to the first message that takes back what was edited before the second', await isAsked(['node "my user"']), true);
+    eq('An answer to the first message that takes back what was edited before the second', await isAsked(['node "my keys"']), true);
     editLabel('web', 'unsaved');
     await deskLooks(2);
-    eq('With unsaved edits it is the question about these, and it still names the others', [deskBar(), labelOf('web'), barTexts()[1]], ['conflict', 'unsaved', T('diskUndoneItems', ['node "my user"'], 0)]);
-    writeFrom(read, d => { deskNode(d, 'db').label = 'db 8b'; deskNode(d, 'user').label = 'my user'; });
+    eq('With unsaved edits it is the question about these, and it still names the others', [deskBar(), labelOf('web'), barTexts()[1]], ['conflict', 'unsaved', T('diskUndoneItems', ['node "my keys"'], 0)]);
+    writeFrom(read, d => { deskNode(d, 'db').label = 'db 8b'; deskNode(d, 'keys').label = 'my keys'; });
     key('z', { ctrl: true });
     eq('When the next version has the edit in it, the question goes away', await isLoaded(() => labelOf('db') === 'db 8b'), [true, 'loaded']);
 
