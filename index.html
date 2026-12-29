@@ -1477,7 +1477,7 @@ const okColor=c=>typeof c==='string'&&/^[#\w(),.%\s-]+$/.test(c)&&!/url\s*\(/i.t
 // Text measuring for edge labels and group titles (declared before the start-up auto-routing below uses them).
 // A measured box is the glyph ink plus LBL_PAD: the 2px halo of the paint-order stroke and 1px of air.
 const IMG_FONT='"Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif';
-const LBL_FONT='11px '+IMG_FONT, GTITLE_FONT='700 12px '+IMG_FONT, LBL_PAD=3, LBL_SIDE=10, LBL_HEAD=18, LBL_DETOUR=400, LBL_TRIES=16;
+const LBL_FONT='11px '+IMG_FONT, GTITLE_FONT='700 12px '+IMG_FONT, NODE_LBL_FONT='700 13px '+IMG_FONT, LBL_PAD=3, LBL_SIDE=10, LBL_HEAD=18, LBL_DETOUR=400, LBL_TRIES=16;
 // The straight run an auto-routed line keeps before its arrowhead end (its last bend to the box): the longest arrowhead
 // (LBL_HEAD, a selected line's 2.5px stroke: the marker is 7.2 strokes long) and 8px of line that shows beyond it, so
 // that the end reads as an arrow and not as a lone triangle. Where a box in front leaves less room, the run takes all of
@@ -1520,9 +1520,10 @@ function readData(){
 }
 // ---- Node shapes (kinds.<k>.shape, nodes[].shape) & group styles (groupKinds.<k>.style) ----
 const NODE_SHAPES=['rect','round','action','diamond','initial','final','flow-final','bar','send','receive','note','state'];
+const AUTO_FIT_SHAPES=new Set(['rect','round','action','send','receive','note','state']);
 const GROUP_STYLES=['box','swimlane','composite'];
 const kindShape=k=>(k&&k.shape&&NODE_SHAPES.includes(k.shape))?k.shape:(k&&k.round?'round':'rect');
-const nodeShape=n=>(n&&n.shape&&NODE_SHAPES.includes(n.shape))?n.shape:kindShape(KINDS[n&&n.kind]);
+const nodeShape=(n,ks=KINDS)=>(n&&n.shape&&NODE_SHAPES.includes(n.shape))?n.shape:kindShape(ks&&ks[n&&n.kind]);
 const shapeName=s=>(I18N[LANG].shapes&&I18N[LANG].shapes[s])||s;
 const groupStyleName=s=>(I18N[LANG].groupStyles&&I18N[LANG].groupStyles[s])||s;
 // errs (optional) gets the errors of the kinds' icons and shapes; the other fields fall back to defaults as before.
@@ -1570,7 +1571,7 @@ function svgToBase64Uri(v){
   return 'data:image/svg+xml;base64,'+btoa(t);
 }
 // The icon a node shows: its pack-matched iconKey, else its own icon, else its kind's pack-matched iconKey or icon.
-function nodeIconHref(n){return iconHref(resolvedIconOf(n))||iconHref(resolvedIconOf(KINDS[n.kind]))}
+function nodeIconHref(n,ks=KINDS){return iconHref(resolvedIconOf(n))||iconHref(resolvedIconOf(ks&&ks[n.kind]))}
 // ---- Edge kinds ("edgeKinds", edges[].kind) ----
 // A kind gives an edge its color (and a "dark" one for the dark theme), line (solid, dashed or dotted), width and the marks at
 // its two ends: "end" at the node it points to (default "arrow"), "start" at the node it comes from (default "none"). There
@@ -1638,6 +1639,8 @@ const endMarked=e=>{const k=edgeKindOf(e);return !k||k.end!=='none'};
 const screenLabel=e=>(e.label||'')+(e.note?' 💬':'')+(hasDetail(e)?' 📄':'');
 // ---- Badges (nodes[].badges): small colored tags along the bottom of a box ----
 const BADGE_COLOR='#475569';
+// Badges: 14px tags of 10px bold text, 4px apart, in rows from the bottom of the box.
+const BADGE_FONT='700 10px '+IMG_FONT, BADGE_H=14, BADGE_GAP=4, BADGE_PAD=5, BADGE_ROW=17;
 // Badges as written: strings and {text, color}; only the text (not empty) and a valid color are kept. null when none.
 function normBadges(raw,id,errs){
   if(raw==null)return null;
@@ -1793,7 +1796,9 @@ function normalize(d,kinds,opt={}){
   if(dir==='tb')st.direction='tb';
   if(layout!=='keep'){
     const byG=new Map(groups.map(g=>[g.id,g]));
-    autoLayout(layout,st,{order:'array',roots,member:n=>n.group?byG.get(n.group):hasPos(n)&&groups.every(hasPos)?containing(n,st):null,
+    const mem=new Map(nodes.map(n=>[n.id,n.group?byG.get(n.group):hasPos(n)&&groups.every(hasPos)?containing(n,st):null]));
+    nodes.forEach((n,i)=>{if(!isNum(d.nodes[i].w))n.w=autoNodeWidth(n,kinds)});
+    autoLayout(layout,st,{order:'array',roots,member:n=>mem.get(n.id)||null,
       parentOf:groups.some(g=>g.parent!=null)?g=>g.parent!=null&&byG.get(g.parent)||null:null});
   }
   nodes.forEach(n=>delete n.group);groups.forEach(g=>delete g.parent);
@@ -1828,17 +1833,90 @@ function groupsInDrawOrder(groups){
 // The outer groups of g, from the outermost to g's own outer group.
 function groupPath(g,par){const out=[];for(let p=par.get(g.id);p;p=par.get(p.id))out.unshift(p);return out}
 function containing(n,st){const cx=n.x+n.w/2,cy=n.y+n.h/2;return st.groups.filter(g=>cx>g.x&&cx<g.x+g.w&&cy>g.y&&cy<g.y+g.h).sort((a,b)=>a.w*a.h-b.w*b.h)[0]||null}
+// Minimum width (at least W, in steps of 10px) for a box-like node whose "w" was omitted in an automatic-layout diagram,
+// so that its label, subtitle lines, left icon, note/description marks, shape insets and badges do not clip or overlap.
+function autoNodeWidth(n,kinds){
+  const sh=nodeShape(n,kinds);
+  if(!AUTO_FIT_SHAPES.has(sh))return n.w;
+  const textW=(s,f)=>{if(!s)return 0;const m=textExtent(s,f);return Math.max(0,m.l+m.r-2*LBL_PAD)};
+  const href=nodeIconHref(n,kinds);
+  const s=href&&sh!=='state'?Math.max(12,Math.min(28,n.h-20)):0;
+  const lines=(n.sub||'').split('\n').filter(Boolean);
+  const lblW=textW(n.label,sh==='note'?GTITLE_FONT:NODE_LBL_FONT);
+  const subW=lines.length?Math.max(...lines.map(l=>textW(l,LBL_FONT))):0;
+  const hasNote=!!n.note, hasDet=hasDetail(n);
+  const marksSpan=hasNote&&hasDet?27:hasNote?16:hasDet?11:0;
+  const stR=n.status!=='keep'?11:0;
+  let req=W;
+  const need=v=>{if(v>req)req=v};
+  const bs=n.badges||[];
+  const pillsW=bs.length?bs.reduce((acc,b,i)=>acc+(i?BADGE_GAP:0)+Math.ceil(textW(badgeText(b),BADGE_FONT))+2*BADGE_PAD,0):0;
+  const ty=bs.length?(n.h-BADGE_ROW-2)/2:n.h/2;
+  if(sh==='note'){
+    const f=Math.min(14,n.h*0.35);
+    const txRel=s?8+s+6:10;
+    const total=(n.label?1:0)+lines.length;
+    const topY=Math.max(16,ty-(total-1)*15/2+4);
+    const noteMarkR=hasNote&&hasDet?34:hasNote?22:hasDet?18:0;
+    if(lblW)need(txRel+lblW+Math.max(f+6,stR+4,!lines.length&&topY>=n.h-18?noteMarkR:0));
+    lines.forEach((l,i)=>{
+      const y=topY+15*(i+(n.label?1:0)), w=textW(l,LBL_FONT);
+      if(w)need(txRel+w+Math.max(10,y<=f+10?f+6:0,y>=n.h-18?noteMarkR:0));
+    });
+    if(pillsW){
+      const x0=s?14+s:6, bx0=n.layers&&n.layers.length?Math.max(x0,12+10*n.layers.length):x0;
+      need(bx0+pillsW+6);
+    }
+  }else if(sh==='state'){
+    const mx=8+(href?18:0), hdrLeftEnd=marksSpan?mx+marksSpan:(href?24:0);
+    const hdrLeft=Math.max(12,hdrLeftEnd?hdrLeftEnd+5:0), hdrRight=Math.max(12,stR?stR+4:0);
+    if(lblW)need(lblW+2*Math.max(hdrLeft,hdrRight));
+    if(subW)need(12+subW+12);
+    if(pillsW){
+      const dotR=n.layers&&n.layers.length?10*n.layers.length+10:6;
+      need(pillsW+2*Math.max(6,dotR));
+    }
+  }else{
+    const tip=sh==='send'?Math.min(18,n.h*0.45):0;
+    const notch=sh==='receive'?Math.min(18,n.h*0.45):0;
+    const baseX0=sh==='action'?12:sh==='receive'?Math.round(notch*0.8)+6:6;
+    const R0=sh==='action'?12:sh==='send'?Math.round(tip*0.7)+4:6;
+    const ix=sh==='receive'?baseX0:8;
+    const L0=s?ix+s+6:baseX0;
+    const markX=s?ix+s+4:(sh==='action'?12:sh==='receive'?baseX0:6);
+    const shift=s?L0-R0:(sh==='send'?-tip*0.7:sh==='receive'?baseX0-6:0);
+    const padL=s?L0+4:(sh==='action'?16:sh==='receive'?Math.max(notch+4,baseX0+2):10);
+    const padR=Math.max(sh==='action'?16:sh==='send'?tip+4:10,stR?stR+3:0);
+    const markClear=marksSpan?markX+marksSpan+4:0;
+    const fitCentered=(tw,leftLim,rightLim)=>{if(!tw)return;need(tw+2*leftLim-shift);need(tw+2*rightLim+shift)};
+    fitCentered(lblW,Math.max(padL,markClear),padR);
+    if(subW){
+      const ty0=ty-lines.length*8, subHitsMarks=marksSpan>0&&ty0+11<18;
+      fitCentered(subW,subHitsMarks?Math.max(padL,markClear):padL,padR);
+    }
+    if(pillsW){
+      const bx0=n.layers&&n.layers.length?Math.max(L0,12+10*n.layers.length):L0;
+      need(bx0+pillsW+R0);
+    }
+  }
+  return Math.max(W,Math.ceil(req/10)*10);
+}
 function layoutLR(st,opt={}){
-  const GAP=25,TOP=40,COLGAP=70,GW=W+60, byArr=opt.order==='array', member=opt.member||(n=>containing(n,st));
+  const GAP=25,TOP=40,SIDE=30,COLGAP=70, byArr=opt.order==='array', member=opt.member||(n=>containing(n,st));
   const gs=byArr?[...st.groups]:[...st.groups].sort((a,b)=>a.y-b.y||a.x-b.x), memb=new Map(gs.map(g=>[g.id,[]])), free=[];
   st.nodes.forEach(n=>{const g=member(n);(g?memb.get(g.id):free).push(n)});
   if(!byArr){free.sort((a,b)=>a.y-b.y||a.x-b.x);memb.forEach(a=>a.sort((a,b)=>a.x-b.x||a.y-b.y))}
   const colH=a=>a.reduce((s,n)=>s+n.h+GAP,0)-GAP;
   const gh=Math.max(120,...[...memb.values()].map(a=>TOP+colH(a)+25));
-  free.forEach((n,i)=>{n.x=40+i*(W+COLGAP);n.y=Math.round((20+gh/2-n.h/2)/5)*5});
-  const xg=40+free.length*(W+COLGAP);
-  gs.forEach((g,i)=>{g.x=xg+i*(GW+COLGAP);g.y=20;g.w=GW;g.h=gh;
-    let y=g.y+TOP;memb.get(g.id).forEach(n=>{n.x=g.x+30;n.y=y;y+=n.h+GAP})});
+  let x=40;
+  free.forEach(n=>{n.x=x;n.y=Math.round((20+gh/2-n.h/2)/5)*5;x+=n.w+COLGAP});
+  gs.forEach(g=>{
+    const a=memb.get(g.id), maxW=a.length?Math.max(...a.map(n=>n.w)):0;
+    const gw=Math.max(W+2*SIDE,maxW+2*SIDE,groupTitleW(g)+SIDE);
+    g.x=x;g.y=20;g.w=gw;g.h=gh;
+    let y=g.y+TOP;a.forEach(n=>{n.x=g.x+Math.floor((gw-n.w)/2);n.y=y;y+=n.h+GAP});
+    x+=gw+COLGAP;
+  });
   (st.edges||[]).forEach(e=>delete e.pts);
   return st;
 }
@@ -1926,8 +2004,8 @@ function layoutNested(how,st,opt,par){
     const top=kidsOf(null),free=ownOf(null);top.forEach(lay);
     if(lr){
       const gh=Math.max(120,...top.map(g=>g.h));top.forEach(g=>{g.h=gh});
-      free.forEach((n,i)=>{n.x=X0+i*(W+70);n.y=Math.round((Y0+gh/2-n.h/2)/5)*5});
-      let x=X0+free.length*(W+70);top.forEach(g=>{shift(g,x,Y0);x+=g.w+70});
+      let x=X0;free.forEach(n=>{n.x=x;n.y=Math.round((Y0+gh/2-n.h/2)/5)*5;x+=n.w+70});
+      top.forEach(g=>{shift(g,x,Y0);x+=g.w+70});
     }else{
       const gw=Math.max(0,...top.map(g=>g.w));top.forEach(g=>widen(g,gw));
       const rw=free.reduce((a,n)=>a+n.w+30,0)-(free.length?30:0),width=Math.max(rw,gw);
@@ -3566,8 +3644,6 @@ function markShape(m,col){
   return ['path',{d:s.stroke,fill:'none',stroke:col,'stroke-width':s.sw,'stroke-linecap':'round','stroke-linejoin':'round'}];
 }
 const markerAttrs=(id,m,size)=>({id,viewBox:'0 0 10 10',refX:MARKS[m].rx,refY:5,markerWidth:size,markerHeight:size,markerUnits:'userSpaceOnUse',orient:'auto-start-reverse'});
-// Badges: 14px tags of 10px bold text, 4px apart, in rows from the bottom of the box.
-const BADGE_FONT='700 10px '+IMG_FONT, BADGE_H=14, BADGE_GAP=4, BADGE_PAD=5, BADGE_ROW=17;
 // Where the parts of node n go: its icon (href: the icon to draw, or null), the middle of its text (tx, ty), the left of
 // its note and description marks (markX) and its badges. A node without an icon and badges keeps the old places: the text
 // in the middle of the box and the marks at its top left. An icon sits at the left of the box, as high as the box allows
@@ -4993,7 +5069,7 @@ function patchRoutes(raw,C,P){
   const d=clone(raw),what=[],pts=a=>Array.isArray(a)&&a.length?a.map(p=>({x:p&&p.x,y:p&&p.y})):null;
   const obj=e=>{if(!Array.isArray(e))return e;const o={from:e[0],to:e[1]};if(e[2]!=null)o.label=e[2];if(e[3]!=null)o.dashed=e[3];return o};
   if((d.layout??([...d.nodes,...(d.groups||[])].every(o=>isNum(o.x)&&isNum(o.y))?'keep':'lr'))!=='keep'){
-    d.nodes.forEach((n,i)=>{n.x=C.nodes[i].x;n.y=C.nodes[i].y});
+    d.nodes.forEach((n,i)=>{n.x=C.nodes[i].x;n.y=C.nodes[i].y;if(!isNum(n.w)&&C.nodes[i].w!==W)n.w=C.nodes[i].w});
     (d.groups||[]).forEach((g,i)=>{Object.assign(g,rectVal(C.groups[i]))});
     if(d.layout!=null){
       // "tb" and "tree" route top to bottom: with layout "keep" the JSON says so in "direction" (right after "layout").
