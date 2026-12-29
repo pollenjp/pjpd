@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 0.3.1 — 2026-12-29
+
 - **Floating top-left send box in the desktop app.** The **Send to agent** box now floats in the top-left corner of the canvas instead of sitting under the right side panel, so it stays usable when the edit panel is folded and shifts below any file-status bar without overlapping it. Its minimize button shrinks it into a compact chip (with a small dot when an unsent draft or error is waiting), and its open/minimized state is still remembered per mode.
+- **Auto-fit node and group widths in automatic layouts.** In automatic layouts (`lr`, `tb`, and `tree`), box-shaped nodes (`rect`, `round`, `action`, `send`, `receive`, `note`, `state`) whose `w` is omitted now automatically widen in `10px` steps so long labels, multiline subtitles, icons, marks, and bottom badges fit without clipping or overlapping. `layout: "lr"` (including nested groups) also sizes each group to fit its widest node and group title, horizontally centers nodes within each group, and advances ungrouped nodes by their actual width. `go tool export --route --write-json` persists auto-widened `w` values when converting to `layout: "keep"`, while diagrams with `layout: "keep"`, explicit `w`, or short labels remain unchanged.
 
 ## 0.3.0 — 2026-12-28
 
