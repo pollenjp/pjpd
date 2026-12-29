@@ -3805,6 +3805,130 @@
     eq('Ctrl+Z takes the layer\'s positions away again', canonical().nodes.filter(n => n.layerPos).map(n => n.id), []);
     setHiddenMode('dim');
     setAllLayers();
+
+    // 7. Dynamic group/free widths in layoutLR and auto-fit node widths in automatic layouts
+    const lrJa = normalize(clone(BUNDLED['webapp.ja']), makeKinds(BUNDLED['webapp.ja'].kinds));
+    eq('lr (webapp.ja): short-label nodes stay 170px and groups stay 230px',
+      [lrJa.nodes.every(n => n.w === 170), lrJa.groups.every(g => g.w === 230)], [true, true]);
+
+    const lrWide = normalize({
+      layout: 'lr',
+      groups: [
+        { id: 'g-wide', label: 'Wide Tier' },
+        { id: 'g-title', label: 'A Very Long Group Heading Exceeding Default 230px Width' }
+      ],
+      nodes: [
+        { id: 'f1', label: 'Free A', kind: 'net', w: 250 },
+        { id: 'f2', label: 'Free B', kind: 'net', w: 220 },
+        { id: 'n-wide', label: 'Wide Box', kind: 'net', group: 'g-wide', w: 260 },
+        { id: 'n-std', label: 'Std Box', kind: 'net', group: 'g-wide' },
+        { id: 'n-in-title', label: 'Short', kind: 'net', group: 'g-title' }
+      ]
+    }, KINDS);
+    eq('layoutLR: explicit w > 170 widens its group and centers nodes horizontally',
+      [grp(lrWide, 'g-wide').w, at(lrWide, 'n-wide').x - grp(lrWide, 'g-wide').x, at(lrWide, 'n-std').x - grp(lrWide, 'g-wide').x,
+        inGroup(at(lrWide, 'n-wide'), grp(lrWide, 'g-wide')), inGroup(at(lrWide, 'n-std'), grp(lrWide, 'g-wide'))],
+      [320, 30, 75, true, true]);
+    ok('layoutLR: long group title widens the group beyond 230px and centers its node',
+      grp(lrWide, 'g-title').w >= groupTitleW(grp(lrWide, 'g-title')) + 30 && grp(lrWide, 'g-title').w > 230
+      && inGroup(at(lrWide, 'n-in-title'), grp(lrWide, 'g-title'))
+      && at(lrWide, 'n-in-title').x === grp(lrWide, 'g-title').x + Math.floor((grp(lrWide, 'g-title').w - at(lrWide, 'n-in-title').w) / 2),
+      JSON.stringify([grp(lrWide, 'g-title'), at(lrWide, 'n-in-title')]));
+    eq('layoutLR: wide free nodes advance by real width without overlapping neighbors or groups',
+      [at(lrWide, 'f1').x, at(lrWide, 'f2').x, grp(lrWide, 'g-wide').x, grp(lrWide, 'g-title').x],
+      [40, 40 + 250 + 70, 40 + 250 + 70 + 220 + 70, 40 + 250 + 70 + 220 + 70 + 320 + 70]);
+
+    // Auto-fit node width for omitted w across all 7 box-like shapes, icons, marks, badges, multiline sub;
+    // keep layout: "keep", explicit w, and non-box UML shapes untouched.
+    const fitIcon = '<svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="#2563eb"/></svg>';
+    const fitDoc = {
+      id: 'auto-fit-test',
+      layout: 'lr',
+      kinds: {
+        svc: { name: 'Service', color: '#e0eaff' },
+        svcIcon: { name: 'Icon Service', color: '#e0eaff', icon: fitIcon }
+      },
+      groups: [
+        { id: 'g-a', label: 'Sample Group Alpha With A Long Header Title Beyond Default Width' },
+        { id: 'g-b', label: '日本語の長い見出しを持つグループ枠のテストケース' }
+      ],
+      nodes: [
+        { id: 'free-fit', label: 'グループ外のとても長い日本語見出しノード', sub: '補足テキストも長い説明文', kind: 'svcIcon', detail: '詳細', note: 'メモ' },
+        { id: 'ja-long', label: '注文処理マイクロサービスゲートウェイ', sub: '認証・認可・レート制限\n非同期イベント連携', kind: 'svc', group: 'g-a', detail: '詳細あり', note: 'メモあり' },
+        { id: 'en-long', label: 'Enterprise Gateway & Authentication Proxy', sub: 'OIDC / mTLS Termination', kind: 'svcIcon', group: 'g-a', detail: 'detail', note: 'memo' },
+        { id: 'rnd-bdg', label: 'Object Storage Cluster', sub: 'Multi-Region', kind: 'svcIcon', shape: 'round', group: 'g-a', detail: 'detail', badges: ['Encrypted', 'Multi-AZ', 'Versioned', 'Audit Log'] },
+        { id: 'act-fit', label: 'Validate Inventory and Reserve Stock', sub: 'Idempotent step', kind: 'svcIcon', shape: 'action', group: 'g-a', detail: 'd', note: 'n' },
+        { id: 'snd-fit', label: 'Dispatch Fulfillment Notification Event', sub: 'Topic publish', kind: 'svcIcon', shape: 'send', group: 'g-b', detail: 'd', note: 'n' },
+        { id: 'rcv-fit', label: 'Receive Payment Settlement Callback', sub: 'Webhook verify', kind: 'svcIcon', shape: 'receive', group: 'g-b', detail: 'd', note: 'n' },
+        { id: 'not-fit', label: '運用手順メモ：メンテナンス窓口と切り戻し手順', sub: '1. 待機系へ切り替える\n2. スナップショットを保存する', kind: 'svcIcon', shape: 'note', group: 'g-b', detail: 'd', note: 'n' },
+        { id: 'stt-fit', label: 'Rolling Deployment Verification State', sub: 'entry / validate manifest\ndo / monitor error budget', kind: 'svcIcon', shape: 'state', group: 'g-b', detail: 'd', note: 'n', h: 80 },
+        { id: 'exp-w', label: 'Explicit Narrow Width Node With Very Long Label', kind: 'svc', group: 'g-b', w: 140 },
+        { id: 'dia-no', label: 'Very Long Diamond Decision Condition Label', kind: 'svc', shape: 'diamond', group: 'g-b' },
+        { id: 'bar-no', label: 'Very Long Fork Join Bar Label', kind: 'svc', shape: 'bar', group: 'g-b' },
+        { id: 'init-no', label: 'Very Long Initial Label', kind: 'svc', shape: 'initial', group: 'g-b', h: 28 },
+        { id: 'fin-no', label: 'Very Long Final Label', kind: 'svc', shape: 'final', group: 'g-b', h: 28 },
+        { id: 'ffin-no', label: 'Very Long Flow Final Label', kind: 'svc', shape: 'flow-final', group: 'g-b', h: 28 }
+      ],
+      edges: [['free-fit', 'ja-long'], ['ja-long', 'snd-fit']]
+    };
+    const fitIds = ['free-fit', 'ja-long', 'en-long', 'rnd-bdg', 'act-fit', 'snd-fit', 'rcv-fit', 'not-fit', 'stt-fit'];
+    loadDocument(clone(fitDoc), { mode: 'new', restoreSaved: false });
+    ok('autoNodeWidth: all 7 box shapes with long text/marks/icon/badges expand above 170px in 10px steps',
+      fitIds.every(id => nb(id).w > 170 && nb(id).w % 10 === 0),
+      JSON.stringify(fitIds.map(id => [id, nb(id).w])));
+    eq('autoNodeWidth: explicit w and non-box UML shapes are untouched',
+      ['exp-w', 'dia-no', 'bar-no', 'init-no', 'fin-no', 'ffin-no'].map(id => nb(id).w),
+      [140, 170, 170, 170, 170, 170]);
+    const hitBB = (a, b) => a.x + a.width > b.x + 0.2 && b.x + b.width > a.x + 0.2 && a.y + a.height > b.y + 0.2 && b.y + b.height > a.y + 0.2;
+    const fitIssues = [];
+    fitIds.forEach(id => {
+      const n = nb(id), sh = nodeShape(n), gEl = document.querySelector(`#cv g.node[data-n="${id}"]`);
+      const texts = [...gEl.querySelectorAll('text:not(.bdg):not(.badge):not(.ctx-tag-t)')].filter(t => t.textContent !== '💬');
+      const noteEl = [...gEl.querySelectorAll('text')].find(t => t.textContent === '💬');
+      const dmarkEl = gEl.querySelector('g.dmark'), iconEl = gEl.querySelector('image.nicon');
+      texts.forEach(t => {
+        const bb = t.getBBox();
+        if (bb.x < n.x + 1 || bb.x + bb.width > n.x + n.w - 1) fitIssues.push(`${id}:clip`);
+        if (sh === 'send' && bb.x + bb.width > n.x + n.w - Math.min(18, n.w * 0.22, n.h * 0.45) + 2) fitIssues.push(`${id}:send-tip`);
+        if (sh === 'receive' && bb.x < n.x + Math.min(18, n.w * 0.22, n.h * 0.45) - 1) fitIssues.push(`${id}:receive-notch`);
+        if (iconEl && hitBB(bb, iconEl.getBBox())) fitIssues.push(`${id}:icon`);
+        if (dmarkEl && hitBB(bb, dmarkEl.getBBox())) fitIssues.push(`${id}:dmark`);
+        if (noteEl && hitBB(bb, noteEl.getBBox())) fitIssues.push(`${id}:note`);
+      });
+      [...gEl.querySelectorAll('rect.bdg')].forEach(r => {
+        const bb = r.getBBox();
+        if (bb.x < n.x + 1 || bb.x + bb.width > n.x + n.w - 1) fitIssues.push(`${id}:badge`);
+      });
+    });
+    eq('autoNodeWidth: real SVG text, icons, marks and badges never clip or collide', fitIssues, []);
+    eq('autoNodeWidth + layoutLR: every grouped node stays inside its group and top-level boxes/groups never overlap',
+      [S.nodes.filter(n => { const o = fitDoc.nodes.find(x => x.id === n.id); return o.group && !inGroup(n, gb(o.group)); }).map(n => n.id),
+        pairs([...S.groups, nb('free-fit')]).filter(([a, b]) => overlap(a, b)).map(([a, b]) => a.id + '×' + b.id)],
+      [[], []]);
+    // layout: "tb" and "tree" also auto-fit node widths and keep groups sized cleanly
+    for (const lay of ['tb', 'tree']) {
+      const st = normalize({ ...clone(fitDoc), layout: lay, nodes: fitDoc.nodes.slice(0, 4), edges: [['free-fit', 'ja-long'], ['ja-long', 'en-long'], ['en-long', 'rnd-bdg']] }, makeKinds(fitDoc.kinds));
+      ok(`${lay}: auto-fitted wide nodes fit inside their groups without overlap`,
+        st.nodes.every(n => n.w > 170) && st.nodes.filter(n => n.id !== 'free-fit').every(n => inGroup(n, grp(st, 'g-a')))
+        && pairs(st.nodes).every(([a, b]) => !overlap(a, b)),
+        JSON.stringify(st.nodes.map(n => [n.id, n.w])));
+    }
+    // layout: "keep" never changes omitted w
+    const keepSt = normalize({
+      layout: 'keep',
+      kinds: fitDoc.kinds,
+      nodes: [{ id: 'k1', label: 'Keep Layout Very Long Label Must Stay Default Width', sub: 'Long subtitle text', kind: 'svcIcon', detail: 'd', note: 'n', x: 10, y: 20 }]
+    }, makeKinds(fitDoc.kinds));
+    eq('layout keep: omitted w stays 170px even for long labels with icon and marks', at(keepSt, 'k1').w, 170);
+    // patchRoutes (--route --write-json) writes auto-fitted w so layout: "keep" round-trip is idempotent
+    const patchSrc = { id: 'pf', layout: 'lr', groups: [{ id: 'g', label: 'Group' }],
+      nodes: [{ id: 'a', label: 'とても長い日本語見出しのノードで自動拡張される', kind: 'svc', group: 'g', detail: 'd' }, { id: 'b', label: 'Short', kind: 'svc', group: 'g' }],
+      edges: [['a', 'b']] };
+    const pKinds = makeKinds(fitDoc.kinds);
+    const pC1 = autoRouteEdges(normalize(clone(patchSrc), pKinds)), pW1 = patchRoutes(patchSrc, pC1, null);
+    eq('patchRoutes: writes auto-fitted w (>170) while leaving default 170px nodes without w, and second run is idempotent',
+      [pW1.data.nodes[0].w, 'w' in pW1.data.nodes[1], patchRoutes(pW1.data, autoRouteEdges(normalize(clone(pW1.data), pKinds)), null)],
+      [pC1.nodes[0].w, false, null]);
   }
 
   // ---- Folding the panels: the grips (half-round, with a triangle) and the locks of the description panel and the side panel ----
@@ -4346,6 +4470,16 @@
     const flat = { ...clone(window.__nested), groupKinds: undefined, groups: window.__nested.groups.map(({ parent, kind, ...x }) => x) };
     loadDocument(flat, { mode: 'new', restoreSaved: false });
     eq('parent の無い図は前と同じ並べ方 (グループは横に並ぶ)', [parents(), S.groups.every(x => x.y === 20)], [Object.fromEntries(S.groups.map(x => [x.id, null])), true]);
+    const wideFree = clone(window.__nested);
+    wideFree.nodes.unshift(
+      { id: 'free-wide', label: 'Wide Free', kind: 'actor', w: 260 },
+      { id: 'free-auto', label: '入れ子図のグループ外にある長い見出しノード', kind: 'actor', detail: '説明' }
+    );
+    loadDocument({ ...wideFree, layout: 'lr' }, { mode: 'new', restoreSaved: false });
+    eq('layoutNested (lr): 幅の広い free ノードどうしと先頭グループが実幅 + 70px で並び重ならない',
+      [n('free-auto').w > 170, n('free-wide').x + n('free-wide').w + 70 === n('free-auto').x,
+        n('free-auto').x + n('free-auto').w + 70 === n('user').x, n('user').x + n('user').w + 70 === g('acct').x, tidyNest()],
+      [true, true, true, true, []]);
     load('lr');
 
     // 2. Errors

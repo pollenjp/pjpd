@@ -158,8 +158,12 @@ The editor, the CLI tools and the desktop app open a diagram with any of these e
   - `"tb"`: the same from top to bottom: the inner groups as rows (as wide as the widest), its own nodes in a row above them or below them.
   - `"tree"`: inside a group, its own nodes and inner groups are the blocks of a small tree, each hanging from the block that holds the parent of its first node.
   - The groups and nodes of the diagram itself go as without nesting, and a diagram without `parent` lays out as before.
-- **Group titles with `"tb"` and `"tree"`**
-  - The top row inside a group starts right of the group's title, so that the edges coming down into it do not cross the title.
+- **Group titles and widths**
+  - In `"lr"`, each group widens to fit its widest node (with 30px side margins) and its own title, centering nodes horizontally inside it; ungrouped nodes advance by their actual width.
+  - In `"tb"` and `"tree"`, the top row inside a group starts right of the group's title, so that the edges coming down into it do not cross the title.
+- **Automatic node widths**
+  - With `layout` `"lr"`, `"tb"` or `"tree"`, a box-like node (`"rect"`, `"round"`, `"action"`, `"send"`, `"receive"`, `"note"` or `"state"`) that omits `w` automatically expands from `170` (in 10px steps) to fit its `label`, `sub`, icon, `note`/`detail` marks and `badges`.
+  - Nodes with an explicit `w`, diagrams with `layout: "keep"`, and compact/geometric shapes (`"diamond"`, `"initial"`, `"final"`, `"flow-final"`, `"bar"`) keep their given or default width.
 - **`direction`**
   - `"tb"` and `"tree"` give the diagram `"direction": "tb"`.
   - With it, Auto-route lets an edge leave a node by its bottom and enter the node below by its top (where `"lr"` uses the sides).
@@ -220,7 +224,7 @@ Groups can sit inside groups, as an AWS account holds a region, a region a VPC, 
 | `shape` | Optional node shape override (`"rect"`, `"round"`, `"action"`, `"diamond"`, `"initial"`, `"final"`, `"flow-final"`, `"bar"`, `"send"`, `"receive"`, `"note"`, `"state"`). Overrides `kinds.<k>.shape` and `round` (see [Kinds](#kinds)). |
 | `group` | Group `id` used by the automatic layouts (`"lr"`, `"tb"`, `"tree"`). After layout, membership is determined geometrically by node center. |
 | `x`, `y` | Coordinates (required when `layout: "keep"`). |
-| `w`, `h` | Dimensions (defaults to `170` × `60`). |
+| `w`, `h` | Dimensions (defaults to `170` × `60`; when `w` is omitted under automatic layouts `"lr"` / `"tb"` / `"tree"`, box-like shapes expand in 10px steps to fit their text, icon, marks and badges). |
 | `status` | Change marker: `"keep"` (default), `"new"`, `"change"`, or `"remove"`. |
 | `layers` | Optional array of layer `id`s (e.g. `["auth", "api"]`). Omitted or empty means "Base" (shared). |
 | `layerPos` | Coordinates for when a layer is shown alone, `{ "<layer id>": { "x", "y" } }` (see [Per-layer positions](#per-layer-positions-layerpos)). |
