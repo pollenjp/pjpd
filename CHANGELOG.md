@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **Floating top-left send box in the desktop app.** The **Send to agent** box now floats in the top-left corner of the canvas instead of sitting under the right side panel, so it stays usable when the edit panel is folded and shifts below any file-status bar without overlapping it. Its minimize button shrinks it into a compact chip (with a small dot when an unsent draft or error is waiting), and its open/minimized state is still remembered per mode.
+
 ## 0.3.0 — 2026-12-28
 
 - **The browser extension introduces itself in Japanese.** In a browser in Japanese, its description in the list of extensions and the tooltip of its button are now in Japanese. Its name is the same in every language. What it shows itself, on GitHub's pages and in its settings, was in both languages before and stays as it was.
