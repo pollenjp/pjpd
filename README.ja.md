@@ -242,7 +242,18 @@ https://pollenjp.github.io/pjpd/?lang=ja#gh=https://github.com/example/diagrams/
 
 ### 拡張機能を入れる
 
-Chrome Web Store には出していません。この repo の clone で、[Go](https://go.dev/) か [mise](https://mise.jdx.dev/) を使ってフォルダを組みます。
+[Chrome Web Store の **pJPD for GitHub**](https://chromewebstore.google.com/detail/pjpd-for-github/noclfckpgpacajlknaonpiehlmncjjjo) を入れます。
+
+- **Chrome**: **「Chrome に追加」** を押します。
+- **Edge**: 同じページを Edge で開き、取得のボタン（ページの上の帯か、ページの中）を押します。ほかのストアの拡張機能を許可するか聞かれたら、許可します（[Microsoft の説明](https://support.microsoft.com/ja-jp/edge/add-turn-off-or-remove-extensions-in-microsoft-edge)）。
+
+入れたら、すでに開いている GitHub のページを読み直してから、GitHub で図を開きます（例: [`examples/webapp.ja.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.ja.pjpd.json)）。
+
+ストアに新しい版が出ると、ブラウザが自動で更新します。ストアの版は、pJPD の最新の Release より古いことがあります。
+
+### 拡張機能をソースから組む
+
+最新の `main` を試すときや、拡張機能を自分で直すときは、この repo の clone で、[Go](https://go.dev/) か [mise](https://mise.jdx.dev/) を使ってフォルダを組みます。
 
 ```sh
 go tool build-extension   # extension/dist に書き出す
@@ -250,9 +261,11 @@ go tool build-extension   # extension/dist に書き出す
 
 1. `chrome://extensions`（Edge では `edge://extensions`）を開き、**デベロッパー モード** をオンにします。
 2. **「パッケージ化されていない拡張機能を読み込む」** を押し、フォルダ `extension/dist` を選びます。
-3. GitHub で図を開きます（例: [`examples/webapp.ja.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.ja.pjpd.json)）。
+3. すでに開いている GitHub のページを読み直します。
 
-新しくするときは、pull して同じコマンドを打ち、`chrome://extensions` でこの拡張機能の再読み込みのボタンを押してから、開いている GitHub のページを読み直します。
+有効にするのは、自分で組んだものと、ストアから入れたものの、どちらか片方だけにしてください。ブラウザは 2 つを別の拡張機能として扱うので、両方が有効だと、小窓が 2 枚重なって出ます。
+
+自分で組んだものは、自動では更新されません。新しくするときは、pull して同じコマンドを打ち、`chrome://extensions` でこの拡張機能の再読み込みのボタンを押してから、開いている GitHub のページを読み直します。
 
 ### 拡張機能の設定
 
