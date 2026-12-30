@@ -242,7 +242,18 @@ What a file page shows depends on the file:
 
 ### Install the extension
 
-The extension is not in the Chrome Web Store. Build its folder in a clone of this repository, with [Go](https://go.dev/) or [mise](https://mise.jdx.dev/) installed:
+Install [**pJPD for GitHub** from the Chrome Web Store](https://chromewebstore.google.com/detail/pjpd-for-github/noclfckpgpacajlknaonpiehlmncjjjo):
+
+- **Chrome**: press **Add to Chrome**.
+- **Edge**: open the same page in Edge and press **Get extension** at its top, or **Get**. If Edge asks, allow extensions from other stores. See [Microsoft's guide](https://support.microsoft.com/en-us/edge/add-turn-off-or-remove-extensions-in-microsoft-edge).
+
+Then reload the pages of GitHub that are already open, and open a diagram there, such as [`examples/webapp.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.pjpd.json).
+
+When the store has a new version, the browser updates the extension by itself. The version in the store can be older than the latest release of pJPD.
+
+### Build the extension from source
+
+To try the newest `main`, or to change the extension, build its folder in a clone of this repository, with [Go](https://go.dev/) or [mise](https://mise.jdx.dev/) installed:
 
 ```sh
 go tool build-extension   # writes extension/dist
@@ -250,9 +261,11 @@ go tool build-extension   # writes extension/dist
 
 1. Open `chrome://extensions` (in Edge, `edge://extensions`) and turn on **Developer mode**.
 2. Press **Load unpacked** and choose the folder `extension/dist`.
-3. Open a diagram on GitHub, such as [`examples/webapp.pjpd.json`](https://github.com/pollenjp/pjpd/blob/main/examples/webapp.pjpd.json).
+3. Reload the pages of GitHub that are already open.
 
-To update it, pull, run the command again, press the reload button of the extension in `chrome://extensions`, and reload the pages of GitHub that are open.
+Keep only one turned on, your build or the extension from the store. To the browser they are two different extensions, and with both on, a page shows two small windows, one over the other.
+
+The browser does not update your build. To update it, pull, run the command again, press the reload button of the extension in `chrome://extensions`, and reload the pages of GitHub that are open.
 
 ### Settings of the extension
 

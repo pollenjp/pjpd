@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- **The browser extension is in the Chrome Web Store.** Chrome and Edge can install [pJPD for GitHub](https://chromewebstore.google.com/detail/pjpd-for-github/noclfckpgpacajlknaonpiehlmncjjjo) from there, and then update it by themselves. Its version in the store can be older than the latest release of pJPD. The folder that `go tool build-extension` writes is still there for the newest `main` and for changes of your own. Keep only one of the two turned on, or a page shows two small windows, one over the other. See [Install the extension](https://github.com/pollenjp/pjpd#install-the-extension).
+
 ## 0.3.1 — 2026-12-29
 
 - **Floating top-left send box in the desktop app.** The **Send to agent** box now floats in the top-left corner of the canvas instead of sitting under the right side panel, so it stays usable when the edit panel is folded and shifts below any file-status bar without overlapping it. Its minimize button shrinks it into a compact chip (with a small dot when an unsent draft or error is waiting), and its open/minimized state is still remembered per mode.
